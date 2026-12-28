@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/nh_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="2dp"
+    android:paddingTop="2dp">
+
+    <TextView
+        android:id="@+id/nh_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="Notifications"
+        android:textColor="#FFB8C4D8"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
+    <ImageView
+        android:id="@+id/nh_btn_history"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:contentDescription="History"
+        android:padding="5dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_history" />
+
+    <ImageView
+        android:id="@+id/nh_btn_clear_all"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:layout_marginStart="2dp"
+        android:contentDescription="Clear all"
+        android:padding="5dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_clear_all" />
+
+    <ImageView
+        android:id="@+id/nh_btn_settings"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:layout_marginStart="2dp"
+        android:contentDescription="Settings"
+        android:padding="5dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_settings"
+        android:visibility="gone" />
+</LinearLayout>

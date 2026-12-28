@@ -182,32 +182,63 @@ object CalendarRepository {
         val zone = ZoneId.systemDefault()
         val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
         val tomorrow = today.plusDays(1)
+        val timeFmt = if (is24Hour) fmts.time24h else fmts.time12h
+
+        fun dayLabel(date: LocalDate): String = when {
+            date == today -> "Today"
+            date == tomorrow -> "Tomorrow"
+            date.isAfter(today) && !date.isAfter(today.plusDays(6)) -> date.format(fmts.day)
+            else -> date.format(fmts.monthDay)
+        }
 
         if (event.allDay) {
             val startDate = Instant.ofEpochMilli(event.beginMillis).atZone(ZoneOffset.UTC).toLocalDate()
+            val effectiveDate = if (startDate.isBefore(today)) today else startDate
+            return "${dayLabel(effectiveDate)} • All day"
+        }
+
+        val startZdt = Instant.ofEpochMilli(event.beginMillis).atZone(zone)
+        if (nowMillis in event.beginMillis until event.endMillis) {
+            val endStr = Instant.ofEpochMilli(event.endMillis).atZone(zone).format(timeFmt)
+            return "Now • until $endStr"
+        }
+        return "${dayLabel(startZdt.toLocalDate())} • ${startZdt.format(timeFmt)}"
+    }
+
+    fun formatCompactEventSchedule(
+        event: UpcomingCalendarEvent,
+        is24Hour: Boolean,
+        nowMillis: Long = System.currentTimeMillis()
+    ): String {
+        val fmts = currentFormatters()
+        val zone = ZoneId.systemDefault()
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+        val tomorrow = today.plusDays(1)
+        val timeFmt = if (is24Hour) fmts.time24h else fmts.time12h
+
+        if (event.allDay) {
+            val startDate = Instant.ofEpochMilli(event.beginMillis).atZone(ZoneOffset.UTC).toLocalDate()
+            val effectiveDate = if (startDate.isBefore(today)) today else startDate
             return when {
-                !startDate.isAfter(today) -> "Today • All day"
-                startDate == tomorrow -> "Tomorrow"
-                startDate.isBefore(today.plusDays(7)) -> startDate.format(fmts.day)
-                else -> startDate.format(fmts.monthDay)
+                effectiveDate == today -> "Today"
+                effectiveDate == tomorrow -> "Tmrw"
+                effectiveDate.isAfter(today) && !effectiveDate.isAfter(today.plusDays(6)) -> effectiveDate.format(fmts.day)
+                else -> effectiveDate.format(fmts.monthDay)
             }
+        }
+
+        if (nowMillis in event.beginMillis until event.endMillis) {
+            return "Now"
         }
 
         val startZdt = Instant.ofEpochMilli(event.beginMillis).atZone(zone)
         val startDate = startZdt.toLocalDate()
-        val timeFmt = if (is24Hour) fmts.time24h else fmts.time12h
-        val startStr = startZdt.format(timeFmt)
-
-        if (nowMillis in event.beginMillis until event.endMillis) {
-            val endStr = Instant.ofEpochMilli(event.endMillis).atZone(zone).format(timeFmt)
-            return "Now • $endStr"
-        }
-
         return when {
-            startDate == today -> startStr
-            startDate == tomorrow -> "Tmrw $startStr"
-            startDate.isBefore(today.plusDays(7)) -> "${startDate.format(fmts.day)} $startStr"
-            else -> "${startDate.format(fmts.monthDay)} $startStr"
+            startDate == today -> startZdt.format(timeFmt)
+            startDate == tomorrow -> "Tmrw ${startZdt.format(timeFmt)}"
+            startDate.isAfter(today) && !startDate.isAfter(today.plusDays(6)) ->
+                "${startDate.format(fmts.day)} ${startZdt.format(timeFmt)}"
+            else -> startDate.format(fmts.monthDay)
         }
     }
 

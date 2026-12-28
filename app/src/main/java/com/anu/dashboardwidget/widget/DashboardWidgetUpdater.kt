@@ -73,7 +73,8 @@ object DashboardWidgetUpdater {
                     WeatherRepository.fetchCurrentWeather(appCtx, settings)
                 }
             }
-            updateAllWidgets(appCtx, notifyListDataChanged = false)
+            // Weather & Calendar live inside the unified scrolling ListView, so notify list data changed.
+            updateAllWidgets(appCtx, notifyListDataChanged = true)
         }
     }
 

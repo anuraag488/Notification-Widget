@@ -9,8 +9,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -148,6 +149,7 @@ fun OverviewTabContent(
             )
         }
 
+        // Live Preview matching the real 50/50 Weather-Calendar + bordered Notifications + top-right pill
         SectionCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -165,81 +167,129 @@ fun OverviewTabContent(
                 }
             }
 
-            if (settings.showWeatherSection) {
+            if (settings.showWeatherSection || settings.showCalendarSection) {
                 val isLightPreview = DashboardWidgetProvider.resolveIsLight(context, settings.themeMode)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = snap != null, onClick = onOpenForecast)
-                        .padding(vertical = 4.dp),
+                        .height(IntrinsicSize.Min)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                        .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val iconBmp = remember(snap?.conditionType, snap?.isDaytime, isLightPreview) {
-                        WeatherIconRenderer.renderWeatherIcon(
-                            snap?.conditionType ?: "PARTLY_CLOUDY",
-                            snap?.isDaytime ?: true,
-                            isLightPreview,
-                            96
-                        ).asImageBitmap()
-                    }
-                    Image(bitmap = iconBmp, contentDescription = null, modifier = Modifier.size(40.dp))
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${snap?.temperatureDisplay ?: "--°"}  •  ${CalendarRepository.formatDayMonthDay(LocalDate.now())}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = when {
-                                snap != null -> "${snap.conditionText} • ${snap.locationName}"
-                                weatherState is WeatherUiState.Error -> weatherState.message
-                                weatherState is WeatherUiState.Loading -> "Fetching weather…"
-                                else -> "Tap Refresh or configure Weather tab"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            if (settings.showCalendarSection) {
-                if (events.isEmpty()) {
-                    Text(
-                        text = if (hasCalendarPermission) "No upcoming calendar events" else "Grant Calendar access to show events",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    events.take(settings.calendarEventCount).forEach { ev ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    if (settings.showWeatherSection) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(enabled = snap != null, onClick = onOpenForecast)
+                                .padding(end = if (settings.showCalendarSection) 8.dp else 0.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(ev.displayColor or (0xFF shl 24)))
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = ev.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = CalendarRepository.formatEventSchedule(ev, is24h),
+                                text = snap?.locationName?.ifBlank { "Weather" } ?: "Weather",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val iconBmp = remember(snap?.conditionType, snap?.isDaytime, isLightPreview) {
+                                    WeatherIconRenderer.renderWeatherIcon(
+                                        snap?.conditionType ?: "PARTLY_CLOUDY",
+                                        snap?.isDaytime ?: true,
+                                        isLightPreview,
+                                        90
+                                    ).asImageBitmap()
+                                }
+                                Image(bitmap = iconBmp, contentDescription = null, modifier = Modifier.size(28.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = snap?.temperatureDisplay ?: "--°",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = when {
+                                    snap != null -> snap.conditionText
+                                    weatherState is WeatherUiState.Error -> weatherState.message
+                                    weatherState is WeatherUiState.Loading -> "Updating…"
+                                    else -> "Configure Weather"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (settings.showWeatherSection && settings.showCalendarSection) {
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                        )
+                    }
+
+                    if (settings.showCalendarSection) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = if (settings.showWeatherSection) 8.dp else 0.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    painterResource(R.drawable.ic_calendar),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = CalendarRepository.formatDayMonthDay(LocalDate.now()),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (events.isEmpty()) {
+                                Text(
+                                    text = if (hasCalendarPermission) "No upcoming events" else "Allow Calendar",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                events.take(settings.calendarEventCount).forEach { ev ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(3.dp)
+                                                .height(12.dp)
+                                                .clip(RoundedCornerShape(99.dp))
+                                                .background(Color(ev.displayColor or (0xFF shl 24)))
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = ev.title,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = CalendarRepository.formatCompactEventSchedule(ev, is24h),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -260,49 +310,71 @@ fun OverviewTabContent(
                     )
                 } else {
                     notifications.take(5).forEach { item ->
-                        Row(
+                        val borderColor = Color(
+                            (item.ruleHighlightColorArgb ?: item.accentColorArgb ?: settings.accentOption.colorArgb) or (0xFF shl 24)
+                        )
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                .padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                .border(1.5.dp, borderColor.copy(alpha = 0.85f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            if (item.ruleHighlightColorArgb != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(3.dp)
-                                        .height(34.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(Color(item.ruleHighlightColorArgb or (0xFF shl 24)))
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = "${if (item.isRulePinned) "★ " else ""}${item.appName} • ${item.title}",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = "${if (item.isRulePinned) "★ " else ""}${item.appName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (item.isRulePinned) borderColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
                                 )
-                                if (item.text.isNotBlank()) {
-                                    Text(
-                                        text = item.text,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                if (item.isClearable && !item.isOngoing) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        if (settings.showSnoozeButton) {
+                                            IconButton(onClick = { onSnoozeNotification(item.key) }, modifier = Modifier.size(22.dp)) {
+                                                Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", modifier = Modifier.size(13.dp))
+                                            }
+                                        }
+                                        IconButton(onClick = { onDismissNotification(item.key) }, modifier = Modifier.size(22.dp)) {
+                                            Icon(
+                                                painterResource(R.drawable.ic_close),
+                                                contentDescription = "Dismiss",
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                            if (item.isClearable && !item.isOngoing) {
-                                IconButton(onClick = { onSnoozeNotification(item.key) }, modifier = Modifier.size(30.dp)) {
-                                    Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", modifier = Modifier.size(16.dp))
-                                }
-                                IconButton(onClick = { onDismissNotification(item.key) }, modifier = Modifier.size(30.dp)) {
-                                    Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
-                                }
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (item.text.isNotBlank()) {
+                                Text(
+                                    text = item.text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }

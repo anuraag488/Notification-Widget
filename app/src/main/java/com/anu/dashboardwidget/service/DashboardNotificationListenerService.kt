@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
@@ -29,9 +30,11 @@ import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.NotificationActionItem
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 
 private sealed interface PendingDelta {
     data class Posted(val sbn: StatusBarNotification) : PendingDelta
@@ -59,12 +62,15 @@ private data class RuleActionFingerprint(
     val payload: String
 )
 
+private class CachedColorBox(val colorArgb: Int?)
+
 class DashboardNotificationListenerService : NotificationListenerService() {
 
     private val syncQueue = SerializedIoQueue()
     private val cacheLock = Any()
     private val appLabelCache = LruCache<String, String>(96)
     private val appIconCache = LruCache<String, Bitmap>(64)
+    private val iconColorCache = LruCache<String, CachedColorBox>(96)
 
     private val rawActiveByKey = LinkedHashMap<String, StatusBarNotification>()
     private val parsedByKey = LinkedHashMap<String, ParsedRecord>()
@@ -222,6 +228,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             synchronized(cacheLock) {
                 appLabelCache.evictAll()
                 appIconCache.evictAll()
+                iconColorCache.evictAll()
             }
         }
     }
@@ -561,6 +568,17 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         val actions = extractActions(notif)
         val iconBmp = getCachedAppIconBitmap(sbn.packageName)
 
+        // Resolve notification color; fall back to extracting dominant color from app icon
+        val rawNotifColor = notif.color
+        val accentColorArgb: Int? = if (
+            rawNotifColor != Notification.COLOR_DEFAULT &&
+            Color.alpha(rawNotifColor) > 0
+        ) {
+            0xFF000000.toInt() or (rawNotifColor and 0x00FFFFFF)
+        } else {
+            getCachedIconColor(sbn.packageName, iconBmp)
+        }
+
         val item = ActiveNotificationItem(
             key = sbn.key,
             packageName = sbn.packageName,
@@ -574,6 +592,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             category = notif.category,
             contentIntent = notif.contentIntent,
             appIconBitmap = iconBmp,
+            accentColorArgb = accentColorArgb,
             actions = actions
         )
 
@@ -787,6 +806,94 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         }.getOrNull() ?: return null
         synchronized(cacheLock) { appIconCache.put(pkg, bmp) }
         return bmp
+    }
+
+    private fun getCachedIconColor(pkg: String, iconBmp: Bitmap?): Int? {
+        synchronized(cacheLock) { iconColorCache.get(pkg)?.let { return it.colorArgb } }
+        val extracted = iconBmp?.let { extractDominantColorFromBitmap(it) }
+        synchronized(cacheLock) { iconColorCache.put(pkg, CachedColorBox(extracted)) }
+        return extracted
+    }
+
+    private fun extractDominantColorFromBitmap(bitmap: Bitmap): Int? {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= 0 || h <= 0) return null
+
+        val pixels = IntArray(w * h)
+        try {
+            bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            return null
+        }
+
+        val bucketCount = 24
+        val bucketWeight = FloatArray(bucketCount)
+        val bucketR = FloatArray(bucketCount)
+        val bucketG = FloatArray(bucketCount)
+        val bucketB = FloatArray(bucketCount)
+
+        var fallbackCount = 0
+        var fallbackR = 0L
+        var fallbackG = 0L
+        var fallbackB = 0L
+
+        val hsv = FloatArray(3)
+        val step = if (pixels.size > 4096) 2 else 1
+
+        var i = 0
+        while (i < pixels.size) {
+            val px = pixels[i]
+            i += step
+            if (Color.alpha(px) < 128) continue
+
+            val r = Color.red(px)
+            val g = Color.green(px)
+            val b = Color.blue(px)
+
+            Color.RGBToHSV(r, g, b, hsv)
+            val sat = hsv[1]
+            val value = hsv[2]
+
+            if (sat >= 0.22f && value in 0.14f..0.96f) {
+                val bucket = ((hsv[0] / 360f) * bucketCount).toInt().coerceIn(0, bucketCount - 1)
+                val weight = (sat * sat) * (1f - abs(value - 0.58f) * 0.7f)
+                bucketWeight[bucket] += weight
+                bucketR[bucket] += r * weight
+                bucketG[bucket] += g * weight
+                bucketB[bucket] += b * weight
+            } else if (value in 0.12f..0.90f) {
+                fallbackCount++
+                fallbackR += r
+                fallbackG += g
+                fallbackB += b
+            }
+        }
+
+        var bestBucket = -1
+        var bestWeight = 0f
+        for (bIdx in 0 until bucketCount) {
+            if (bucketWeight[bIdx] > bestWeight) {
+                bestWeight = bucketWeight[bIdx]
+                bestBucket = bIdx
+            }
+        }
+
+        if (bestBucket >= 0 && bestWeight > 0.05f) {
+            val r = (bucketR[bestBucket] / bestWeight).toInt().coerceIn(0, 255)
+            val g = (bucketG[bestBucket] / bestWeight).toInt().coerceIn(0, 255)
+            val b = (bucketB[bestBucket] / bestWeight).toInt().coerceIn(0, 255)
+            return Color.rgb(r, g, b)
+        }
+
+        if (fallbackCount > 0) {
+            val r = (fallbackR / fallbackCount).toInt().coerceIn(0, 255)
+            val g = (fallbackG / fallbackCount).toInt().coerceIn(0, 255)
+            val b = (fallbackB / fallbackCount).toInt().coerceIn(0, 255)
+            return Color.rgb(r, g, b)
+        }
+        return null
     }
 
     private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {

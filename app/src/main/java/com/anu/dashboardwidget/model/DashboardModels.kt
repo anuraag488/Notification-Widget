@@ -327,6 +327,7 @@ data class ActiveNotificationItem(
     val category: String? = null,
     val contentIntent: PendingIntent? = null,
     val appIconBitmap: Bitmap? = null,
+    val accentColorArgb: Int? = null,
     val actions: List<NotificationActionItem> = emptyList(),
     val isRulePinned: Boolean = false,
     val ruleHighlightColorArgb: Int? = null,
