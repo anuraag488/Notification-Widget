@@ -1,0 +1,191 @@
+package com.anu.dashboardwidget.service
+
+import android.app.RemoteInput
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import com.anu.dashboardwidget.core.AppLogger
+import com.anu.dashboardwidget.core.PendingIntentCompat
+import com.anu.dashboardwidget.core.runQuietly
+import com.anu.dashboardwidget.data.NotificationRuleEngine
+import com.anu.dashboardwidget.data.NotificationSnoozeStore
+import com.anu.dashboardwidget.data.SettingsStore
+import com.anu.dashboardwidget.model.ActiveNotificationItem
+import com.anu.dashboardwidget.model.NotificationActionItem
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+object NotificationHub {
+    private const val TAG = "NotificationHub"
+
+    @Volatile
+    internal var activeService: DashboardNotificationListenerService? = null
+        set(value) {
+            field = value
+            _isConnected.value = value != null
+        }
+
+    private val _isConnected = MutableStateFlow(false)
+    val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
+
+    private val _notifications = MutableStateFlow<List<ActiveNotificationItem>>(emptyList())
+    val notifications: StateFlow<List<ActiveNotificationItem>> = _notifications.asStateFlow()
+
+    fun hasNotificationAccess(context: Context): Boolean {
+        val enabled = Settings.Secure.getString(
+            context.contentResolver,
+            "enabled_notification_listeners"
+        ) ?: return false
+        val flat = ComponentName(context, DashboardNotificationListenerService::class.java).flattenToString()
+        val shortFlat = ComponentName(context, DashboardNotificationListenerService::class.java).flattenToShortString()
+        return enabled.split(':').any { it == flat || it == shortFlat }
+    }
+
+    internal fun publish(items: List<ActiveNotificationItem>) {
+        _notifications.value = items
+    }
+
+    internal fun removeKeys(keys: Set<String>) {
+        if (keys.isEmpty()) return
+        val current = _notifications.value
+        val next = current.filterNot { it.key in keys }
+        if (next.size != current.size) {
+            _notifications.value = next
+        }
+    }
+
+    fun visibleNotificationsForWidget(context: Context): List<ActiveNotificationItem> {
+        val persisted = SettingsStore.ensureLoaded(context)
+        val settings = persisted.settings
+        val rules = persisted.notificationRules
+        val excluded = settings.excludedPackages.toSet()
+        val nowMs = System.currentTimeMillis()
+        val raw = _notifications.value
+
+        return raw
+            .asSequence()
+            .filterNot { it.packageName in excluded }
+            .map { notif ->
+                if (rules.isEmpty()) {
+                    notif
+                } else {
+                    val eval = NotificationRuleEngine.evaluateDisplay(notif, rules, nowMs)
+                    notif.copy(
+                        isRulePinned = eval.isPinned,
+                        ruleHighlightColorArgb = eval.highlightColorArgb,
+                        isRuleForceIncluded = eval.forceIncludeInWidget
+                    )
+                }
+            }
+            .filter { notif ->
+                if (!settings.hideOngoingNotifications) {
+                    true
+                } else {
+                    notif.isMedia || (notif.isClearable && !notif.isOngoing) || notif.isRuleForceIncluded
+                }
+            }
+            .sortedWith(
+                compareByDescending<ActiveNotificationItem> { it.isRulePinned }
+                    .thenByDescending { it.isMedia }
+                    .thenByDescending { it.postTime }
+            )
+            .take(settings.maxVisibleNotifications)
+            .toList()
+    }
+
+    fun findNotificationByKey(key: String): ActiveNotificationItem? =
+        _notifications.value.firstOrNull { it.key == key }
+
+    fun refresh() {
+        activeService?.scheduleSync(0L)
+    }
+
+    fun dismiss(key: String) {
+        activeService?.dismissWithGroupCleanup(key)
+    }
+
+    fun snooze(context: Context, key: String, minutes: Int): Boolean {
+        val svc = activeService ?: return false
+        val target = findNotificationByKey(key)
+        svc.snoozeWithCleanup(key, minutes.coerceAtLeast(1).toLong() * 60_000L)
+        if (target != null) {
+            NotificationSnoozeStore.recordSnooze(target, minutes, context)
+        }
+        return true
+    }
+
+    fun unsnooze(context: Context, key: String) {
+        NotificationSnoozeStore.removeKey(key, context)
+        activeService?.unsnoozeNow(key)
+    }
+
+    fun clearAllClearable() {
+        activeService?.clearAllClearableWithGroupCleanup()
+    }
+
+    fun openNotification(context: Context, key: String) {
+        val item = findNotificationByKey(key) ?: return
+        val pending = item.contentIntent
+        if (pending != null) {
+            try {
+                PendingIntentCompat.send(pending, context)
+                return
+            } catch (err: Throwable) {
+                AppLogger.w(TAG, "contentIntent failed for ${item.packageName}", err)
+            }
+        }
+        val launch = context.packageManager.getLaunchIntentForPackage(item.packageName)
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runQuietly { context.startActivity(launch) }
+        }
+    }
+
+    fun triggerAction(context: Context, key: String, actionIndex: Int) {
+        val item = findNotificationByKey(key) ?: return
+        val action = item.actions.getOrNull(actionIndex) ?: return
+        if (action.hasRemoteInput) {
+            openNotification(context, key)
+            return
+        }
+        try {
+            PendingIntentCompat.send(action.actionIntent, context)
+        } catch (err: Throwable) {
+            AppLogger.w(TAG, "Action '${action.title}' failed", err)
+            openNotification(context, key)
+        }
+    }
+
+    fun sendDirectReply(
+        context: Context,
+        item: ActiveNotificationItem,
+        action: NotificationActionItem,
+        replyText: String
+    ): Boolean {
+        val trimmed = replyText.trim()
+        if (trimmed.isEmpty() || action.remoteInputs.isEmpty()) return false
+        val fillIn = Intent()
+        val results = Bundle()
+        action.remoteInputs.forEach { ri ->
+            results.putCharSequence(ri.resultKey, trimmed)
+        }
+        RemoteInput.addResultsToIntent(action.remoteInputs.toTypedArray(), fillIn, results)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            RemoteInput.setResultsSource(fillIn, RemoteInput.SOURCE_FREE_FORM_INPUT)
+        }
+        return try {
+            PendingIntentCompat.send(action.actionIntent, context, fillIn)
+            Toast.makeText(context.applicationContext, "Reply sent", Toast.LENGTH_SHORT).show()
+            true
+        } catch (err: Throwable) {
+            AppLogger.e(TAG, "Direct reply failed for ${item.packageName}", err)
+            Toast.makeText(context.applicationContext, "Unable to send reply", Toast.LENGTH_SHORT).show()
+            false
+        }
+    }
+}
