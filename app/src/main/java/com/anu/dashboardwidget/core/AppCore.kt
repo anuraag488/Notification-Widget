@@ -81,7 +81,7 @@ class SerializedIoQueue(
         try {
             while (true) {
                 val next = queue.poll() ?: break
-                runQuietly(next)
+                runQuietly(block = next)
             }
         } finally {
             draining.set(false)
