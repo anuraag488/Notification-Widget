@@ -48,11 +48,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.DashboardSettings
+import com.anu.dashboardwidget.model.QuickPillPosition
 import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import com.anu.dashboardwidget.model.WeatherProviderOption
 import com.anu.dashboardwidget.model.WeatherUiState
@@ -167,6 +169,9 @@ fun OverviewTabContent(
                 }
             }
 
+            val textScale = settings.widgetTextScalePercent / 100f
+            val imageScale = settings.widgetImageScalePercent / 100f
+
             if (settings.showWeatherSection || settings.showCalendarSection) {
                 val isLightPreview = DashboardWidgetProvider.resolveIsLight(context, settings.themeMode)
                 Row(
@@ -188,7 +193,7 @@ fun OverviewTabContent(
                         ) {
                             Text(
                                 text = snap?.locationName?.ifBlank { "Weather" } ?: "Weather",
-                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = (11f * textScale).sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -203,11 +208,11 @@ fun OverviewTabContent(
                                         90
                                     ).asImageBitmap()
                                 }
-                                Image(bitmap = iconBmp, contentDescription = null, modifier = Modifier.size(28.dp))
+                                Image(bitmap = iconBmp, contentDescription = null, modifier = Modifier.size((28f * imageScale).dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = snap?.temperatureDisplay ?: "--°",
-                                    style = MaterialTheme.typography.titleLarge,
+                                    fontSize = (20f * textScale).sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -218,7 +223,7 @@ fun OverviewTabContent(
                                     weatherState is WeatherUiState.Loading -> "Updating…"
                                     else -> "Configure Weather"
                                 },
-                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = (11f * textScale).sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -246,12 +251,12 @@ fun OverviewTabContent(
                                     painterResource(R.drawable.ic_calendar),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size((13f * imageScale).dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = CalendarRepository.formatDayMonthDay(LocalDate.now()),
-                                    style = MaterialTheme.typography.labelMedium,
+                                    fontSize = (12f * textScale).sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -260,7 +265,7 @@ fun OverviewTabContent(
                             if (events.isEmpty()) {
                                 Text(
                                     text = if (hasCalendarPermission) "No upcoming events" else "Allow Calendar",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = (10f * textScale).sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             } else {
@@ -269,14 +274,14 @@ fun OverviewTabContent(
                                         Box(
                                             modifier = Modifier
                                                 .width(3.dp)
-                                                .height(12.dp)
+                                                .height((12f * textScale).dp)
                                                 .clip(RoundedCornerShape(99.dp))
                                                 .background(Color(ev.displayColor or (0xFF shl 24)))
                                         )
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
                                             text = ev.title,
-                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = (10.5f * textScale).sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
@@ -284,7 +289,7 @@ fun OverviewTabContent(
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
                                             text = CalendarRepository.formatCompactEventSchedule(ev, is24h),
-                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = (10f * textScale).sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
@@ -299,20 +304,54 @@ fun OverviewTabContent(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                 Text(
                     text = "Active Notifications (${notifications.size})",
-                    style = MaterialTheme.typography.labelMedium,
+                    fontSize = (11f * textScale).sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (notifications.isEmpty()) {
                     Text(
                         text = if (hasNotificationAccess) "All caught up" else "Enable Notification access above",
-                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = (12f * textScale).sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
+                    val isLeftPill = settings.quickPillPosition == QuickPillPosition.LEFT
                     notifications.take(5).forEach { item ->
                         val borderColor = Color(
                             (item.ruleHighlightColorArgb ?: item.accentColorArgb ?: settings.accentOption.colorArgb) or (0xFF shl 24)
                         )
+                        val quickPill: @Composable () -> Unit = {
+                            if (item.isClearable && !item.isOngoing) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    if (isLeftPill) {
+                                        IconButton(onClick = { onDismissNotification(item.key) }, modifier = Modifier.size((20f * imageScale).dp)) {
+                                            Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size((13f * imageScale).dp))
+                                        }
+                                        if (settings.showSnoozeButton) {
+                                            IconButton(onClick = { onSnoozeNotification(item.key) }, modifier = Modifier.size((20f * imageScale).dp)) {
+                                                Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", modifier = Modifier.size((13f * imageScale).dp))
+                                            }
+                                        }
+                                    } else {
+                                        if (settings.showSnoozeButton) {
+                                            IconButton(onClick = { onSnoozeNotification(item.key) }, modifier = Modifier.size((20f * imageScale).dp)) {
+                                                Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", modifier = Modifier.size((13f * imageScale).dp))
+                                            }
+                                        }
+                                        IconButton(onClick = { onDismissNotification(item.key) }, modifier = Modifier.size((20f * imageScale).dp)) {
+                                            Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size((13f * imageScale).dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -326,43 +365,27 @@ fun OverviewTabContent(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                if (isLeftPill) {
+                                    quickPill()
+                                    if (item.isClearable && !item.isOngoing) Spacer(modifier = Modifier.width(6.dp))
+                                }
                                 Text(
                                     text = "${if (item.isRulePinned) "★ " else ""}${item.appName}",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = (10f * textScale).sp,
                                     color = if (item.isRulePinned) borderColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
-                                if (item.isClearable && !item.isOngoing) {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-                                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        if (settings.showSnoozeButton) {
-                                            IconButton(onClick = { onSnoozeNotification(item.key) }, modifier = Modifier.size(22.dp)) {
-                                                Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", modifier = Modifier.size(13.dp))
-                                            }
-                                        }
-                                        IconButton(onClick = { onDismissNotification(item.key) }, modifier = Modifier.size(22.dp)) {
-                                            Icon(
-                                                painterResource(R.drawable.ic_close),
-                                                contentDescription = "Dismiss",
-                                                tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                        }
-                                    }
+                                if (!isLeftPill) {
+                                    if (item.isClearable && !item.isOngoing) Spacer(modifier = Modifier.width(6.dp))
+                                    quickPill()
                                 }
                             }
                             Text(
                                 text = item.title,
-                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = (12f * textScale).sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -370,7 +393,7 @@ fun OverviewTabContent(
                             if (item.text.isNotBlank()) {
                                 Text(
                                     text = item.text,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = (11f * textScale).sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
@@ -378,6 +401,32 @@ fun OverviewTabContent(
                             }
                         }
                     }
+                }
+            }
+
+            // Bottom bar preview (Clear all | History | Settings)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (settings.showNotificationsSection) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_clear_all), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size((15f * imageScale).dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Clear all", fontSize = (10.5f * textScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_history), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size((15f * imageScale).dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("History", fontSize = (10.5f * textScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_settings), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size((15f * imageScale).dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Settings", fontSize = (10.5f * textScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

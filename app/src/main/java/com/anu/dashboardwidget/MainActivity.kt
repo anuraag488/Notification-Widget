@@ -230,7 +230,7 @@ class MainActivity : ComponentActivity() {
                                 settings = settings,
                                 onUpdateSettings = { block ->
                                     SettingsStore.updateSettings(this@MainActivity, block)
-                                    DashboardWidgetUpdater.updateAllWidgets(this@MainActivity, notifyListDataChanged = true)
+                                    DashboardWidgetUpdater.requestNotificationsRefresh(this@MainActivity)
                                 }
                             )
 

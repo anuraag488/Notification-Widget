@@ -9,30 +9,45 @@ import android.graphics.RectF
 
 object WeatherIconRenderer {
 
-    fun renderWidgetBackground(
+    fun renderWidgetBackgroundFill(
         widthPx: Int,
         heightPx: Int,
         fillColorArgb: Int,
-        borderColorArgb: Int,
         cornerRadiusPx: Float,
-        showBorder: Boolean,
-        borderWidthPx: Float
+        insetPx: Float
     ): Bitmap {
-        val w = widthPx.coerceIn(64, 512)
-        val h = heightPx.coerceIn(64, 512)
+        val w = widthPx.coerceIn(64, 480)
+        val h = heightPx.coerceIn(64, 480)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        val inset = if (showBorder) borderWidthPx * 0.5f else 0f
-        val rect = RectF(inset, inset, w - inset, h - inset)
-        val radius = cornerRadiusPx.coerceIn(0f, minOf(w, h) * 0.45f)
-
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = fillColorArgb
+        val safeInset = insetPx.coerceIn(0f, minOf(w, h) * 0.1f)
+        val rect = RectF(safeInset, safeInset, w - safeInset, h - safeInset)
+        val radius = (cornerRadiusPx - safeInset).coerceIn(0f, minOf(w, h) * 0.45f)
+        if (Color.alpha(fillColorArgb) > 0) {
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = fillColorArgb
+            }
+            canvas.drawRoundRect(rect, radius, radius, fillPaint)
         }
-        canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        return bmp
+    }
 
-        if (showBorder && Color.alpha(borderColorArgb) > 0) {
+    fun renderWidgetBorderOverlay(
+        widthPx: Int,
+        heightPx: Int,
+        borderColorArgb: Int,
+        cornerRadiusPx: Float,
+        borderWidthPx: Float
+    ): Bitmap {
+        val w = widthPx.coerceIn(64, 480)
+        val h = heightPx.coerceIn(64, 480)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        if (Color.alpha(borderColorArgb) > 0 && borderWidthPx > 0f) {
+            val inset = borderWidthPx * 0.5f
+            val rect = RectF(inset, inset, w - inset, h - inset)
+            val radius = (cornerRadiusPx - inset).coerceIn(0f, minOf(w, h) * 0.45f)
             val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = borderWidthPx

@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import com.anu.dashboardwidget.DirectReplyActivity
 import com.anu.dashboardwidget.ForecastActivity
@@ -21,6 +22,8 @@ import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.service.NotificationHub
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 class DashboardWidgetProvider : AppWidgetProvider() {
 
@@ -182,6 +185,18 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val isLight = resolveIsLight(context, settings.themeMode)
             val density = context.resources.displayMetrics.density
 
+            // Determine widget aspect ratio from AppWidgetOptions so rounded corners & border stroke stay crisp
+            val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+            val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280).coerceIn(140, 800)
+            val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220).coerceIn(100, 1000)
+
+            // Keep combined bitmap IPC payload well below Android's 1 MB Binder transaction limit
+            val aspect = widthDp.toFloat() / heightDp.toFloat()
+            val maxPixels = 56_000f
+            val bmpH = sqrt(maxPixels / aspect).roundToInt().coerceIn(80, 420)
+            val bmpW = (bmpH * aspect).roundToInt().coerceIn(80, 420)
+            val pxPerDp = bmpW.toFloat() / widthDp.toFloat()
+
             val baseBgRgb = when {
                 isLight -> 0xF4F7FC
                 settings.themeMode == WidgetThemeMode.AMOLED -> 0x000000
@@ -189,19 +204,87 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             }
             val bgAlpha = ((settings.backgroundOpacityPercent.coerceIn(0, 100) / 100f) * 255f).toInt()
             val bgColor = (bgAlpha shl 24) or baseBgRgb
-            val borderColor = if (isLight) 0x330F172A else 0x2EFFFFFF
+            val borderColor = if (isLight) 0x3A0F172A else 0x33FFFFFF
+            val cornerRadiusPx = settings.cornerRadiusDp * pxPerDp
+            val borderWidthPx = (1.25f * pxPerDp).coerceAtLeast(1.0f)
+            val dividerColor = if (isLight) 0x220F172A else 0x28FFFFFF
+            val mutedText = if (isLight) 0xFF475569.toInt() else 0xFFB8C4D8.toInt()
 
-            val bgBmp = WeatherIconRenderer.renderWidgetBackground(
-                widthPx = 320,
-                heightPx = 320,
+            // Layer 1: Background fill (no border)
+            val fillBmp = WeatherIconRenderer.renderWidgetBackgroundFill(
+                widthPx = bmpW,
+                heightPx = bmpH,
                 fillColorArgb = bgColor,
-                borderColorArgb = borderColor,
-                cornerRadiusPx = settings.cornerRadiusDp * density * 0.9f,
-                showBorder = settings.showWidgetBorder,
-                borderWidthPx = 1.2f * density
+                cornerRadiusPx = cornerRadiusPx,
+                insetPx = if (settings.showWidgetBorder) borderWidthPx * 0.5f else 0f
             )
-            views.setImageViewBitmap(R.id.widget_bg_image, bgBmp)
+            views.setImageViewBitmap(R.id.widget_bg_fill, fillBmp)
 
+            // Layer 3: Subtle border overlay ALWAYS ON TOP of scrolling content
+            if (settings.showWidgetBorder) {
+                val borderBmp = WeatherIconRenderer.renderWidgetBorderOverlay(
+                    widthPx = bmpW,
+                    heightPx = bmpH,
+                    borderColorArgb = borderColor,
+                    cornerRadiusPx = cornerRadiusPx,
+                    borderWidthPx = borderWidthPx
+                )
+                views.setViewVisibility(R.id.widget_bg_border, View.VISIBLE)
+                views.setImageViewBitmap(R.id.widget_bg_border, borderBmp)
+            } else {
+                views.setViewVisibility(R.id.widget_bg_border, View.GONE)
+            }
+
+            // Layer 2 padding strictly clears the rounded border stroke and corners
+            val hPadPx = ((settings.cornerRadiusDp * 0.30f).coerceIn(8f, 12f) * density).roundToInt()
+            val topPadPx = ((settings.cornerRadiusDp * 0.32f).coerceIn(8f, 12f) * density).roundToInt()
+            val botPadPx = ((settings.cornerRadiusDp * 0.25f).coerceIn(6f, 10f) * density).roundToInt()
+            views.setViewPadding(R.id.widget_content_container, hPadPx, topPadPx, hPadPx, botPadPx)
+
+            // Optional Pinned Weather & Calendar Card at top
+            val showTopCard = settings.showWeatherSection || settings.showCalendarSection
+            if (settings.pinWeatherCalendarToTop && showTopCard) {
+                views.setViewVisibility(R.id.wc_card_root, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_pinned_wc_spacer, View.VISIBLE)
+                val hasCalendarPerm = CalendarRepository.hasCalendarPermission(context)
+                val events = if (hasCalendarPerm) {
+                    DashboardSnapshotStore.events.value.take(settings.calendarEventCount)
+                } else {
+                    emptyList()
+                }
+                WeatherCalendarBinder.bind(
+                    context = context,
+                    rv = views,
+                    settings = settings,
+                    weatherState = DashboardSnapshotStore.weatherState.value,
+                    weatherSnapshot = DashboardSnapshotStore.currentWeatherSnapshot(),
+                    events = events,
+                    hasCalendarPerm = hasCalendarPerm,
+                    isLight = isLight
+                ) { viewId, intent, reqOffset, isActivity ->
+                    val reqCode = 10_000 + appWidgetId * 20 + reqOffset
+                    val pi = if (isActivity) {
+                        resolveDirectActivityPendingIntent(context, intent, reqCode)
+                    } else {
+                        val bIntent = Intent(context, DashboardWidgetProvider::class.java).apply {
+                            action = intent.action
+                            intent.extras?.let { putExtras(it) }
+                        }
+                        PendingIntent.getBroadcast(
+                            context,
+                            reqCode,
+                            bIntent,
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                    }
+                    views.setOnClickPendingIntent(viewId, pi)
+                }
+            } else {
+                views.setViewVisibility(R.id.wc_card_root, View.GONE)
+                views.setViewVisibility(R.id.widget_pinned_wc_spacer, View.GONE)
+            }
+
+            // Scrolling ListView setup
             val svcIntent = Intent(context, DashboardWidgetService::class.java).apply {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
                 data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
@@ -215,7 +298,120 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val templatePi = PendingIntent.getBroadcast(context, 900 + appWidgetId, templateIntent, templateFlags)
             views.setPendingIntentTemplate(R.id.widget_notifications_list, templatePi)
 
+            // Bottom Bar (Clear All | History | Settings)
+            views.setInt(R.id.widget_bottom_divider, "setBackgroundColor", dividerColor)
+            val textScale = settings.widgetTextScalePercent / 100f
+            val imageScale = settings.widgetImageScalePercent / 100f
+            val showLabels = widthDp >= 230
+
+            val visibleNotifs = if (settings.showNotificationsSection) {
+                NotificationHub.visibleNotificationsForWidget(context)
+            } else {
+                emptyList()
+            }
+            val hasClearable = visibleNotifs.any { it.isClearable && !it.isOngoing && !it.isMedia }
+
+            views.setViewVisibility(
+                R.id.widget_bb_clear_all,
+                if (settings.showNotificationsSection) View.VISIBLE else View.GONE
+            )
+            val clearAlpha = if (hasClearable) 255 else 95
+            val clearTextColor = if (hasClearable) mutedText else (mutedText and 0x00FFFFFF) or (0x5A shl 24)
+            views.setInt(R.id.widget_bb_clear_icon, "setColorFilter", mutedText)
+            views.setInt(R.id.widget_bb_clear_icon, "setImageAlpha", clearAlpha)
+            views.setTextColor(R.id.widget_bb_clear_label, clearTextColor)
+
+            views.setInt(R.id.widget_bb_history_icon, "setColorFilter", mutedText)
+            views.setTextColor(R.id.widget_bb_history_label, mutedText)
+
+            views.setInt(R.id.widget_bb_settings_icon, "setColorFilter", mutedText)
+            views.setTextColor(R.id.widget_bb_settings_label, mutedText)
+
+            val labelVis = if (showLabels) View.VISIBLE else View.GONE
+            views.setViewVisibility(R.id.widget_bb_clear_label, labelVis)
+            views.setViewVisibility(R.id.widget_bb_history_label, labelVis)
+            views.setViewVisibility(R.id.widget_bb_settings_label, labelVis)
+
+            WidgetScaleHelper.applyImageSquareSize(views, R.id.widget_bb_clear_icon, 17f, imageScale)
+            WidgetScaleHelper.applyImageSquareSize(views, R.id.widget_bb_history_icon, 17f, imageScale)
+            WidgetScaleHelper.applyImageSquareSize(views, R.id.widget_bb_settings_icon, 17f, imageScale)
+            WidgetScaleHelper.applyTextSize(views, R.id.widget_bb_clear_label, 10.5f, textScale)
+            WidgetScaleHelper.applyTextSize(views, R.id.widget_bb_history_label, 10.5f, textScale)
+            WidgetScaleHelper.applyTextSize(views, R.id.widget_bb_settings_label, 10.5f, textScale)
+
+            views.setOnClickPendingIntent(
+                R.id.widget_bb_clear_all,
+                PendingIntent.getBroadcast(
+                    context,
+                    1100 + appWidgetId,
+                    Intent(context, DashboardWidgetProvider::class.java).apply { action = ACTION_CLEAR_ALL },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_bb_history,
+                PendingIntent.getActivity(
+                    context,
+                    1200 + appWidgetId,
+                    MainActivity.createTabIntent(context, MainActivity.TAB_HISTORY),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_bb_settings,
+                PendingIntent.getActivity(
+                    context,
+                    1300 + appWidgetId,
+                    MainActivity.createTabIntent(context, MainActivity.TAB_WIDGET),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+
             appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        private fun resolveDirectActivityPendingIntent(
+            context: Context,
+            actionIntent: Intent,
+            reqCode: Int
+        ): PendingIntent {
+            val targetIntent = when (actionIntent.action) {
+                ACTION_OPEN_FORECAST -> {
+                    if (DashboardSnapshotStore.currentWeatherSnapshot() != null) {
+                        ForecastActivity.createIntent(context)
+                    } else {
+                        MainActivity.createTabIntent(context, MainActivity.TAB_WEATHER)
+                    }
+                }
+                ACTION_OPEN_WEATHER_SETTINGS -> MainActivity.createTabIntent(context, MainActivity.TAB_WEATHER)
+                ACTION_OPEN_SETTINGS -> MainActivity.createTabIntent(context, MainActivity.TAB_WIDGET)
+                ACTION_OPEN_HISTORY -> MainActivity.createTabIntent(context, MainActivity.TAB_HISTORY)
+                ACTION_OPEN_OVERVIEW -> MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW)
+                ACTION_OPEN_EVENT -> {
+                    val eventId = actionIntent.getLongExtra(EXTRA_EVENT_ID, -1L)
+                    val begin = actionIntent.getLongExtra(EXTRA_EVENT_BEGIN, 0L)
+                    val end = actionIntent.getLongExtra(EXTRA_EVENT_END, 0L)
+                    val evIntent = if (eventId >= 0L) {
+                        CalendarRepository.buildOpenEventIntent(eventId, begin, end)
+                    } else {
+                        CalendarRepository.buildOpenCalendarIntent()
+                    }
+                    if (evIntent.resolveActivity(context.packageManager) != null) evIntent
+                    else MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW)
+                }
+                ACTION_OPEN_CALENDAR -> {
+                    val calIntent = CalendarRepository.buildOpenCalendarIntent()
+                    if (calIntent.resolveActivity(context.packageManager) != null) calIntent
+                    else MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW)
+                }
+                else -> MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW)
+            }
+            return PendingIntent.getActivity(
+                context,
+                reqCode,
+                targetIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
         }
     }
 }

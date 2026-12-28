@@ -802,7 +802,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         synchronized(cacheLock) { appIconCache.get(pkg)?.let { return it } }
         val bmp = runCatching {
             val d = packageManager.getApplicationIcon(pkg)
-            drawableToBitmap(d, 72)
+            drawableToBitmap(d, 96)
         }.getOrNull() ?: return null
         synchronized(cacheLock) { appIconCache.put(pkg, bmp) }
         return bmp

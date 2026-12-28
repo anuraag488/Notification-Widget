@@ -17,6 +17,12 @@ enum class WeatherProviderOption(
 }
 
 @Serializable
+enum class QuickPillPosition(val label: String) {
+    LEFT("Left"),
+    RIGHT("Right")
+}
+
+@Serializable
 enum class WidgetThemeMode(val label: String) {
     SYSTEM("System"),
     DARK("Dark"),
@@ -82,6 +88,12 @@ object DashboardDefaults {
     const val MIN_HISTORY_LIMIT = 20
     const val MAX_HISTORY_LIMIT = 500
     const val DEFAULT_HISTORY_LIMIT = 150
+    const val MIN_TEXT_SCALE_PERCENT = 75
+    const val MAX_TEXT_SCALE_PERCENT = 150
+    const val DEFAULT_TEXT_SCALE_PERCENT = 100
+    const val MIN_IMAGE_SCALE_PERCENT = 70
+    const val MAX_IMAGE_SCALE_PERCENT = 150
+    const val DEFAULT_IMAGE_SCALE_PERCENT = 100
     const val DEFAULT_HIGHLIGHT_COLOR_ARGB: Int = 0xFF5B9BFF.toInt()
 
     val HIGHLIGHT_PRESET_COLORS: List<Int> = listOf(
@@ -191,6 +203,10 @@ data class DashboardSettings(
     val excludedPackages: List<String> = emptyList(),
     val themeMode: WidgetThemeMode = WidgetThemeMode.DARK,
     val accentOption: WidgetAccentOption = WidgetAccentOption.COBALT,
+    val pinWeatherCalendarToTop: Boolean = false,
+    val quickPillPosition: QuickPillPosition = QuickPillPosition.RIGHT,
+    val widgetTextScalePercent: Int = DashboardDefaults.DEFAULT_TEXT_SCALE_PERCENT,
+    val widgetImageScalePercent: Int = DashboardDefaults.DEFAULT_IMAGE_SCALE_PERCENT,
     val backgroundOpacityPercent: Int = 82,
     val cornerRadiusDp: Int = 20,
     val showWidgetBorder: Boolean = true
@@ -222,6 +238,14 @@ data class DashboardSettings(
         notificationHistoryLimit = notificationHistoryLimit.coerceIn(
             DashboardDefaults.MIN_HISTORY_LIMIT,
             DashboardDefaults.MAX_HISTORY_LIMIT
+        ),
+        widgetTextScalePercent = widgetTextScalePercent.coerceIn(
+            DashboardDefaults.MIN_TEXT_SCALE_PERCENT,
+            DashboardDefaults.MAX_TEXT_SCALE_PERCENT
+        ),
+        widgetImageScalePercent = widgetImageScalePercent.coerceIn(
+            DashboardDefaults.MIN_IMAGE_SCALE_PERCENT,
+            DashboardDefaults.MAX_IMAGE_SCALE_PERCENT
         ),
         backgroundOpacityPercent = backgroundOpacityPercent.coerceIn(0, 100),
         cornerRadiusDp = cornerRadiusDp.coerceIn(0, 32),

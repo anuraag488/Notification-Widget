@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.DashboardSettings
+import com.anu.dashboardwidget.model.QuickPillPosition
 import com.anu.dashboardwidget.model.WidgetAccentOption
 import com.anu.dashboardwidget.model.WidgetThemeMode
 import kotlin.math.roundToInt
@@ -45,7 +46,7 @@ fun WidgetSettingsTabContent(
     ) {
         SectionCard {
             Text(
-                text = "Visible Sections",
+                text = "Visible Sections & Layout",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary
@@ -55,6 +56,13 @@ fun WidgetSettingsTabContent(
             }
             ToggleSettingRow("Upcoming Calendar Events", settings.showCalendarSection) {
                 onUpdateSettings { copy(showCalendarSection = it) }
+            }
+            ToggleSettingRow(
+                title = "Pin Weather & Calendar at top",
+                subtitle = "Keep the 50/50 card fixed while notifications scroll",
+                checked = settings.pinWeatherCalendarToTop
+            ) {
+                onUpdateSettings { copy(pinWeatherCalendarToTop = it) }
             }
             ToggleSettingRow("Notifications List", settings.showNotificationsSection) {
                 onUpdateSettings { copy(showNotificationsSection = it) }
@@ -104,6 +112,40 @@ fun WidgetSettingsTabContent(
             }
 
             Text(
+                text = "Text Size: ${settings.widgetTextScalePercent}%",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Slider(
+                value = settings.widgetTextScalePercent.toFloat(),
+                onValueChange = { v ->
+                    val snapped = ((v / 5f).roundToInt() * 5).coerceIn(
+                        DashboardDefaults.MIN_TEXT_SCALE_PERCENT,
+                        DashboardDefaults.MAX_TEXT_SCALE_PERCENT
+                    )
+                    onUpdateSettings { copy(widgetTextScalePercent = snapped) }
+                },
+                valueRange = DashboardDefaults.MIN_TEXT_SCALE_PERCENT.toFloat()..DashboardDefaults.MAX_TEXT_SCALE_PERCENT.toFloat(),
+                steps = ((DashboardDefaults.MAX_TEXT_SCALE_PERCENT - DashboardDefaults.MIN_TEXT_SCALE_PERCENT) / 5) - 1
+            )
+
+            Text(
+                text = "Image & Icon Size: ${settings.widgetImageScalePercent}%",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Slider(
+                value = settings.widgetImageScalePercent.toFloat(),
+                onValueChange = { v ->
+                    val snapped = ((v / 5f).roundToInt() * 5).coerceIn(
+                        DashboardDefaults.MIN_IMAGE_SCALE_PERCENT,
+                        DashboardDefaults.MAX_IMAGE_SCALE_PERCENT
+                    )
+                    onUpdateSettings { copy(widgetImageScalePercent = snapped) }
+                },
+                valueRange = DashboardDefaults.MIN_IMAGE_SCALE_PERCENT.toFloat()..DashboardDefaults.MAX_IMAGE_SCALE_PERCENT.toFloat(),
+                steps = ((DashboardDefaults.MAX_IMAGE_SCALE_PERCENT - DashboardDefaults.MIN_IMAGE_SCALE_PERCENT) / 5) - 1
+            )
+
+            Text(
                 text = "Background Opacity: ${settings.backgroundOpacityPercent}%",
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -146,6 +188,24 @@ fun WidgetSettingsTabContent(
             }
             ToggleSettingRow("Show Snooze button", settings.showSnoozeButton) {
                 onUpdateSettings { copy(showSnoozeButton = it) }
+            }
+
+            Text(
+                text = "Snooze + Dismiss pill side",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuickPillPosition.entries.forEach { pos ->
+                    FilterChip(
+                        selected = settings.quickPillPosition == pos,
+                        onClick = { onUpdateSettings { copy(quickPillPosition = pos) } },
+                        label = { Text(pos.label) }
+                    )
+                }
             }
 
             StepperSettingRow(
