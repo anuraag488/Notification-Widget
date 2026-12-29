@@ -114,6 +114,8 @@ object DashboardDefaults {
     const val DEFAULT_NOTIF_META_SP = 10
     const val DEFAULT_NOTIF_ACTION_SP = 10
     const val DEFAULT_MORE_NOTIFS_SP = 11
+    const val DEFAULT_EMPTY_NOTIFS_SP = 12
+    const val DEFAULT_EMPTY_NOTIFS_TEXT = "All caught up"
     const val DEFAULT_BOTTOM_BAR_SP = 10
 
     val TEXT_COLOR_PRESETS: List<Int> = listOf(
@@ -259,6 +261,7 @@ data class WidgetColorScheme(
     val notifMetaColorArgb: Int? = null,
     val notifActionTextColorArgb: Int? = null,
     val moreNotifsColorArgb: Int? = null,
+    val emptyNotifsColorArgb: Int? = null,
     val bottomBarColorArgb: Int? = null
 )
 
@@ -311,6 +314,8 @@ data class DashboardSettings(
     val notifMetaTextSp: Int = DashboardDefaults.DEFAULT_NOTIF_META_SP,
     val notifActionTextSp: Int = DashboardDefaults.DEFAULT_NOTIF_ACTION_SP,
     val moreNotifsTextSp: Int = DashboardDefaults.DEFAULT_MORE_NOTIFS_SP,
+    val emptyNotifsText: String = DashboardDefaults.DEFAULT_EMPTY_NOTIFS_TEXT,
+    val emptyNotifsTextSp: Int = DashboardDefaults.DEFAULT_EMPTY_NOTIFS_SP,
     val bottomBarTextSp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_SP,
     // Separate customizable color schemes for Dark/AMOLED mode and Light mode
     val darkColors: WidgetColorScheme = WidgetColorScheme(),
@@ -370,6 +375,8 @@ data class DashboardSettings(
         notifMetaTextSp = notifMetaTextSp.coerceIn(8, 16),
         notifActionTextSp = notifActionTextSp.coerceIn(8, 16),
         moreNotifsTextSp = moreNotifsTextSp.coerceIn(8, 20),
+        emptyNotifsText = emptyNotifsText.take(60),
+        emptyNotifsTextSp = emptyNotifsTextSp.coerceIn(8, 24),
         bottomBarTextSp = bottomBarTextSp.coerceIn(8, 22),
         weatherInfoOrder = buildList {
             weatherInfoOrder.forEach { if (it !in this) add(it) }
@@ -404,6 +411,7 @@ data class DashboardSettings(
         notifMetaTextSp = DashboardDefaults.DEFAULT_NOTIF_META_SP,
         notifActionTextSp = DashboardDefaults.DEFAULT_NOTIF_ACTION_SP,
         moreNotifsTextSp = DashboardDefaults.DEFAULT_MORE_NOTIFS_SP,
+        emptyNotifsTextSp = DashboardDefaults.DEFAULT_EMPTY_NOTIFS_SP,
         bottomBarTextSp = DashboardDefaults.DEFAULT_BOTTOM_BAR_SP,
         weatherIconSizeDp = DashboardDefaults.DEFAULT_WEATHER_ICON_DP,
         calendarIconSizeDp = DashboardDefaults.DEFAULT_CALENDAR_ICON_DP,

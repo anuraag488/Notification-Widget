@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,6 +72,7 @@ private enum class ColorTarget(
     NOTIF_META("App Name & Time Color", false, { it.notifMetaColorArgb }, { copy(notifMetaColorArgb = it) }),
     NOTIF_ACTION_TEXT("Action Button & Media Icon Color", false, { it.notifActionTextColorArgb }, { copy(notifActionTextColorArgb = it) }),
     MORE_NOTIFS("\"N more\" Text Color", false, { it.moreNotifsColorArgb }, { copy(moreNotifsColorArgb = it) }),
+    EMPTY_NOTIFS("\"No Notifications\" Text Color", false, { it.emptyNotifsColorArgb }, { copy(emptyNotifsColorArgb = it) }),
     BOTTOM_BAR_ICONS("History & Settings Icons Color", false, { it.bottomBarColorArgb }, { copy(bottomBarColorArgb = it) });
 
     fun read(settings: DashboardSettings, forLight: Boolean): Int? = get(settings.activeColors(forLight))
@@ -93,6 +95,15 @@ private sealed interface StyleControl {
     ) : StyleControl
 
     data class ColorControl(val target: ColorTarget) : StyleControl
+
+    data class TextControl(
+        val label: String,
+        val placeholder: String,
+        val defaultVal: String,
+        val maxLength: Int = 60,
+        val get: (DashboardSettings) -> String,
+        val set: DashboardSettings.(String) -> DashboardSettings
+    ) : StyleControl
 }
 
 private data class StyleGroup(val title: String, val controls: List<StyleControl>)
@@ -142,7 +153,23 @@ private val STYLE_GROUPS: List<StyleGroup> = listOf(
             StyleControl.SliderControl("Album Art / Avatar Size", "dp", DashboardDefaults.DEFAULT_NOTIF_LARGE_ICON_DP, 24..64, get = { it.notifLargeIconSizeDp }, set = { copy(notifLargeIconSizeDp = it) }),
             StyleControl.SliderControl("Big Picture Height", "dp", DashboardDefaults.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP, 64..220, get = { it.notifBigPictureHeightDp }, set = { copy(notifBigPictureHeightDp = it) }),
             StyleControl.SliderControl("\"N more\" Text Size", "sp", DashboardDefaults.DEFAULT_MORE_NOTIFS_SP, 8..20, get = { it.moreNotifsTextSp }, set = { copy(moreNotifsTextSp = it) }),
-            StyleControl.ColorControl(ColorTarget.MORE_NOTIFS)
+            StyleControl.ColorControl(ColorTarget.MORE_NOTIFS),
+            StyleControl.TextControl(
+                label = "\"No Notifications\" Text",
+                placeholder = DashboardDefaults.DEFAULT_EMPTY_NOTIFS_TEXT,
+                defaultVal = DashboardDefaults.DEFAULT_EMPTY_NOTIFS_TEXT,
+                get = { it.emptyNotifsText },
+                set = { copy(emptyNotifsText = it) }
+            ),
+            StyleControl.SliderControl(
+                label = "\"No Notifications\" Text Size",
+                unit = "sp",
+                defaultVal = DashboardDefaults.DEFAULT_EMPTY_NOTIFS_SP,
+                range = 8..24,
+                get = { it.emptyNotifsTextSp },
+                set = { copy(emptyNotifsTextSp = it) }
+            ),
+            StyleControl.ColorControl(ColorTarget.EMPTY_NOTIFS)
         )
     ),
     StyleGroup(
@@ -276,6 +303,7 @@ fun WidgetSettingsTabContent(
                     group.controls.forEach { control ->
                         when (control) {
                             is StyleControl.SliderControl -> RenderSliderControl(control, settings, onUpdateSettings)
+                            is StyleControl.TextControl -> RenderTextControl(control, settings, onUpdateSettings)
                             is StyleControl.ColorControl -> {
                                 if (control.target != ColorTarget.WIDGET_BG || settings.showWidgetBackground) {
                                     DualColorSettingRow(
@@ -480,4 +508,39 @@ private fun ExpandableStyleGroupHeader(title: String, expanded: Boolean, onToggl
             modifier = Modifier.size(20.dp)
         )
     }
+}
+
+@Composable
+private fun RenderTextControl(
+    spec: StyleControl.TextControl,
+    settings: DashboardSettings,
+    onUpdateSettings: (DashboardSettings.() -> DashboardSettings) -> Unit
+) {
+    val current = spec.get(settings)
+    val isModified = current != spec.defaultVal
+    OutlinedTextField(
+        value = current,
+        onValueChange = { next ->
+            val trimmedLen = next.take(spec.maxLength)
+            if (trimmedLen != current) onUpdateSettings { spec.set(this, trimmedLen) }
+        },
+        label = { Text(spec.label) },
+        placeholder = { Text(spec.placeholder) },
+        singleLine = true,
+        trailingIcon = if (isModified) {
+            {
+                IconButton(onClick = { onUpdateSettings { spec.set(this, spec.defaultVal) } }) {
+                    Icon(
+                        painterResource(R.drawable.ic_reset),
+                        contentDescription = "Reset ${spec.label}",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        modifier = Modifier.fillMaxWidth()
+    )
 }

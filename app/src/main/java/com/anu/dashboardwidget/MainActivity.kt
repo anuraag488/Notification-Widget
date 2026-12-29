@@ -141,7 +141,6 @@ class MainActivity : ComponentActivity() {
             val settings = persisted.settings
             val rules = persisted.notificationRules
             val weatherState by DashboardSnapshotStore.weatherState.collectAsStateWithLifecycle()
-            val events by DashboardSnapshotStore.events.collectAsStateWithLifecycle()
             val rawNotifications by NotificationHub.notifications.collectAsStateWithLifecycle()
             val isNotifConnected by NotificationHub.isConnected.collectAsStateWithLifecycle()
             val historyEntries by NotificationHistoryStore.entries.collectAsStateWithLifecycle()
@@ -176,9 +175,6 @@ class MainActivity : ComponentActivity() {
             val hasCalendarPerm = remember(permissionTick) { CalendarRepository.hasCalendarPermission(this) }
             val hasLocationPerm = remember(permissionTick) { WeatherRepository.hasLocationPermission(this) }
             val widgetCount = remember(permissionTick) { DashboardWidgetUpdater.getWidgetIds(this).size }
-            val notifBatch = remember(rawNotifications, settings, rules) {
-                NotificationHub.widgetNotificationBatch(this)
-            }
 
             DashboardAppTheme(themeMode = settings.themeMode, accent = settings.accentOption) {
                 Scaffold(
@@ -237,11 +233,6 @@ class MainActivity : ComponentActivity() {
                         when (selectedTab) {
                             TAB_OVERVIEW -> OverviewTabContent(
                                 settings = settings,
-                                weatherState = weatherState,
-                                events = events,
-                                notifications = notifBatch.visible,
-                                totalNotificationCount = notifBatch.totalCount,
-                                hiddenNotificationCount = notifBatch.hiddenCount,
                                 hasNotificationAccess = hasNotifAccess,
                                 hasCalendarPermission = hasCalendarPerm,
                                 hasLocationPermission = hasLocationPerm,
@@ -252,9 +243,6 @@ class MainActivity : ComponentActivity() {
                                     DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = true)
                                     showToast("Refreshing widget…")
                                 },
-                                onOpenWeatherTarget = {
-                                    DashboardWidgetProvider.openWeatherTarget(this@MainActivity)
-                                },
                                 onRequestNotificationAccess = {
                                     runQuietly { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                                 },
@@ -263,10 +251,6 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onRequestLocationPermission = {
                                     locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                                },
-                                onDismissNotification = { NotificationHub.dismiss(it) },
-                                onSnoozeNotification = {
-                                    NotificationHub.snooze(applicationContext, it, settings.defaultSnoozeMinutes)
                                 }
                             )
 

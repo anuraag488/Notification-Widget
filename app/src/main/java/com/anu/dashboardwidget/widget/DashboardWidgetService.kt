@@ -202,13 +202,14 @@ internal object WidgetRowBuilder {
         isLight: Boolean
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_item_notifications_empty)
-        val lColor = settings.lightColors.notifBodyColorArgb ?: 0xFF64748B.toInt()
-        val dColor = settings.darkColors.notifBodyColorArgb ?: 0xFF94A3B8.toInt()
+        val lColor = settings.lightColors.emptyNotifsColorArgb ?: 0xFF64748B.toInt()
+        val dColor = settings.darkColors.emptyNotifsColorArgb ?: 0xFF94A3B8.toInt()
         WidgetThemeColor.setTextColor(rv, R.id.ne_text, settings.themeMode, isLight, lColor, dColor)
-        WidgetScaleHelper.setTextSp(rv, R.id.ne_text, settings.notifBodyTextSp.toFloat())
+        WidgetScaleHelper.setTextSp(rv, R.id.ne_text, settings.emptyNotifsTextSp.toFloat())
+        val emptyMsg = settings.emptyNotifsText.trim().ifEmpty { DashboardDefaults.DEFAULT_EMPTY_NOTIFS_TEXT }
         rv.setTextViewText(
             R.id.ne_text,
-            if (hasNotifPerm) "All caught up" else "Tap to enable Notification access"
+            if (hasNotifPerm) emptyMsg else "Tap to enable Notification access"
         )
         if (!hasNotifPerm) {
             rv.setOnClickFillInIntent(

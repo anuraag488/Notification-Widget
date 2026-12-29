@@ -1,7 +1,7 @@
 package com.anu.dashboardwidget.ui
 
-import android.text.format.DateFormat
-import androidx.compose.foundation.Image
+import android.graphics.Color as AndroidColor
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,11 +10,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,11 +45,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,50 +57,50 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anu.dashboardwidget.R
-import com.anu.dashboardwidget.data.CalendarRepository
-import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.QuickPillPosition
-import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import com.anu.dashboardwidget.model.WeatherProviderOption
-import com.anu.dashboardwidget.model.WeatherUiState
 import com.anu.dashboardwidget.model.WidgetThemeMode
-import com.anu.dashboardwidget.service.NotificationContentExtractor
-import com.anu.dashboardwidget.widget.WeatherCalendarBinder
-import com.anu.dashboardwidget.widget.WeatherIconRenderer
-import java.time.LocalDate
+
+private enum class NotificationPreviewStyle(val label: String) {
+    STANDARD("Standard"),
+    MESSAGING("Messaging"),
+    BIG_PICTURE("Photo"),
+    VIDEO_AUDIO("Video & Audio"),
+    MEDIA("Media"),
+    CALL("Call"),
+    PROGRESS("Progress"),
+    PINNED_RULE("Pinned Rule"),
+    EMPTY("No Notifications")
+}
+
+private fun adjustPreviewBorderColor(colorArgb: Int, isLight: Boolean): Color {
+    val hsv = FloatArray(3)
+    AndroidColor.colorToHSV(colorArgb or (0xFF shl 24), hsv)
+    if (isLight) {
+        hsv[2] = hsv[2].coerceAtMost(0.76f)
+        if (hsv[1] > 0.15f) hsv[1] = hsv[1].coerceAtLeast(0.45f)
+    } else {
+        hsv[2] = hsv[2].coerceAtLeast(0.56f)
+        if (hsv[1] > 0.15f) hsv[1] = hsv[1].coerceAtLeast(0.38f)
+    }
+    return Color(AndroidColor.HSVToColor(0xFF, hsv))
+}
 
 @Composable
 fun OverviewTabContent(
     settings: DashboardSettings,
-    weatherState: WeatherUiState,
-    events: List<UpcomingCalendarEvent>,
-    notifications: List<ActiveNotificationItem>,
-    totalNotificationCount: Int,
-    hiddenNotificationCount: Int,
     hasNotificationAccess: Boolean,
     hasCalendarPermission: Boolean,
     hasLocationPermission: Boolean,
     widgetCount: Int,
     onPinWidget: () -> Unit,
     onRefreshAll: () -> Unit,
-    onOpenWeatherTarget: () -> Unit,
     onRequestNotificationAccess: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
-    onRequestLocationPermission: () -> Unit,
-    onDismissNotification: (String) -> Unit,
-    onSnoozeNotification: (String) -> Unit
+    onRequestLocationPermission: () -> Unit
 ) {
-    val context = LocalContext.current
-    val is24h = remember(context) { DateFormat.is24HourFormat(context) }
-    val snap = when (weatherState) {
-        is WeatherUiState.Loaded -> weatherState.snapshot
-        is WeatherUiState.Loading -> weatherState.previous
-        is WeatherUiState.Error -> weatherState.previous
-        WeatherUiState.Idle -> null
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -114,7 +112,7 @@ fun OverviewTabContent(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -127,6 +125,9 @@ fun OverviewTabContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                IconButton(onClick = onRefreshAll, modifier = Modifier.size(36.dp)) {
+                    Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh widget", modifier = Modifier.size(19.dp))
                 }
                 Button(onClick = onPinWidget) {
                     Icon(painterResource(R.drawable.ic_widgets), contentDescription = null, modifier = Modifier.size(18.dp))
@@ -163,65 +164,109 @@ fun OverviewTabContent(
             )
         }
 
-        // Live Preview matching the real widget layout, background, opacity, corners & border
-        SectionCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+        NotificationCardPreviewSection(settings = settings)
+    }
+}
+
+@Composable
+private fun NotificationCardPreviewSection(settings: DashboardSettings) {
+    val systemDark = isSystemInDarkTheme()
+    var selectedStyle by remember { mutableStateOf(NotificationPreviewStyle.STANDARD) }
+    var previewLightInSystem by remember(systemDark) { mutableStateOf(!systemDark) }
+
+    val isLight = when (settings.themeMode) {
+        WidgetThemeMode.LIGHT -> true
+        WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> false
+        WidgetThemeMode.SYSTEM -> previewLightInSystem
+    }
+
+    val scheme = settings.activeColors(isLight)
+    val accentColor = Color(settings.accentOption.colorArgb)
+    val cardCorner = settings.cardCornerRadiusDp.dp
+    val titleColor = scheme.notifTitleColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+    val bodyColor = scheme.notifBodyColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF475569) else Color(0xFFCBD5E1)
+    val metaColor = scheme.notifMetaColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF64748B) else Color(0xFF94A3B8)
+    val actionColor = scheme.notifActionTextColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+    val emptyColor = scheme.emptyNotifsColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF64748B) else Color(0xFF94A3B8)
+    val cardFillColor = (scheme.cardBgColorArgb?.let { Color(it) }
+        ?: if (isLight) Color.White else if (settings.themeMode == WidgetThemeMode.AMOLED) Color(0xFF11141C) else Color(0xFF1E2534))
+        .copy(alpha = 0xE0 / 255f)
+
+    val widgetBaseBg = scheme.widgetBgColorArgb?.let { Color(it) }
+        ?: if (isLight) Color(0xFFF4F7FC) else if (settings.themeMode == WidgetThemeMode.AMOLED) Color.Black else Color(0xFF141822)
+    val widgetBgAlpha = settings.backgroundOpacityPercent.coerceIn(0, 100) / 100f
+    val backdropShape = RoundedCornerShape(settings.cornerRadiusDp.dp)
+
+    SectionCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Live Widget Preview",
+                    text = "Notification Card Preview",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
-                IconButton(onClick = onRefreshAll, modifier = Modifier.size(32.dp)) {
-                    Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh", modifier = Modifier.size(18.dp))
+                Text(
+                    text = "Preview how your colors, sizes & layout look for each style",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (settings.themeMode == WidgetThemeMode.SYSTEM) {
+                TextButton(onClick = { previewLightInSystem = !previewLightInSystem }) {
+                    Text(if (isLight) "Light" else "Dark")
                 }
+            } else {
+                Text(
+                    text = settings.themeMode.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
             }
+        }
 
-            val systemDark = isSystemInDarkTheme()
-            val isLightPreview = when (settings.themeMode) {
-                WidgetThemeMode.LIGHT -> true
-                WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> false
-                WidgetThemeMode.SYSTEM -> !systemDark
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            NotificationPreviewStyle.entries.forEach { style ->
+                FilterChip(
+                    selected = selectedStyle == style,
+                    onClick = { selectedStyle = style },
+                    label = { Text(style.label) }
+                )
             }
-            val scheme = settings.activeColors(isLightPreview)
-            val cardCorner = settings.cardCornerRadiusDp.dp
-            val redAccent = if (isLightPreview) Color(0xFFDC2626) else Color(0xFFF87171)
+        }
 
-            val weatherTempColor = scheme.weatherTempColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
-            val weatherInfoColor = scheme.weatherInfoColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
-            val calDateColor = scheme.calendarDateColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
-            val calEventColor = scheme.calendarEventColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
-            val notifTitleColor = scheme.notifTitleColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
-            val notifBodyColor = scheme.notifBodyColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
-            val notifMetaColor = scheme.notifMetaColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
-            val actionTextColor = scheme.notifActionTextColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
-            val barColor = scheme.bottomBarColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
-            val previewCardBg = scheme.cardBgColorArgb?.let { Color(it).copy(alpha = 0.88f) }
-                ?: if (isLightPreview) Color(0xE0FFFFFF)
-                else if (settings.themeMode == WidgetThemeMode.AMOLED) Color(0xE011141C) else Color(0xE01E2534)
-            val previewBarBg = scheme.bottomBarBgColorArgb?.let { Color(it).copy(alpha = 0.88f) }
-                ?: previewCardBg
-
-            val widgetBgAlpha = (settings.backgroundOpacityPercent.coerceIn(0, 100) / 100f)
-            val widgetBaseBg = scheme.widgetBgColorArgb?.let { Color(it) }
-                ?: if (isLightPreview) Color(0xFFF4F7FC)
-                else if (settings.themeMode == WidgetThemeMode.AMOLED) Color.Black else Color(0xFF141822)
-            val widgetContainerShape = RoundedCornerShape(settings.cornerRadiusDp.dp)
-            val widgetContainerModifier = if (settings.showWidgetBackground) {
+        // Compact wallpaper/widget-container backdrop so opacity, border & Light/Dark contrast match the real widget
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(backdropShape)
+                .background(
+                    Brush.linearGradient(
+                        if (isLight) listOf(Color(0xFFCBD5E1), Color(0xFFE2E8F0))
+                        else listOf(Color(0xFF090D16), Color(0xFF172033))
+                    )
+                )
+        ) {
+            val containerMod = if (settings.showWidgetBackground) {
                 Modifier
                     .fillMaxWidth()
-                    .clip(widgetContainerShape)
-                    .background(widgetBaseBg.copy(alpha = widgetBgAlpha))
+                    .background(widgetBaseBg.copy(alpha = widgetBgAlpha), backdropShape)
                     .then(
                         if (settings.showWidgetBorder) {
                             Modifier.border(
                                 width = 1.dp,
-                                color = (if (isLightPreview) Color(0xFF0F172A) else Color.White).copy(alpha = 0.21f),
-                                shape = widgetContainerShape
+                                color = (if (isLight) Color(0xFF0F172A) else Color.White).copy(alpha = 0x36 / 255f),
+                                shape = backdropShape
                             )
                         } else {
                             Modifier
@@ -229,453 +274,524 @@ fun OverviewTabContent(
                     )
                     .padding(10.dp)
             } else {
-                Modifier.fillMaxWidth()
+                Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp)
             }
 
-            Column(
-                modifier = widgetContainerModifier,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (settings.showWeatherSection || settings.showCalendarSection) {
-                    Row(
+            Box(modifier = containerMod) {
+                if (selectedStyle == NotificationPreviewStyle.EMPTY) {
+                    val emptyMsg = settings.emptyNotifsText.trim().ifEmpty { DashboardDefaults.DEFAULT_EMPTY_NOTIFS_TEXT }
+                    Text(
+                        text = emptyMsg,
+                        fontSize = settings.emptyNotifsTextSp.sp,
+                        color = emptyColor,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
-                            .clip(RoundedCornerShape(cardCorner))
-                            .background(previewCardBg)
-                            .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(cardCorner))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (settings.showWeatherSection) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable(onClick = onOpenWeatherTarget)
-                                    .padding(end = if (settings.showCalendarSection) 8.dp else 0.dp)
-                            ) {
-                                Text(
-                                    text = snap?.locationName?.ifBlank { "Weather" } ?: "Weather",
-                                    fontSize = settings.weatherInfoTextSp.sp,
-                                    color = weatherInfoColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    val iconBmp = remember(snap?.conditionType, snap?.isDaytime, isLightPreview) {
-                                        WeatherIconRenderer.renderWeatherIcon(
-                                            snap?.conditionType ?: "PARTLY_CLOUDY",
-                                            snap?.isDaytime ?: true,
-                                            isLightPreview,
-                                            90
-                                        ).asImageBitmap()
-                                    }
-                                    Image(bitmap = iconBmp, contentDescription = null, modifier = Modifier.size(settings.weatherIconSizeDp.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = snap?.temperatureDisplay ?: "--°",
-                                        fontSize = settings.weatherTempTextSp.sp,
-                                        color = weatherTempColor,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                if (snap != null) {
-                                    val ordered = remember(
-                                        snap,
-                                        settings.weatherInfoOrder,
-                                        settings.showCondition,
-                                        settings.showFeelsLike,
-                                        settings.showHighLow,
-                                        settings.showPrecipitation,
-                                        settings.showHumidity,
-                                        settings.showWind,
-                                        settings.showSunriseSunset
-                                    ) {
-                                        WeatherCalendarBinder.buildOrderedWeatherInfoItems(snap, settings)
-                                    }
-                                    ordered.take(4).forEach { (_, text) ->
-                                        Text(
-                                            text = text,
-                                            fontSize = settings.weatherInfoTextSp.sp,
-                                            color = weatherInfoColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                } else {
-                                    Text(
-                                        text = when (weatherState) {
-                                            is WeatherUiState.Error -> weatherState.message
-                                            is WeatherUiState.Loading -> "Updating…"
-                                            else -> "Tap to open weather"
-                                        },
-                                        fontSize = settings.weatherInfoTextSp.sp,
-                                        color = weatherInfoColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-
-                        if (settings.showWeatherSection && settings.showCalendarSection) {
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .fillMaxHeight()
-                                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
-                            )
-                        }
-
-                        if (settings.showCalendarSection) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(start = if (settings.showWeatherSection) 8.dp else 0.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        painterResource(R.drawable.ic_calendar),
-                                        contentDescription = null,
-                                        tint = scheme.calendarDateColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(settings.calendarIconSizeDp.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = CalendarRepository.formatDayMonthDay(LocalDate.now()),
-                                        fontSize = settings.calendarDateTextSp.sp,
-                                        color = calDateColor,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (events.isEmpty()) {
-                                    Text(
-                                        text = if (hasCalendarPermission) "No upcoming events" else "Allow Calendar",
-                                        fontSize = settings.calendarEventTextSp.sp,
-                                        color = calEventColor.copy(alpha = 0.72f)
-                                    )
-                                } else {
-                                    events.take(settings.calendarEventCount).forEach { ev ->
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .width(3.dp)
-                                                    .height((settings.calendarEventTextSp + 2).dp)
-                                                    .clip(RoundedCornerShape(99.dp))
-                                                    .background(Color(ev.displayColor or (0xFF shl 24)))
-                                            )
-                                            Spacer(modifier = Modifier.width(5.dp))
-                                            Text(
-                                                text = ev.title,
-                                                fontSize = settings.calendarEventTextSp.sp,
-                                                color = calEventColor,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = CalendarRepository.formatCompactEventSchedule(ev, is24h),
-                                                fontSize = (settings.calendarEventTextSp - 1).coerceAtLeast(8).sp,
-                                                color = calEventColor.copy(alpha = 0.72f)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (settings.showNotificationsSection) {
-                    if (notifications.isEmpty()) {
-                        Text(
-                            text = if (hasNotificationAccess) "All caught up" else "Enable Notification access above",
-                            fontSize = settings.notifBodyTextSp.sp,
-                            color = notifBodyColor,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            textAlign = TextAlign.Center
-                        )
-                    } else {
-                        val isLeftPill = settings.quickPillPosition == QuickPillPosition.LEFT
-                        notifications.take(5).forEach { item ->
-                            val borderColor = Color(
-                                (item.ruleHighlightColorArgb ?: item.accentColorArgb ?: settings.accentOption.colorArgb) or (0xFF shl 24)
-                            )
-                            val quickPill: @Composable () -> Unit = {
-                                if (item.isClearable && !item.isOngoing) {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(settings.notifQuickPillCornerRadiusDp.dp))
-                                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-                                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        val pillBtnDp = settings.notifQuickPillIconSizeDp.dp
-                                        val innerDp = (settings.notifQuickPillIconSizeDp * 0.65f).dp
-                                        if (isLeftPill) {
-                                            IconButton(onClick = { onDismissNotification(item.key) }, modifier = Modifier.size(pillBtnDp)) {
-                                                Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(innerDp))
-                                            }
-                                            if (settings.showSnoozeButton) {
-                                                IconButton(onClick = { onSnoozeNotification(item.key) }, modifier = Modifier.size(pillBtnDp)) {
-                                                    Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", modifier = Modifier.size(innerDp))
-                                                }
-                                            }
-                                        } else {
-                                            if (settings.showSnoozeButton) {
-                                                IconButton(onClick = { onSnoozeNotification(item.key) }, modifier = Modifier.size(pillBtnDp)) {
-                                                    Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", modifier = Modifier.size(innerDp))
-                                                }
-                                            }
-                                            IconButton(onClick = { onDismissNotification(item.key) }, modifier = Modifier.size(pillBtnDp)) {
-                                                Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(innerDp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(cardCorner))
-                                    .background(previewCardBg)
-                                    .border(1.5.dp, borderColor.copy(alpha = 0.85f), RoundedCornerShape(cardCorner))
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (isLeftPill) {
-                                        quickPill()
-                                        if (item.isClearable && !item.isOngoing) Spacer(modifier = Modifier.width(6.dp))
-                                    }
-                                    Text(
-                                        text = "${if (item.isRulePinned) "★ " else ""}${item.appName}",
-                                        fontSize = settings.notifMetaTextSp.sp,
-                                        color = scheme.notifMetaColorArgb?.let { Color(it) }
-                                            ?: if (item.isRulePinned) borderColor else notifMetaColor,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (!isLeftPill) {
-                                        if (item.isClearable && !item.isOngoing) Spacer(modifier = Modifier.width(6.dp))
-                                        quickPill()
-                                    }
-                                }
-                                Text(
-                                    text = item.title,
-                                    fontSize = settings.notifTitleTextSp.sp,
-                                    color = notifTitleColor,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = if (settings.showFullNotificationText) 6 else 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                val previewBody = remember(item.messages, item.text, item.title, item.isGroupConversation, settings.showFullNotificationText) {
-                                    if (item.messages.isNotEmpty()) {
-                                        NotificationContentExtractor.formatConversationMessages(
-                                            messages = item.messages,
-                                            title = item.title,
-                                            isGroupConversation = item.isGroupConversation,
-                                            maxMessages = if (settings.showFullNotificationText) 8 else 2
-                                        )
-                                    } else {
-                                        item.text
-                                    }
-                                }
-                                if (previewBody.isNotBlank()) {
-                                    Text(
-                                        text = previewBody,
-                                        fontSize = settings.notifBodyTextSp.sp,
-                                        color = notifBodyColor,
-                                        maxLines = if (settings.showFullNotificationText) 24 else if (item.messages.size > 1) 4 else 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                val previewPhoto = item.bigPictureBitmap
-                                if (previewPhoto != null && !previewPhoto.isRecycled) {
-                                    val photoImg = remember(previewPhoto) { previewPhoto.asImageBitmap() }
-                                    Image(
-                                        bitmap = photoImg,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 4.dp)
-                                            .height(settings.notifBigPictureHeightDp.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                    )
-                                }
-                                val mp = item.mediaProgress
-                                val sp = item.progress
-                                if (item.isMedia && mp != null && mp.durationMs > 0L) {
-                                    val frac = (mp.positionMs.toFloat() / mp.durationMs.toFloat()).coerceIn(0f, 1f)
-                                    LinearProgressIndicator(
-                                        progress = { frac },
-                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp))
-                                    )
-                                } else if (sp != null && !sp.indeterminate && sp.max > 0) {
-                                    val frac = (sp.progress.toFloat() / sp.max.toFloat()).coerceIn(0f, 1f)
-                                    LinearProgressIndicator(
-                                        progress = { frac },
-                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp))
-                                    )
-                                }
-                                if (item.isMedia && settings.showNotificationActions) {
-                                    val mediaBtnSize = settings.mediaControlIconSizeDp.dp
-                                    val mediaBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                                    Row(
-                                        modifier = Modifier.padding(top = 3.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        listOf(
-                                            R.drawable.ic_media_prev,
-                                            if (mp?.isPlaying == true) R.drawable.ic_media_pause else R.drawable.ic_media_play,
-                                            R.drawable.ic_media_next
-                                        ).forEachIndexed { idx, resId ->
-                                            val boxSize = if (idx == 1) (settings.mediaControlIconSizeDp + 4).coerceAtMost(48).dp else mediaBtnSize
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(boxSize)
-                                                    .clip(CircleShape)
-                                                    .background(mediaBg),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    painterResource(resId),
-                                                    contentDescription = null,
-                                                    tint = actionTextColor,
-                                                    modifier = Modifier.size((boxSize.value * 0.56f).dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                } else if (settings.showNotificationActions && !item.isMedia) {
-                                    val previewActs = remember(item.actions) {
-                                        buildList {
-                                            item.actions.firstOrNull { it.hasRemoteInput }?.let { add("Reply") }
-                                            item.actions
-                                                .filter { !it.hasRemoteInput && it.title.isNotBlank() }
-                                                .take(4 - size)
-                                                .forEach { add(it.title) }
-                                        }
-                                    }
-                                    if (previewActs.isNotEmpty()) {
-                                        HorizontalDivider(
-                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                                            modifier = Modifier.padding(top = 3.dp, bottom = 1.dp)
-                                        )
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            previewActs.forEachIndexed { idx, label ->
-                                                if (idx > 0) {
-                                                    Text(
-                                                        text = "•",
-                                                        fontSize = settings.notifActionTextSp.sp,
-                                                        color = notifMetaColor.copy(alpha = 0.65f),
-                                                        modifier = Modifier.padding(horizontal = 4.dp)
-                                                    )
-                                                }
-                                                Text(
-                                                    text = label,
-                                                    fontSize = settings.notifActionTextSp.sp,
-                                                    color = actionTextColor,
-                                                    fontWeight = FontWeight.Bold,
-                                                    textAlign = TextAlign.Center,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (hiddenNotificationCount > 0) {
-                            val moreColor = scheme.moreNotifsColorArgb?.let { Color(it) } ?: notifMetaColor
-                            Text(
-                                text = "$hiddenNotificationCount more notification${if (hiddenNotificationCount == 1) "" else "s"}",
-                                fontSize = settings.moreNotifsTextSp.sp,
-                                color = moreColor,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.align(Alignment.CenterHorizontally)
-                            )
-                        }
-                    }
-                }
-
-                // Centered Non-Full-Width Pill Bottom Bar Preview
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val barShape = RoundedCornerShape(
-                        if (settings.bottomBarCornerRadiusDp >= 28) 999.dp else settings.bottomBarCornerRadiusDp.dp
+                            .padding(vertical = 18.dp)
                     )
-                    val showBottomRefresh = !settings.showWeatherSection && !settings.showCalendarSection
-                    Row(
-                        modifier = Modifier
-                            .clip(barShape)
-                            .background(previewBarBg)
-                            .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), barShape)
-                            .padding(horizontal = 14.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (settings.showNotificationsSection) {
-                            Text(
-                                text = "$totalNotificationCount",
-                                fontSize = settings.bottomBarTextSp.sp,
-                                color = redAccent,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Icon(
-                                painterResource(R.drawable.ic_clear_all),
-                                contentDescription = "Clear all",
-                                tint = redAccent,
-                                modifier = Modifier.size(settings.bottomBarIconSizeDp.dp)
-                            )
+                } else {
+                    PreviewNotificationCard(
+                        style = selectedStyle,
+                        settings = settings,
+                        isLight = isLight,
+                        cardFillColor = cardFillColor,
+                        cardCorner = cardCorner,
+                        accentColor = accentColor,
+                        titleColor = titleColor,
+                        bodyColor = bodyColor,
+                        metaColor = metaColor,
+                        actionColor = actionColor
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewNotificationCard(
+    style: NotificationPreviewStyle,
+    settings: DashboardSettings,
+    isLight: Boolean,
+    cardFillColor: Color,
+    cardCorner: androidx.compose.ui.unit.Dp,
+    accentColor: Color,
+    titleColor: Color,
+    bodyColor: Color,
+    metaColor: Color,
+    actionColor: Color
+) {
+    val fullText = settings.showFullNotificationText
+    val isLeftPill = settings.quickPillPosition == QuickPillPosition.LEFT
+    val hasCustomMeta = settings.activeColors(isLight).notifMetaColorArgb != null
+
+    val sampleAccentArgb = when (style) {
+        NotificationPreviewStyle.STANDARD -> 0xFFEA4335.toInt()
+        NotificationPreviewStyle.MESSAGING -> 0xFF25D366.toInt()
+        NotificationPreviewStyle.BIG_PICTURE -> 0xFF38BDF8.toInt()
+        NotificationPreviewStyle.VIDEO_AUDIO -> 0xFF8B5CF6.toInt()
+        NotificationPreviewStyle.MEDIA -> 0xFF1DB954.toInt()
+        NotificationPreviewStyle.CALL -> 0xFF16A34A.toInt()
+        NotificationPreviewStyle.PROGRESS -> settings.accentOption.colorArgb
+        NotificationPreviewStyle.PINNED_RULE -> 0xFFF59E0B.toInt()
+        NotificationPreviewStyle.EMPTY -> settings.accentOption.colorArgb
+    }
+    val borderColor = adjustPreviewBorderColor(sampleAccentArgb, isLight)
+    val canDismiss = style != NotificationPreviewStyle.MEDIA &&
+        style != NotificationPreviewStyle.CALL &&
+        style != NotificationPreviewStyle.PROGRESS
+
+    val appHeader = when (style) {
+        NotificationPreviewStyle.STANDARD -> "Mail • Inbox"
+        NotificationPreviewStyle.MESSAGING -> "Messages"
+        NotificationPreviewStyle.BIG_PICTURE -> "Photos • Shared"
+        NotificationPreviewStyle.VIDEO_AUDIO -> "Chats"
+        NotificationPreviewStyle.MEDIA -> "Music"
+        NotificationPreviewStyle.CALL -> "Call • Phone"
+        NotificationPreviewStyle.PROGRESS -> "Downloads"
+        NotificationPreviewStyle.PINNED_RULE -> "★ Bank Alerts"
+        NotificationPreviewStyle.EMPTY -> ""
+    }
+    val appHeaderColor = if (!hasCustomMeta && (style == NotificationPreviewStyle.PINNED_RULE || style == NotificationPreviewStyle.CALL)) {
+        borderColor
+    } else {
+        metaColor
+    }
+    val headerTime = when (style) {
+        NotificationPreviewStyle.CALL -> "00:18"
+        NotificationPreviewStyle.PROGRESS -> "00:42"
+        else -> "11:45"
+    }
+    val isChronoTime = style == NotificationPreviewStyle.CALL || style == NotificationPreviewStyle.PROGRESS
+
+    val title = when (style) {
+        NotificationPreviewStyle.STANDARD -> "Flight Confirmation — AI 472"
+        NotificationPreviewStyle.MESSAGING -> "Weekend Trip"
+        NotificationPreviewStyle.BIG_PICTURE -> "Riya"
+        NotificationPreviewStyle.VIDEO_AUDIO -> "Dev"
+        NotificationPreviewStyle.MEDIA -> "Midnight City"
+        NotificationPreviewStyle.CALL -> "Aarav Sharma"
+        NotificationPreviewStyle.PROGRESS -> "Downloading system-update.zip"
+        NotificationPreviewStyle.PINNED_RULE -> "Verification Code"
+        NotificationPreviewStyle.EMPTY -> ""
+    }
+
+    val body = when (style) {
+        NotificationPreviewStyle.STANDARD -> "Boarding starts at 06:15 from Gate 4B. Web check-in is now open — tap to view your boarding pass."
+        NotificationPreviewStyle.MESSAGING -> {
+            val msgs = listOf(
+                "Riya: Are we still leaving at 7 AM?",
+                "Dev: Packed the tent and snacks",
+                "You: Yep, see you both at the gate!"
+            )
+            (if (fullText) msgs else msgs.takeLast(2)).joinToString("\n\n")
+        }
+        NotificationPreviewStyle.BIG_PICTURE -> "Sunset from the hilltop viewpoint!"
+        NotificationPreviewStyle.VIDEO_AUDIO -> listOf("▶ Video (0:18)", "♪ Audio (0:24)").joinToString("\n\n")
+        NotificationPreviewStyle.MEDIA -> "M83 • Hurry Up, We're Dreaming"
+        NotificationPreviewStyle.CALL -> "Incoming voice call"
+        NotificationPreviewStyle.PROGRESS -> "142 MB of 210 MB • 12s remaining"
+        NotificationPreviewStyle.PINNED_RULE -> "Your one-time login code is 482910. Valid for 5 minutes."
+        NotificationPreviewStyle.EMPTY -> ""
+    }
+
+    val isMultiMessage = style == NotificationPreviewStyle.MESSAGING || style == NotificationPreviewStyle.VIDEO_AUDIO
+    val standardActions = when (style) {
+        NotificationPreviewStyle.STANDARD -> listOf("Reply", "Archive", "Mark read")
+        NotificationPreviewStyle.MESSAGING -> listOf("Reply", "Mark as read")
+        NotificationPreviewStyle.BIG_PICTURE -> listOf("Reply", "Like")
+        NotificationPreviewStyle.VIDEO_AUDIO -> listOf("Reply", "Mute")
+        NotificationPreviewStyle.PROGRESS -> listOf("Pause", "Cancel")
+        NotificationPreviewStyle.PINNED_RULE -> listOf("Copy OTP", "Mark read")
+        else -> emptyList()
+    }
+
+    val quickPill: @Composable () -> Unit = {
+        if (canDismiss) {
+            val pillShape = RoundedCornerShape(settings.notifQuickPillCornerRadiusDp.dp)
+            val pillBgColor = (if (isLight) Color(0xFF0F172A) else Color.White).copy(alpha = 0x20 / 255f)
+            val snoozeTint = if (isLight) Color(0xFF475569) else Color(0xFFCBD5E1)
+            val dismissTint = if (isLight) Color(0xFFDC2626) else Color(0xFFFCA5A5)
+            val btnDp = settings.notifQuickPillIconSizeDp.dp
+            val iconInnerDp = (settings.notifQuickPillIconSizeDp * 0.65f).dp
+
+            Row(
+                modifier = Modifier
+                    .clip(pillShape)
+                    .background(pillBgColor)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (isLeftPill) {
+                    Box(modifier = Modifier.size(btnDp), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", tint = dismissTint, modifier = Modifier.size(iconInnerDp))
+                    }
+                    if (settings.showSnoozeButton) {
+                        Box(modifier = Modifier.size(btnDp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", tint = snoozeTint, modifier = Modifier.size(iconInnerDp))
                         }
-                        Icon(
-                            painterResource(R.drawable.ic_history),
-                            contentDescription = "History",
-                            tint = barColor,
-                            modifier = Modifier.size(settings.bottomBarIconSizeDp.dp)
-                        )
-                        Icon(
-                            painterResource(R.drawable.ic_settings),
-                            contentDescription = "Settings",
-                            tint = barColor,
-                            modifier = Modifier.size(settings.bottomBarIconSizeDp.dp)
-                        )
-                        if (showBottomRefresh) {
-                            Icon(
-                                painterResource(R.drawable.ic_refresh),
-                                contentDescription = "Refresh",
-                                tint = barColor,
-                                modifier = Modifier.size(settings.bottomBarIconSizeDp.dp)
-                            )
+                    }
+                } else {
+                    if (settings.showSnoozeButton) {
+                        Box(modifier = Modifier.size(btnDp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", tint = snoozeTint, modifier = Modifier.size(iconInnerDp))
                         }
+                    }
+                    Box(modifier = Modifier.size(btnDp), contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", tint = dismissTint, modifier = Modifier.size(iconInnerDp))
                     }
                 }
             }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(cardCorner))
+            .background(cardFillColor)
+            .border(1.5.dp, borderColor, RoundedCornerShape(cardCorner))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        // Header Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isLeftPill && canDismiss) {
+                quickPill()
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Box(
+                modifier = Modifier
+                    .size(settings.notifAppIconSizeDp.dp)
+                    .clip(CircleShape)
+                    .background(borderColor.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_notifications),
+                    contentDescription = null,
+                    tint = borderColor,
+                    modifier = Modifier.size((settings.notifAppIconSizeDp * 0.62f).dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = appHeader,
+                fontSize = settings.notifMetaTextSp.sp,
+                color = appHeaderColor,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = headerTime,
+                fontSize = settings.notifMetaTextSp.sp,
+                color = if (isChronoTime && !hasCustomMeta) borderColor else metaColor,
+                fontWeight = if (isChronoTime) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1
+            )
+            if (!isLeftPill && canDismiss) {
+                Spacer(modifier = Modifier.width(6.dp))
+                quickPill()
+            }
+        }
+
+        // Body Row + Optional Large Icon (Media Album Art / Call Avatar)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontSize = settings.notifTitleTextSp.sp,
+                    color = titleColor,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = if (fullText) 6 else 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (body.isNotBlank()) {
+                    Text(
+                        text = body,
+                        fontSize = settings.notifBodyTextSp.sp,
+                        lineHeight = (settings.notifBodyTextSp + 3).sp,
+                        color = bodyColor,
+                        maxLines = if (fullText) 40 else if (isMultiMessage) 4 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
+            if (style == NotificationPreviewStyle.MEDIA || style == NotificationPreviewStyle.CALL) {
+                Spacer(modifier = Modifier.width(8.dp))
+                PreviewLargeAvatar(
+                    sizeDp = settings.notifLargeIconSizeDp,
+                    isMedia = style == NotificationPreviewStyle.MEDIA,
+                    accent = borderColor
+                )
+            }
+        }
+
+        // Optional Big Picture / Video Thumbnail Preview
+        if (style == NotificationPreviewStyle.BIG_PICTURE || style == NotificationPreviewStyle.VIDEO_AUDIO) {
+            PreviewBigPictureBox(
+                heightDp = settings.notifBigPictureHeightDp,
+                showPlayBadge = style == NotificationPreviewStyle.VIDEO_AUDIO,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+
+        // Optional Progress Bar (Media / Progress)
+        if (style == NotificationPreviewStyle.MEDIA || style == NotificationPreviewStyle.PROGRESS) {
+            val fraction = if (style == NotificationPreviewStyle.MEDIA) 0.43f else 0.68f
+            val startLbl = if (style == NotificationPreviewStyle.MEDIA) "Playing • 1:42" else "68%"
+            val endLbl = if (style == NotificationPreviewStyle.MEDIA) "3:58" else "68/100"
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    color = accentColor,
+                    trackColor = Color(0x3394A3B8),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = startLbl,
+                        fontSize = (settings.notifMetaTextSp - 0.5f).coerceAtLeast(8f).sp,
+                        color = metaColor,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = endLbl,
+                        fontSize = (settings.notifMetaTextSp - 0.5f).coerceAtLeast(8f).sp,
+                        color = metaColor,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        // Optional Media Controls Bar
+        if (style == NotificationPreviewStyle.MEDIA && settings.showNotificationActions) {
+            val pillBg = if (isLight) Color(0x1A0F172A) else Color(0x26FFFFFF)
+            val baseDp = settings.mediaControlIconSizeDp
+            val playDp = (baseDp + 4).coerceIn(24, 48)
+            val icons = listOf(
+                R.drawable.ic_media_prev to baseDp,
+                R.drawable.ic_media_pause to playDp,
+                R.drawable.ic_media_next to baseDp,
+                R.drawable.ic_media_favorite to baseDp,
+                R.drawable.ic_media_shuffle to baseDp
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                icons.forEach { (resId, sz) ->
+                    Box(
+                        modifier = Modifier
+                            .size(sz.dp)
+                            .clip(CircleShape)
+                            .background(pillBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painterResource(resId),
+                            contentDescription = null,
+                            tint = actionColor,
+                            modifier = Modifier.size((sz * 0.56f).dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Optional CallStyle Buttons
+        if (style == NotificationPreviewStyle.CALL) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFF16A34A))
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(painterResource(R.drawable.ic_call_answer), contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Answer", fontSize = settings.notifActionTextSp.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFFDC2626))
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(painterResource(R.drawable.ic_call_end), contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Decline", fontSize = settings.notifActionTextSp.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // Standard Bottom Action Buttons (Divider + Equal-Width Dot-Separated)
+        if (settings.showNotificationActions && standardActions.isNotEmpty()) {
+            HorizontalDivider(
+                color = if (isLight) Color(0x220F172A) else Color(0x26FFFFFF),
+                modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                standardActions.forEachIndexed { idx, label ->
+                    if (idx > 0) {
+                        Text(
+                            text = "•",
+                            fontSize = settings.notifActionTextSp.sp,
+                            color = metaColor.copy(alpha = 0.60f),
+                            modifier = Modifier.padding(horizontal = 3.dp)
+                        )
+                    }
+                    Text(
+                        text = label,
+                        fontSize = settings.notifActionTextSp.sp,
+                        color = actionColor,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 2.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewLargeAvatar(sizeDp: Int, isMedia: Boolean, accent: Color) {
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .clip(RoundedCornerShape(if (isMedia) 8.dp else 999.dp))
+            .background(
+                Brush.linearGradient(
+                    if (isMedia) listOf(Color(0xFF1E1B4B), accent)
+                    else listOf(Color(0xFF0F766E), Color(0xFF2DD4BF))
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isMedia) {
+            Icon(
+                painterResource(R.drawable.ic_media_play),
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.size((sizeDp * 0.48f).dp)
+            )
+        } else {
+            Text(
+                text = "AS",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = (sizeDp * 0.34f).coerceIn(10f, 20f).sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviewBigPictureBox(
+    heightDp: Int,
+    showPlayBadge: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(heightDp.dp)
+            .clip(RoundedCornerShape(8.dp))
+    ) {
+        // Scenic sunset sky gradient
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(Color(0xFF1D4ED8), Color(0xFF7C3AED), Color(0xFFF97316))
+            )
+        )
+        // Sun
+        drawCircle(
+            color = Color(0xFFFDE047),
+            radius = size.minDimension * 0.16f,
+            center = Offset(size.width * 0.72f, size.height * 0.34f)
+        )
+        // Back ridge
+        val backHill = Path().apply {
+            moveTo(0f, size.height * 0.74f)
+            lineTo(size.width * 0.28f, size.height * 0.48f)
+            lineTo(size.width * 0.58f, size.height * 0.68f)
+            lineTo(size.width * 0.85f, size.height * 0.52f)
+            lineTo(size.width, size.height * 0.66f)
+            lineTo(size.width, size.height)
+            lineTo(0f, size.height)
+            close()
+        }
+        drawPath(backHill, color = Color(0xFF312E81))
+        // Front ridge
+        val frontHill = Path().apply {
+            moveTo(0f, size.height * 0.84f)
+            lineTo(size.width * 0.38f, size.height * 0.66f)
+            lineTo(size.width * 0.76f, size.height * 0.82f)
+            lineTo(size.width, size.height * 0.72f)
+            lineTo(size.width, size.height)
+            lineTo(0f, size.height)
+            close()
+        }
+        drawPath(frontHill, color = Color(0xFF0F172A))
+
+        if (showPlayBadge) {
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.5f
+            val r = (size.minDimension * 0.20f).coerceIn(14.dp.toPx(), 26.dp.toPx())
+            drawCircle(color = Color(0xAA000000), radius = r, center = Offset(cx, cy))
+            val tri = Path().apply {
+                moveTo(cx - r * 0.28f, cy - r * 0.42f)
+                lineTo(cx + r * 0.48f, cy)
+                lineTo(cx - r * 0.28f, cy + r * 0.42f)
+                close()
+            }
+            drawPath(tri, color = Color.White)
         }
     }
 }
