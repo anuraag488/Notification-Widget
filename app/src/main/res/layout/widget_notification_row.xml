@@ -28,39 +28,53 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <LinearLayout
+            <FrameLayout
                 android:id="@+id/row_quick_pill_left"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="6dp"
-                android:background="@drawable/widget_pill_bg_dark"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="4dp"
-                android:paddingVertical="2dp"
                 android:visibility="gone">
 
                 <ImageView
-                    android:id="@+id/row_btn_dismiss_left"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:contentDescription="Dismiss"
-                    android:padding="3dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_close"
-                    android:visibility="gone" />
+                    android:id="@+id/row_quick_pill_left_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clickable="false"
+                    android:contentDescription="@null"
+                    android:focusable="false"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_card_solid_r24" />
 
-                <ImageView
-                    android:id="@+id/row_btn_snooze_left"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_marginStart="2dp"
-                    android:contentDescription="Snooze"
-                    android:padding="3dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_snooze"
-                    android:visibility="gone" />
-            </LinearLayout>
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="4dp"
+                    android:paddingVertical="2dp">
+
+                    <ImageView
+                        android:id="@+id/row_btn_dismiss_left"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="Dismiss"
+                        android:padding="3dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_close"
+                        android:visibility="gone" />
+
+                    <ImageView
+                        android:id="@+id/row_btn_snooze_left"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_marginStart="2dp"
+                        android:contentDescription="Snooze"
+                        android:padding="3dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_snooze"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </FrameLayout>
 
             <ImageView
                 android:id="@+id/row_app_icon"
@@ -101,39 +115,53 @@
                 android:textColor="#FF94A3B8"
                 android:textSize="10sp" />
 
-            <LinearLayout
+            <FrameLayout
                 android:id="@+id/row_quick_pill_right"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:background="@drawable/widget_pill_bg_dark"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="4dp"
-                android:paddingVertical="2dp"
                 android:visibility="gone">
 
                 <ImageView
-                    android:id="@+id/row_btn_snooze_right"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:contentDescription="Snooze"
-                    android:padding="3dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_snooze"
-                    android:visibility="gone" />
+                    android:id="@+id/row_quick_pill_right_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clickable="false"
+                    android:contentDescription="@null"
+                    android:focusable="false"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_card_solid_r24" />
 
-                <ImageView
-                    android:id="@+id/row_btn_dismiss_right"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_marginStart="2dp"
-                    android:contentDescription="Dismiss"
-                    android:padding="3dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_close"
-                    android:visibility="gone" />
-            </LinearLayout>
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="4dp"
+                    android:paddingVertical="2dp">
+
+                    <ImageView
+                        android:id="@+id/row_btn_snooze_right"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="Snooze"
+                        android:padding="3dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_snooze"
+                        android:visibility="gone" />
+
+                    <ImageView
+                        android:id="@+id/row_btn_dismiss_right"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_marginStart="2dp"
+                        android:contentDescription="Dismiss"
+                        android:padding="3dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_close"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </FrameLayout>
         </LinearLayout>
 
         <!-- Main Body Row: Text Column + Optional Large Icon / Album Art / Contact Avatar -->

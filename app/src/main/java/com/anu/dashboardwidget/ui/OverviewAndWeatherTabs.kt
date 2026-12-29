@@ -188,10 +188,10 @@ fun OverviewTabContent(
             val notifMetaColor = scheme.notifMetaColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
             val actionTextColor = scheme.notifActionTextColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
             val barColor = scheme.bottomBarColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
-            val previewCardBg = scheme.cardBgColorArgb?.let { Color(it).copy(alpha = 0.80f) }
-                ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (settings.showWidgetBackground) 0.45f else 0.85f)
-            val previewBarBg = scheme.bottomBarBgColorArgb?.let { Color(it).copy(alpha = 0.85f) }
-                ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (settings.showWidgetBackground) 0.55f else 0.90f)
+            val previewCardBg = scheme.cardBgColorArgb?.let { Color(it).copy(alpha = 0.85f) }
+                ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+            val previewBarBg = scheme.bottomBarBgColorArgb?.let { Color(it).copy(alpha = 0.88f) }
+                ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f)
 
             if (settings.showWeatherSection || settings.showCalendarSection) {
                 Row(
@@ -355,7 +355,7 @@ fun OverviewTabContent(
                             if (item.isClearable && !item.isOngoing) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
+                                        .clip(RoundedCornerShape(settings.notifQuickPillCornerRadiusDp.dp))
                                         .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
                                         .padding(horizontal = 4.dp, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,

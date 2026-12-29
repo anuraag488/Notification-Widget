@@ -150,6 +150,8 @@ object DashboardDefaults {
     const val DEFAULT_CALENDAR_ICON_DP = 14
     const val DEFAULT_NOTIF_APP_ICON_DP = 20
     const val DEFAULT_NOTIF_PILL_ICON_DP = 20
+    const val DEFAULT_NOTIF_PILL_CORNER_DP = 24
+    const val DEFAULT_MEDIA_ICON_DP = 28
     const val DEFAULT_NOTIF_LARGE_ICON_DP = 40
     const val DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP = 120
     const val DEFAULT_BOTTOM_BAR_ICON_DP = 17
@@ -314,6 +316,8 @@ data class DashboardSettings(
     val calendarIconSizeDp: Int = DashboardDefaults.DEFAULT_CALENDAR_ICON_DP,
     val notifAppIconSizeDp: Int = DashboardDefaults.DEFAULT_NOTIF_APP_ICON_DP,
     val notifQuickPillIconSizeDp: Int = DashboardDefaults.DEFAULT_NOTIF_PILL_ICON_DP,
+    val notifQuickPillCornerRadiusDp: Int = DashboardDefaults.DEFAULT_NOTIF_PILL_CORNER_DP,
+    val mediaControlIconSizeDp: Int = DashboardDefaults.DEFAULT_MEDIA_ICON_DP,
     val notifLargeIconSizeDp: Int = DashboardDefaults.DEFAULT_NOTIF_LARGE_ICON_DP,
     val notifBigPictureHeightDp: Int = DashboardDefaults.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP,
     val bottomBarIconSizeDp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP
@@ -360,7 +364,7 @@ data class DashboardSettings(
         notifBodyTextSp = notifBodyTextSp.coerceIn(8, 18),
         notifMetaTextSp = notifMetaTextSp.coerceIn(8, 16),
         notifActionTextSp = notifActionTextSp.coerceIn(8, 16),
-        bottomBarTextSp = bottomBarTextSp.coerceIn(8, 16),
+        bottomBarTextSp = bottomBarTextSp.coerceIn(8, 22),
         weatherInfoOrder = buildList {
             weatherInfoOrder.forEach { if (it !in this) add(it) }
             WeatherInfoField.entries.forEach { if (it !in this) add(it) }
@@ -368,10 +372,15 @@ data class DashboardSettings(
         weatherIconSizeDp = weatherIconSizeDp.coerceIn(18, 52),
         calendarIconSizeDp = calendarIconSizeDp.coerceIn(10, 26),
         notifAppIconSizeDp = notifAppIconSizeDp.coerceIn(14, 40),
-        notifQuickPillIconSizeDp = notifQuickPillIconSizeDp.coerceIn(14, 32),
+        notifQuickPillIconSizeDp = notifQuickPillIconSizeDp.coerceIn(14, 36),
+        notifQuickPillCornerRadiusDp = notifQuickPillCornerRadiusDp.coerceIn(
+            DashboardDefaults.MIN_CARD_CORNER_DP,
+            DashboardDefaults.MAX_CARD_CORNER_DP
+        ),
+        mediaControlIconSizeDp = mediaControlIconSizeDp.coerceIn(20, 44),
         notifLargeIconSizeDp = notifLargeIconSizeDp.coerceIn(24, 64),
         notifBigPictureHeightDp = notifBigPictureHeightDp.coerceIn(64, 220),
-        bottomBarIconSizeDp = bottomBarIconSizeDp.coerceIn(12, 28),
+        bottomBarIconSizeDp = bottomBarIconSizeDp.coerceIn(12, 34),
         excludedPackages = excludedPackages.filter { it.isNotBlank() }.distinct()
     )
 
@@ -389,6 +398,8 @@ data class DashboardSettings(
         calendarIconSizeDp = DashboardDefaults.DEFAULT_CALENDAR_ICON_DP,
         notifAppIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_APP_ICON_DP,
         notifQuickPillIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_PILL_ICON_DP,
+        notifQuickPillCornerRadiusDp = DashboardDefaults.DEFAULT_NOTIF_PILL_CORNER_DP,
+        mediaControlIconSizeDp = DashboardDefaults.DEFAULT_MEDIA_ICON_DP,
         notifLargeIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_LARGE_ICON_DP,
         notifBigPictureHeightDp = DashboardDefaults.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP,
         bottomBarIconSizeDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP

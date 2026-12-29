@@ -5,8 +5,8 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -263,13 +263,13 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val barColor = scheme.bottomBarColorArgb ?: defaultMuted
             val redAccent = if (isLight) 0xFFDC2626.toInt() else 0xFFF87171.toInt()
 
-            val aspect = widthDp.toFloat() / heightDp.toFloat()
-            val maxPixels = 56_000f
-            val bmpH = sqrt(maxPixels / aspect).roundToInt().coerceIn(80, 420)
-            val bmpW = (bmpH * aspect).roundToInt().coerceIn(80, 420)
-            val pxPerDp = bmpW.toFloat() / widthDp.toFloat()
-
             if (settings.showWidgetBackground) {
+                val aspect = widthDp.toFloat() / heightDp.toFloat()
+                val maxPixels = 56_000f
+                val bmpH = sqrt(maxPixels / aspect).roundToInt().coerceIn(80, 420)
+                val bmpW = (bmpH * aspect).roundToInt().coerceIn(80, 420)
+                val pxPerDp = bmpW.toFloat() / widthDp.toFloat()
+
                 val baseBgRgb = when {
                     scheme.widgetBgColorArgb != null -> scheme.widgetBgColorArgb and 0x00FFFFFF
                     isLight -> 0xF4F7FC
@@ -311,17 +311,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 val botPadPx = ((settings.cornerRadiusDp * 0.25f).coerceIn(6f, 10f) * density).roundToInt()
                 views.setViewPadding(R.id.widget_content_container, hPadPx, topPadPx, hPadPx, botPadPx)
             } else {
-                // Keep an identical-aspect transparent bitmap on widget_bg_fill so FrameLayout & ListView
-                // measurement never collapses on launchers that measure AppWidgetHostView with AT_MOST.
-                val transparentBmp = WeatherIconRenderer.renderWidgetBackgroundFill(
-                    widthPx = bmpW,
-                    heightPx = bmpH,
-                    fillColorArgb = 0x00000000,
-                    cornerRadiusPx = 0f,
-                    insetPx = 0f
-                )
-                views.setViewVisibility(R.id.widget_bg_fill, View.VISIBLE)
-                views.setImageViewBitmap(R.id.widget_bg_fill, transparentBmp)
+                views.setViewVisibility(R.id.widget_bg_fill, View.GONE)
                 views.setViewVisibility(R.id.widget_bg_border, View.GONE)
                 val padPx = (4f * density).roundToInt()
                 views.setViewPadding(R.id.widget_content_container, padPx, padPx, padPx, padPx)
@@ -384,30 +374,23 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val templatePi = PendingIntent.getBroadcast(context, 900 + appWidgetId, templateIntent, templateFlags)
             views.setPendingIntentTemplate(R.id.widget_notifications_list, templatePi)
 
-            // Centered Non-Full-Width Pill Bottom Bar
-            val customBarBg = scheme.bottomBarBgColorArgb
-            if (customBarBg != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val barAlpha = if (settings.showWidgetBackground) 0xCC else 0xE6
-                val tinted = (barAlpha shl 24) or (customBarBg and 0x00FFFFFF)
-                views.setInt(R.id.widget_bottom_bar, "setBackgroundResource", R.drawable.widget_pill_solid)
-                views.setColorStateList(R.id.widget_bottom_bar, "setBackgroundTintList", ColorStateList.valueOf(tinted))
-            } else {
-                val barBgRes = if (!settings.showWidgetBackground) {
-                    when {
-                        isLight -> R.drawable.widget_bottom_bar_pill_light_solid
-                        settings.themeMode == WidgetThemeMode.AMOLED -> R.drawable.widget_bottom_bar_pill_amoled_solid
-                        else -> R.drawable.widget_bottom_bar_pill_dark_solid
-                    }
-                } else {
-                    if (isLight) R.drawable.widget_bottom_bar_pill_light else R.drawable.widget_bottom_bar_pill_dark
+            // Centered Non-Full-Width Pill Bottom Bar (framework-supported ImageView tinting)
+            val pillFillArgb = scheme.bottomBarBgColorArgb?.let { (0xE0 shl 24) or (it and 0x00FFFFFF) }
+                ?: when {
+                    isLight -> 0xE6FFFFFF.toInt()
+                    settings.themeMode == WidgetThemeMode.AMOLED -> 0xE611141C.toInt()
+                    else -> 0xDB1E2534.toInt()
                 }
-                views.setInt(R.id.widget_bottom_bar, "setBackgroundResource", barBgRes)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    views.setColorStateList(R.id.widget_bottom_bar, "setBackgroundTintList", null)
-                }
-            }
+            views.setImageViewResource(R.id.widget_bottom_bar_bg, R.drawable.widget_pill_solid)
+            views.setInt(R.id.widget_bottom_bar_bg, "setColorFilter", pillFillArgb or (0xFF shl 24))
+            views.setInt(R.id.widget_bottom_bar_bg, "setImageAlpha", Color.alpha(pillFillArgb))
 
-            val bbIconBoxDp = (settings.bottomBarIconSizeDp + 10).coerceIn(22, 42).toFloat()
+            val pillBorderColor = if (isLight) 0xFF0F172A.toInt() else 0xFFFFFFFF.toInt()
+            views.setImageViewResource(R.id.widget_bottom_bar_border, R.drawable.widget_pill_border)
+            views.setInt(R.id.widget_bottom_bar_border, "setColorFilter", pillBorderColor)
+            views.setInt(R.id.widget_bottom_bar_border, "setImageAlpha", 0x33)
+
+            val bbIconBoxDp = (settings.bottomBarIconSizeDp + 10).coerceIn(22, 48).toFloat()
             val bbTextSp = settings.bottomBarTextSp.toFloat()
 
             val batch = if (settings.showNotificationsSection) {

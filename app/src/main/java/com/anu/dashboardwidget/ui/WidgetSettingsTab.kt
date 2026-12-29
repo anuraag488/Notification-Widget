@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -27,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -454,13 +451,38 @@ fun WidgetSettingsTabContent(
                     onReset = { onUpdateSettings { copy(notifAppIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_APP_ICON_DP) } }
                 )
                 SizeSliderRow(
-                    label = "Snooze / Dismiss & Media Icon Size",
+                    label = "Close / Snooze Button Size",
                     valueText = "${settings.notifQuickPillIconSizeDp}dp",
                     value = settings.notifQuickPillIconSizeDp.toFloat(),
                     defaultValue = DashboardDefaults.DEFAULT_NOTIF_PILL_ICON_DP.toFloat(),
-                    range = 14f..32f,
+                    range = 14f..36f,
                     onValueChange = { onUpdateSettings { copy(notifQuickPillIconSizeDp = it.roundToInt()) } },
                     onReset = { onUpdateSettings { copy(notifQuickPillIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_PILL_ICON_DP) } }
+                )
+                SizeSliderRow(
+                    label = "Close / Snooze Corner Radius",
+                    valueText = "${settings.notifQuickPillCornerRadiusDp}dp",
+                    value = settings.notifQuickPillCornerRadiusDp.toFloat(),
+                    defaultValue = DashboardDefaults.DEFAULT_NOTIF_PILL_CORNER_DP.toFloat(),
+                    range = DashboardDefaults.MIN_CARD_CORNER_DP.toFloat()..DashboardDefaults.MAX_CARD_CORNER_DP.toFloat(),
+                    steps = ((DashboardDefaults.MAX_CARD_CORNER_DP - DashboardDefaults.MIN_CARD_CORNER_DP) / 4) - 1,
+                    onValueChange = { v ->
+                        val snapped = ((v / 4f).roundToInt() * 4).coerceIn(
+                            DashboardDefaults.MIN_CARD_CORNER_DP,
+                            DashboardDefaults.MAX_CARD_CORNER_DP
+                        )
+                        onUpdateSettings { copy(notifQuickPillCornerRadiusDp = snapped) }
+                    },
+                    onReset = { onUpdateSettings { copy(notifQuickPillCornerRadiusDp = DashboardDefaults.DEFAULT_NOTIF_PILL_CORNER_DP) } }
+                )
+                SizeSliderRow(
+                    label = "Media Controls Icon Size",
+                    valueText = "${settings.mediaControlIconSizeDp}dp",
+                    value = settings.mediaControlIconSizeDp.toFloat(),
+                    defaultValue = DashboardDefaults.DEFAULT_MEDIA_ICON_DP.toFloat(),
+                    range = 20f..44f,
+                    onValueChange = { onUpdateSettings { copy(mediaControlIconSizeDp = it.roundToInt()) } },
+                    onReset = { onUpdateSettings { copy(mediaControlIconSizeDp = DashboardDefaults.DEFAULT_MEDIA_ICON_DP) } }
                 )
                 SizeSliderRow(
                     label = "Album Art / Avatar Size",
@@ -514,7 +536,7 @@ fun WidgetSettingsTabContent(
                     valueText = "${settings.bottomBarTextSp}sp",
                     value = settings.bottomBarTextSp.toFloat(),
                     defaultValue = DashboardDefaults.DEFAULT_BOTTOM_BAR_SP.toFloat(),
-                    range = 8f..16f,
+                    range = 8f..22f,
                     onValueChange = { onUpdateSettings { copy(bottomBarTextSp = it.roundToInt()) } },
                     onReset = { onUpdateSettings { copy(bottomBarTextSp = DashboardDefaults.DEFAULT_BOTTOM_BAR_SP) } }
                 )
@@ -529,7 +551,7 @@ fun WidgetSettingsTabContent(
                     valueText = "${settings.bottomBarIconSizeDp}dp",
                     value = settings.bottomBarIconSizeDp.toFloat(),
                     defaultValue = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP.toFloat(),
-                    range = 12f..28f,
+                    range = 12f..34f,
                     onValueChange = { onUpdateSettings { copy(bottomBarIconSizeDp = it.roundToInt()) } },
                     onReset = { onUpdateSettings { copy(bottomBarIconSizeDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP) } }
                 )
@@ -763,168 +785,6 @@ private fun MiniThemeSwatchBadge(
             )
         }
     }
-}
-
-@Composable
-private fun DualThemeColorDialog(
-    title: String,
-    darkColorArgb: Int?,
-    lightColorArgb: Int?,
-    presets: List<Int>,
-    onSave: (darkColor: Int?, lightColor: Int?) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var draftDark by remember(title, darkColorArgb) { mutableStateOf(darkColorArgb) }
-    var draftLight by remember(title, lightColorArgb) { mutableStateOf(lightColorArgb) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                SingleThemeColorSection(
-                    heading = "Dark Theme Color",
-                    currentColorArgb = draftDark,
-                    presets = presets,
-                    onChange = { draftDark = it }
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                SingleThemeColorSection(
-                    heading = "Light Theme Color",
-                    currentColorArgb = draftLight,
-                    presets = presets,
-                    onChange = { draftLight = it }
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-        confirmButton = {
-            Button(onClick = { onSave(draftDark, draftLight) }) { Text("Apply") }
-        }
-    )
-}
-
-@Composable
-private fun SingleThemeColorSection(
-    heading: String,
-    currentColorArgb: Int?,
-    presets: List<Int>,
-    onChange: (Int?) -> Unit
-) {
-    var hexText by remember(currentColorArgb) {
-        mutableStateOf(
-            currentColorArgb?.let { String.format("#%06X", it and 0x00FFFFFF) }.orEmpty()
-        )
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = heading,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (currentColorArgb != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(Color(currentColorArgb))
-                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                    )
-                }
-            }
-            if (currentColorArgb != null) {
-                TextButton(
-                    onClick = { onChange(null) },
-                    modifier = Modifier.height(30.dp)
-                ) {
-                    Text("Reset", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val isAuto = currentColorArgb == null
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (isAuto) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
-                    .border(
-                        width = if (isAuto) 1.5.dp else 1.dp,
-                        color = if (isAuto) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        shape = RoundedCornerShape(999.dp)
-                    )
-                    .clickable { onChange(null) }
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = "Auto",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isAuto) FontWeight.Bold else FontWeight.Medium
-                )
-            }
-            presets.forEach { argb ->
-                val selected = currentColorArgb == argb
-                Box(
-                    modifier = Modifier
-                        .size(if (selected) 28.dp else 24.dp)
-                        .clip(CircleShape)
-                        .background(Color(argb))
-                        .border(
-                            width = if (selected) 2.5.dp else 1.dp,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                            shape = CircleShape
-                        )
-                        .clickable { onChange(argb) }
-                )
-            }
-        }
-
-        OutlinedTextField(
-            value = hexText,
-            onValueChange = { input ->
-                val cleaned = input.uppercase().filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }.take(7)
-                hexText = cleaned
-                parseHexColorOrNull(cleaned)?.let { onChange(it) }
-            },
-            label = { Text("Custom Hex (e.g. #141822)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-private fun parseHexColorOrNull(raw: String): Int? {
-    val clean = raw.removePrefix("#")
-    if (clean.length != 6) return null
-    val rgb = clean.toIntOrNull(16) ?: return null
-    return (0xFF shl 24) or rgb
 }
 
 @Composable

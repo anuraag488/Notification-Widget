@@ -192,7 +192,7 @@ private class DashboardUnifiedListFactory(
         val bigPicHeightDp = settings.notifBigPictureHeightDp.toFloat()
 
         // Card fill (handles custom Light/Dark card color + standalone frosted surface when widget bg is disabled)
-        val cardFillArgb = WidgetCardDrawables.resolveCardFillArgb(settings, isLight, isWeatherCard = false)
+        val cardFillArgb = WidgetCardDrawables.resolveCardFillArgb(settings, isLight)
         WidgetCardDrawables.applyCardFill(rv, R.id.row_card_bg, settings.cardCornerRadiusDp, cardFillArgb)
         rv.setImageViewResource(R.id.row_card_border, WidgetCardDrawables.notifBorder(settings.cardCornerRadiusDp))
 
@@ -253,13 +253,15 @@ private class DashboardUnifiedListFactory(
 
         if (canDismiss) {
             val activePill = if (isLeft) R.id.row_quick_pill_left else R.id.row_quick_pill_right
+            val activePillBg = if (isLeft) R.id.row_quick_pill_left_bg else R.id.row_quick_pill_right_bg
             val inactivePill = if (isLeft) R.id.row_quick_pill_right else R.id.row_quick_pill_left
             val activeSnooze = if (isLeft) R.id.row_btn_snooze_left else R.id.row_btn_snooze_right
             val activeDismiss = if (isLeft) R.id.row_btn_dismiss_left else R.id.row_btn_dismiss_right
 
             rv.setViewVisibility(inactivePill, View.GONE)
             rv.setViewVisibility(activePill, View.VISIBLE)
-            rv.setInt(activePill, "setBackgroundResource", pillBg)
+            val quickPillFill = if (isLight) 0x1A0F172A else 0x26FFFFFF
+            WidgetCardDrawables.applyCardFill(rv, activePillBg, settings.notifQuickPillCornerRadiusDp, quickPillFill)
 
             if (showSnooze) {
                 rv.setViewVisibility(activeSnooze, View.VISIBLE)
@@ -378,8 +380,8 @@ private class DashboardUnifiedListFactory(
         // Media Playback Controls Bar: 100% ICON-ONLY buttons
         if (item.isMedia && settings.showNotificationActions) {
             val isPlaying = mediaProg?.isPlaying == true
-            val mediaBtnDp = (pillIconDp + 8f).coerceIn(22f, 40f)
-            val playBtnDp = (pillIconDp + 12f).coerceIn(26f, 44f)
+            val mediaBtnDp = settings.mediaControlIconSizeDp.toFloat()
+            val playBtnDp = (settings.mediaControlIconSizeDp + 4).coerceIn(24, 48).toFloat()
 
             rv.setViewVisibility(R.id.row_media_controls_bar, View.VISIBLE)
             rv.setInt(R.id.row_media_prev, "setBackgroundResource", pillBg)

@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <!-- Layer 1: Rounded background fill (transparent bitmap when disabled so layout geometry stays identical) -->
+    <!-- Layer 1: Rounded background fill (GONE when widget background is disabled) -->
     <ImageView
         android:id="@+id/widget_bg_fill"
         android:layout_width="match_parent"
@@ -14,7 +14,7 @@
         android:focusable="false"
         android:scaleType="fitXY" />
 
-    <!-- Layer 2: Strictly inset content container -->
+    <!-- Layer 2: Content container -->
     <LinearLayout
         android:id="@+id/widget_content_container"
         android:layout_width="match_parent"
@@ -51,83 +51,107 @@
             android:requiresFadingEdge="vertical"
             android:scrollbars="none" />
 
-        <!-- Centered Non-Full-Width Pill Bottom Bar: Red Count (no bg) + Red Clear All + Icons -->
+        <!-- Centered Non-Full-Width Pill Bottom Bar -->
         <FrameLayout
             android:id="@+id/widget_bottom_bar_wrapper"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp">
 
-            <LinearLayout
+            <FrameLayout
                 android:id="@+id/widget_bottom_bar"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:background="@drawable/widget_bottom_bar_pill_dark"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="3dp">
+                android:layout_gravity="center">
 
-                <TextView
-                    android:id="@+id/widget_bb_count"
+                <ImageView
+                    android:id="@+id/widget_bottom_bar_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clickable="false"
+                    android:contentDescription="@null"
+                    android:focusable="false"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_pill_solid" />
+
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
-                    android:background="@android:color/transparent"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:paddingHorizontal="2dp"
-                    android:text="0"
-                    android:textColor="#FFF87171"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="3dp">
+
+                    <TextView
+                        android:id="@+id/widget_bb_count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:background="@android:color/transparent"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:paddingHorizontal="2dp"
+                        android:text="0"
+                        android:textColor="#FFF87171"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:id="@+id/widget_bb_clear_all"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_marginHorizontal="3dp"
+                        android:contentDescription="Clear all"
+                        android:padding="5dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_clear_all" />
+
+                    <ImageView
+                        android:id="@+id/widget_bb_history"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_marginHorizontal="3dp"
+                        android:contentDescription="History"
+                        android:padding="5dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_history" />
+
+                    <ImageView
+                        android:id="@+id/widget_bb_settings"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_marginHorizontal="3dp"
+                        android:contentDescription="Settings"
+                        android:padding="5dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_settings" />
+
+                    <ImageView
+                        android:id="@+id/widget_bb_refresh"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_marginHorizontal="3dp"
+                        android:contentDescription="Refresh"
+                        android:padding="5dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_refresh"
+                        android:visibility="gone" />
+                </LinearLayout>
 
                 <ImageView
-                    android:id="@+id/widget_bb_clear_all"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_marginHorizontal="3dp"
-                    android:contentDescription="Clear all"
-                    android:padding="5dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_clear_all" />
-
-                <ImageView
-                    android:id="@+id/widget_bb_history"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_marginHorizontal="3dp"
-                    android:contentDescription="History"
-                    android:padding="5dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_history" />
-
-                <ImageView
-                    android:id="@+id/widget_bb_settings"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_marginHorizontal="3dp"
-                    android:contentDescription="Settings"
-                    android:padding="5dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_settings" />
-
-                <ImageView
-                    android:id="@+id/widget_bb_refresh"
-                    android:layout_width="28dp"
-                    android:layout_height="28dp"
-                    android:layout_marginHorizontal="3dp"
-                    android:contentDescription="Refresh"
-                    android:padding="5dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_refresh"
-                    android:visibility="gone" />
-            </LinearLayout>
+                    android:id="@+id/widget_bottom_bar_border"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clickable="false"
+                    android:contentDescription="@null"
+                    android:focusable="false"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_pill_border" />
+            </FrameLayout>
         </FrameLayout>
     </LinearLayout>
 
-    <!-- Layer 3: Subtle rounded border stroke always on top (hidden when widget background is off) -->
+    <!-- Layer 3: Subtle rounded border stroke on top (GONE when widget background/border is disabled) -->
     <ImageView
         android:id="@+id/widget_bg_border"
         android:layout_width="match_parent"

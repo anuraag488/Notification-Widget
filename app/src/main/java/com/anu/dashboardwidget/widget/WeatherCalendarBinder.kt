@@ -46,27 +46,16 @@ internal object WidgetCardDrawables {
 
     fun resolveCardFillArgb(
         settings: DashboardSettings,
-        isLight: Boolean,
-        isWeatherCard: Boolean
+        isLight: Boolean
     ): Int {
         val custom = settings.activeColors(isLight).cardBgColorArgb
         if (custom != null) {
-            val alpha = if (settings.showWidgetBackground) 0xCC else 0xE2
-            return (alpha shl 24) or (custom and 0x00FFFFFF)
+            return (0xDB shl 24) or (custom and 0x00FFFFFF)
         }
-        return if (!settings.showWidgetBackground) {
-            // Standalone frosted surface directly on wallpaper so cards never turn washed-out/broken
-            when {
-                isLight -> 0xEDF4F7FC.toInt()
-                settings.themeMode == WidgetThemeMode.AMOLED -> 0xEB000000.toInt()
-                else -> 0xDB141822.toInt()
-            }
-        } else {
-            if (isLight) {
-                if (isWeatherCard) 0xB8FFFFFF.toInt() else 0xCCFFFFFF.toInt()
-            } else {
-                if (isWeatherCard) 0x16FFFFFF else 0x1CFFFFFF
-            }
+        return when {
+            isLight -> 0xE6FFFFFF.toInt()
+            settings.themeMode == WidgetThemeMode.AMOLED -> 0xE611141C.toInt()
+            else -> 0xD91E2534.toInt()
         }
     }
 
@@ -152,13 +141,12 @@ internal object WeatherCalendarBinder {
         val calendarEventColor = scheme.calendarEventColorArgb ?: defaultPrimary
         val calendarTimeColor = scheme.calendarEventColorArgb?.let { (it and 0x00FFFFFF) or (0xBF shl 24) } ?: defaultMuted
 
-        val cardFillArgb = WidgetCardDrawables.resolveCardFillArgb(settings, isLight, isWeatherCard = true)
+        val cardFillArgb = WidgetCardDrawables.resolveCardFillArgb(settings, isLight)
         WidgetCardDrawables.applyCardFill(rv, R.id.wc_card_bg, settings.cardCornerRadiusDp, cardFillArgb)
         rv.setImageViewResource(R.id.wc_card_border, WidgetCardDrawables.notifBorder(settings.cardCornerRadiusDp))
         val wcBorderColor = if (isLight) 0xFF0F172A.toInt() else 0xFFFFFFFF.toInt()
-        val wcBorderAlpha = if (settings.showWidgetBackground) 0x28 else 0x3A
         rv.setInt(R.id.wc_card_border, "setColorFilter", wcBorderColor)
-        rv.setInt(R.id.wc_card_border, "setImageAlpha", wcBorderAlpha)
+        rv.setInt(R.id.wc_card_border, "setImageAlpha", 0x33)
 
         val showWeather = settings.showWeatherSection
         val showCalendar = settings.showCalendarSection
