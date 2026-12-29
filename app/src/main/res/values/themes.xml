@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.DashboardWidget" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.DashboardWidget" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowBackground">#FF10131A</item>
+        <item name="android:windowBackground">#FFF4F7FC</item>
     </style>
 
     <style name="Theme.DashboardWidget.Dialog" parent="android:Theme.Material.NoActionBar">

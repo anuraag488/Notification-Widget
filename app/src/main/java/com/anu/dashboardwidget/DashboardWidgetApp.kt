@@ -9,6 +9,7 @@ import com.anu.dashboardwidget.data.NotificationHistoryStore
 import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.WidgetThemeMode
+import com.anu.dashboardwidget.service.NotificationHub
 import com.anu.dashboardwidget.widget.DashboardWidgetProvider
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import com.anu.dashboardwidget.widget.WeatherIconRenderer
@@ -46,6 +47,7 @@ class DashboardWidgetApp : Application() {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             WeatherIconRenderer.clearCache()
+            NotificationHub.clearBatchCache()
         }
     }
 }

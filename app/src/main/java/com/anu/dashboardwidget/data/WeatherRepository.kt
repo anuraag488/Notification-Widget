@@ -41,6 +41,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.coroutines.resume
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private data class ResolvedCoords(
@@ -182,6 +183,33 @@ object WeatherRepository {
     private const val KEY_NAME = "name"
     private const val KEY_QUERY = "query"
     private const val MAX_HTTP_BYTES = 1024 * 1024
+    private const val REVERSE_GEOCODE_REUSE_DELTA_DEG = 0.01
+
+    private data class WeatherFormatters(
+        val localeTag: String,
+        val hour24: DateTimeFormatter,
+        val hour12: DateTimeFormatter,
+        val time24: DateTimeFormatter,
+        val time12: DateTimeFormatter,
+        val dayMonthDay: DateTimeFormatter
+    )
+
+    @Volatile
+    private var cachedFormatters: WeatherFormatters? = null
+
+    private fun currentFormatters(): WeatherFormatters {
+        val locale = Locale.getDefault()
+        val tag = locale.toLanguageTag()
+        cachedFormatters?.takeIf { it.localeTag == tag }?.let { return it }
+        return WeatherFormatters(
+            localeTag = tag,
+            hour24 = DateTimeFormatter.ofPattern("HH:mm", locale),
+            hour12 = DateTimeFormatter.ofPattern("h a", locale),
+            time24 = DateTimeFormatter.ofPattern("HH:mm", locale),
+            time12 = DateTimeFormatter.ofPattern("h:mm a", locale),
+            dayMonthDay = DateTimeFormatter.ofPattern("EEE, MMM d", locale)
+        ).also { cachedFormatters = it }
+    }
 
     fun hasLocationPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
@@ -252,7 +280,7 @@ object WeatherRepository {
         if (lat == null || lon == null) {
             return@withContext Result.failure(IllegalStateException("Location coordinates unavailable"))
         }
-        runCatching {
+        val result = runCatching {
             val unitParam = if (useFahrenheit) "fahrenheit" else "celsius"
             val url = "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=$lat&longitude=$lon" +
@@ -264,8 +292,9 @@ object WeatherRepository {
             val is24h = DateFormat.is24HourFormat(context)
             val unitSym = if (useFahrenheit) "°F" else "°C"
             val nowLocal = LocalDateTime.now()
-            val hourFmt = DateTimeFormatter.ofPattern(if (is24h) "HH:mm" else "h a", Locale.getDefault())
-            val dayFmt = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
+            val fmts = currentFormatters()
+            val hourFmt = if (is24h) fmts.hour24 else fmts.hour12
+            val dayFmt = fmts.dayMonthDay
 
             val hourlyPoints = buildList {
                 val times = dto.hourly?.time.orEmpty()
@@ -328,6 +357,8 @@ object WeatherRepository {
                 daily = dailyPoints
             )
         }
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        result
     }
 
     private fun fetchOpenMeteo(
@@ -352,7 +383,8 @@ object WeatherRepository {
         val hi = dto.daily?.temperature_2m_max?.firstOrNull()
         val lo = dto.daily?.temperature_2m_min?.firstOrNull()
         val precip = dto.daily?.precipitation_probability_max?.firstOrNull()
-        val timeFmt = DateTimeFormatter.ofPattern(if (is24h) "HH:mm" else "h:mm a", Locale.getDefault())
+        val fmts = currentFormatters()
+        val timeFmt = if (is24h) fmts.time24 else fmts.time12
         val sunriseStr = dto.daily?.sunrise?.firstOrNull()?.let {
             runCatching { LocalDateTime.parse(it).format(timeFmt) }.getOrNull()
         }
@@ -430,7 +462,8 @@ object WeatherRepository {
             val v = if (useFahrenheit) spd else spd * 3.6
             "${v.roundToInt()} $windLabel"
         }
-        val fmt = DateTimeFormatter.ofPattern(if (is24h) "HH:mm" else "h:mm a", Locale.getDefault())
+        val fmts = currentFormatters()
+        val fmt = if (is24h) fmts.time24 else fmts.time12
         val zone = ZoneId.systemDefault()
         val sunrise = dto.sys?.sunrise?.let { Instant.ofEpochSecond(it).atZone(zone).format(fmt) }
         val sunset = dto.sys?.sunset?.let { Instant.ofEpochSecond(it).atZone(zone).format(fmt) }
@@ -468,10 +501,20 @@ object WeatherRepository {
         }
         if (hasLocationPermission(context)) {
             getLastKnownDeviceLocation(context)?.let { loc ->
-                val label = reverseGeocodeAndroid(context, loc.latitude, loc.longitude)
+                val cached = loadCachedCoords(context)
+                val reusableLabel = cached?.takeIf {
+                    abs(loc.latitude - it.latitude) < REVERSE_GEOCODE_REUSE_DELTA_DEG &&
+                        abs(loc.longitude - it.longitude) < REVERSE_GEOCODE_REUSE_DELTA_DEG &&
+                        it.label.isNotBlank() &&
+                        it.label != "Local"
+                }?.label
+                val label = reusableLabel
+                    ?: reverseGeocodeAndroid(context, loc.latitude, loc.longitude)
                     ?: "%.2f, %.2f".format(Locale.US, loc.latitude, loc.longitude)
                 val resolved = ResolvedCoords(loc.latitude, loc.longitude, label)
-                saveCachedCoords(context, resolved, "")
+                if (reusableLabel == null) {
+                    saveCachedCoords(context, resolved, "")
+                }
                 return resolved
             }
         }

@@ -8,24 +8,34 @@ import kotlinx.coroutines.launch
 
 class WeatherRefreshJobService : JobService() {
 
+    @Volatile
     private var activeJob: Job? = null
 
     override fun onStartJob(params: JobParameters?): Boolean {
         val appCtx = applicationContext
         activeJob?.cancel()
-        activeJob = AppCoroutineScopes.io.launch {
+        val job = AppCoroutineScopes.io.launch {
             try {
-                DashboardWidgetUpdater.refreshWeatherAndCalendarSuspended(appCtx, forceWeather = false)
+                DashboardWidgetUpdater.refreshWeatherAndCalendarSuspended(
+                    context = appCtx,
+                    forceWeather = false,
+                    forceWidgetRedraw = false
+                )
             } finally {
+                if (activeJob === coroutineContext[Job]) {
+                    activeJob = null
+                }
                 jobFinished(params, false)
             }
         }
+        activeJob = job
         return true
     }
 
     override fun onStopJob(params: JobParameters?): Boolean {
+        val wasRunning = activeJob?.isActive == true
         activeJob?.cancel()
         activeJob = null
-        return true
+        return wasRunning
     }
 }

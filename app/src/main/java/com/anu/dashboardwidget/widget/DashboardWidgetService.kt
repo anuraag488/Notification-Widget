@@ -15,7 +15,6 @@ import androidx.annotation.RequiresApi
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
-import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.DashboardDefaults
@@ -24,6 +23,7 @@ import com.anu.dashboardwidget.model.QuickPillPosition
 import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import com.anu.dashboardwidget.model.WeatherSnapshot
 import com.anu.dashboardwidget.model.WeatherUiState
+import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.service.NotificationHub
 import java.util.IdentityHashMap
 
@@ -32,13 +32,22 @@ class DashboardWidgetService : RemoteViewsService() {
         DashboardUnifiedListFactory(applicationContext)
 }
 
+private fun stablePositiveHash64(input: String): Long {
+    var hash = -0x340d631b7bdddcdbL
+    for (i in input.indices) {
+        hash = hash xor input[i].code.toLong()
+        hash *= 0x100000001b3L
+    }
+    return hash and 0x7FFFFFFFFFFFFFFFL
+}
+
 internal sealed interface WidgetRowItem {
     val stableId: Long
     data object WeatherCalendar : WidgetRowItem {
         override val stableId: Long = -1001L
     }
     data class NotificationCard(val item: ActiveNotificationItem) : WidgetRowItem {
-        override val stableId: Long = item.key.hashCode().toLong() and 0x7FFFFFFFL
+        override val stableId: Long = stablePositiveHash64(item.key)
     }
     data class MoreNotifications(val hiddenCount: Int) : WidgetRowItem {
         override val stableId: Long = -1002L
@@ -80,7 +89,6 @@ internal object WidgetRowBuilder {
     fun loadSnapshot(context: Context): WidgetListSnapshot {
         val settings = SettingsStore.ensureLoaded(context).settings
         DashboardSnapshotStore.ensureLoaded(context)
-        NotificationSnoozeStore.ensureLoaded(context)
 
         val weatherState = DashboardSnapshotStore.weatherState.value
         val weatherSnapshot = DashboardSnapshotStore.currentWeatherSnapshot()
@@ -253,9 +261,11 @@ internal object WidgetRowBuilder {
 
         val appIcon = if (budget != null) budget.tryTake(item.appIconBitmap) else item.appIconBitmap
         if (appIcon != null) {
+            rv.setInt(R.id.row_app_icon, "setColorFilter", Color.TRANSPARENT)
             rv.setImageViewBitmap(R.id.row_app_icon, appIcon)
         } else {
             rv.setImageViewResource(R.id.row_app_icon, R.drawable.ic_notifications)
+            WidgetThemeColor.setColorFilter(rv, R.id.row_app_icon, mode, isLight, lMeta, dMeta)
         }
         WidgetScaleHelper.setSquareDp(rv, R.id.row_app_icon, appIconDp)
 
@@ -301,7 +311,11 @@ internal object WidgetRowBuilder {
         // Configurable top-left or top-right Snooze + Dismiss pill
         val canDismiss = item.isClearable && !item.isOngoing
         val showSnooze = settings.showSnoozeButton && canDismiss
-        val pillBg = if (isLight) R.drawable.widget_pill_bg_light else R.drawable.widget_pill_bg_dark
+        val pillBg = when (mode) {
+            WidgetThemeMode.SYSTEM -> R.drawable.widget_media_pill_bg
+            WidgetThemeMode.LIGHT -> R.drawable.widget_pill_bg_light
+            WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> R.drawable.widget_pill_bg_dark
+        }
         val isLeft = settings.quickPillPosition == QuickPillPosition.LEFT
 
         if (canDismiss) {
@@ -664,10 +678,14 @@ private class DashboardUnifiedListFactory(
     private val context: Context
 ) : RemoteViewsService.RemoteViewsFactory {
 
-    private var snap: WidgetListSnapshot = WidgetRowBuilder.loadSnapshot(context)
+    @Volatile
+    private var snap: WidgetListSnapshot? = null
+
+    private fun ensureSnap(): WidgetListSnapshot =
+        snap ?: WidgetRowBuilder.loadSnapshot(context).also { snap = it }
 
     override fun onCreate() {
-        snap = WidgetRowBuilder.loadSnapshot(context)
+        // Loaded lazily on first onDataSetChanged / getCount call
     }
 
     override fun onDataSetChanged() {
@@ -675,18 +693,19 @@ private class DashboardUnifiedListFactory(
     }
 
     override fun onDestroy() {
-        snap = snap.copy(rows = emptyList())
+        snap = null
     }
 
-    override fun getCount(): Int = snap.rows.size
+    override fun getCount(): Int = ensureSnap().rows.size
     override fun getViewTypeCount(): Int = 4
     override fun getLoadingView(): RemoteViews? = null
-    override fun getItemId(position: Int): Long = snap.rows.getOrNull(position)?.stableId ?: position.toLong()
+    override fun getItemId(position: Int): Long = ensureSnap().rows.getOrNull(position)?.stableId ?: position.toLong()
     override fun hasStableIds(): Boolean = true
 
     override fun getViewAt(position: Int): RemoteViews {
-        val row = snap.rows.getOrNull(position) ?: return RemoteViews(context.packageName, R.layout.widget_item_notifications_empty)
-        val isLight = DashboardWidgetProvider.resolveIsLight(context, snap.settings.themeMode)
-        return WidgetRowBuilder.buildRowView(context, snap, row, isLight)
+        val current = ensureSnap()
+        val row = current.rows.getOrNull(position) ?: return RemoteViews(context.packageName, R.layout.widget_item_notifications_empty)
+        val isLight = DashboardWidgetProvider.resolveIsLight(context, current.settings.themeMode)
+        return WidgetRowBuilder.buildRowView(context, current, row, isLight)
     }
 }

@@ -8,6 +8,7 @@ import com.anu.dashboardwidget.model.NotificationHistoryEntry
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.service.NotificationHub
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -50,7 +51,7 @@ object BackupManager {
     }
 
     suspend fun exportToUri(context: Context, uri: Uri): Result<BackupSummary> = withContext(Dispatchers.IO) {
-        runCatching {
+        val result = runCatching {
             val appCtx = context.applicationContext
             val persisted = SettingsStore.ensureLoaded(appCtx)
             NotificationHistoryStore.ensureLoaded(appCtx)
@@ -74,10 +75,12 @@ object BackupManager {
                 historyCount = payload.historyEntries.size
             )
         }
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        result
     }
 
     suspend fun restoreFromUri(context: Context, uri: Uri): Result<BackupSummary> = withContext(Dispatchers.IO) {
-        runCatching {
+        val result = runCatching {
             val appCtx = context.applicationContext
             val input = appCtx.contentResolver.openInputStream(uri)
                 ?: error("Could not open backup file for reading")
@@ -113,5 +116,7 @@ object BackupManager {
                 historyCount = NotificationHistoryStore.entries.value.size
             )
         }
+        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        result
     }
 }

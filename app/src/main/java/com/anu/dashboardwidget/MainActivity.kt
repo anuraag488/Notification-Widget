@@ -47,9 +47,11 @@ import com.anu.dashboardwidget.data.NotificationHistoryStore
 import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.data.WeatherRepository
+import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.InstalledAppEntry
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.model.NotificationTextMatchMode
+import com.anu.dashboardwidget.model.WeatherUiState
 import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.service.NotificationHub
 import com.anu.dashboardwidget.ui.DashboardAppTheme
@@ -70,13 +72,14 @@ class MainActivity : ComponentActivity() {
 
     private var permissionTick by mutableIntStateOf(0)
     private var requestedTab by mutableIntStateOf(TAB_OVERVIEW)
+    private var tabRequestNonce by mutableIntStateOf(0)
 
     private val calendarPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         permissionTick++
         if (granted) {
-            DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(this, forceWeather = false)
+            DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = false)
         } else {
             showToast("Calendar permission denied")
         }
@@ -87,7 +90,7 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         permissionTick++
         if (granted) {
-            DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(this, forceWeather = true)
+            DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = true)
         } else {
             showToast("Location permission denied — you can set a manual city")
         }
@@ -97,14 +100,15 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri == null) return@registerForActivityResult
+        val appCtx = applicationContext
         AppCoroutineScopes.io.launch {
-            val result = BackupManager.exportToUri(applicationContext, uri)
+            val result = BackupManager.exportToUri(appCtx, uri)
+            val msg = result.fold(
+                onSuccess = { s -> "Backup saved (${s.rulesCount} rules, ${s.historyCount} history)" },
+                onFailure = { err -> "Backup failed: ${err.message ?: "unknown error"}" }
+            )
             withContext(Dispatchers.Main) {
-                result.onSuccess { summary ->
-                    showToast("Backup saved (${summary.rulesCount} rules, ${summary.historyCount} history)")
-                }.onFailure { err ->
-                    showToast("Backup failed: ${err.message ?: "unknown error"}")
-                }
+                Toast.makeText(appCtx, msg, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -113,14 +117,15 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@registerForActivityResult
+        val appCtx = applicationContext
         AppCoroutineScopes.io.launch {
-            val result = BackupManager.restoreFromUri(applicationContext, uri)
+            val result = BackupManager.restoreFromUri(appCtx, uri)
+            val msg = result.fold(
+                onSuccess = { s -> "Restored settings, ${s.rulesCount} rules & ${s.historyCount} history" },
+                onFailure = { err -> "Restore failed: ${err.message ?: "invalid backup file"}" }
+            )
             withContext(Dispatchers.Main) {
-                result.onSuccess { summary ->
-                    showToast("Restored settings, ${summary.rulesCount} rules & ${summary.historyCount} history")
-                }.onFailure { err ->
-                    showToast("Restore failed: ${err.message ?: "invalid backup file"}")
-                }
+                Toast.makeText(appCtx, msg, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -142,7 +147,11 @@ class MainActivity : ComponentActivity() {
             val historyEntries by NotificationHistoryStore.entries.collectAsStateWithLifecycle()
             val snoozedEntries by NotificationSnoozeStore.entriesFlow.collectAsStateWithLifecycle()
 
-            var selectedTab by remember(requestedTab) { mutableIntStateOf(requestedTab) }
+            var selectedTab by remember { mutableIntStateOf(requestedTab) }
+            LaunchedEffect(tabRequestNonce, requestedTab) {
+                selectedTab = requestedTab
+            }
+
             var showForecastSheet by remember { mutableStateOf(false) }
             var ruleSeedFromHistory by remember { mutableStateOf<NotificationRule?>(null) }
             var installedApps by remember { mutableStateOf<List<InstalledAppEntry>>(emptyList()) }
@@ -150,6 +159,15 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = false)
                 installedApps = withContext(Dispatchers.IO) { loadInstalledApps() }
+            }
+
+            val currentWeatherSnapshot = remember(weatherState) {
+                when (val ws = weatherState) {
+                    is WeatherUiState.Loaded -> ws.snapshot
+                    is WeatherUiState.Loading -> ws.previous
+                    is WeatherUiState.Error -> ws.previous
+                    WeatherUiState.Idle -> null
+                }
             }
 
             val hasNotifAccess = remember(permissionTick, isNotifConnected) {
@@ -231,7 +249,7 @@ class MainActivity : ComponentActivity() {
                                 onPinWidget = ::requestPinWidget,
                                 onRefreshAll = {
                                     NotificationHub.refresh()
-                                    DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(this@MainActivity, forceWeather = true)
+                                    DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = true)
                                     showToast("Refreshing widget…")
                                 },
                                 onOpenWeatherTarget = {
@@ -248,34 +266,26 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onDismissNotification = { NotificationHub.dismiss(it) },
                                 onSnoozeNotification = {
-                                    NotificationHub.snooze(this@MainActivity, it, settings.defaultSnoozeMinutes)
+                                    NotificationHub.snooze(applicationContext, it, settings.defaultSnoozeMinutes)
                                 }
                             )
 
                             TAB_WEATHER -> WeatherAndCalendarTabContent(
                                 settings = settings,
-                                hasWeatherSnapshot = DashboardSnapshotStore.currentWeatherSnapshot() != null,
-                                onUpdateSettings = { block ->
-                                    val prev = SettingsStore.ensureLoaded(this@MainActivity).settings
-                                    SettingsStore.updateSettings(this@MainActivity, block)
-                                    val next = SettingsStore.stateFlow.value.settings
-                                    DashboardWidgetUpdater.onSettingsUpdated(this@MainActivity, prev, next, debounceWidgetRedraw = false)
-                                },
+                                hasWeatherSnapshot = currentWeatherSnapshot != null,
+                                onUpdateSettings = { block -> applySettingsUpdate(debounceWidgetRedraw = false, block = block) },
                                 onRefreshWeatherNow = {
-                                    DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(this@MainActivity, forceWeather = true)
+                                    DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = true)
                                     showToast("Weather settings saved")
                                 },
-                                onOpenForecast = { showForecastSheet = true }
+                                onOpenForecast = {
+                                    if (currentWeatherSnapshot != null) showForecastSheet = true
+                                }
                             )
 
                             TAB_WIDGET -> WidgetSettingsTabContent(
                                 settings = settings,
-                                onUpdateSettings = { block ->
-                                    val prev = SettingsStore.ensureLoaded(this@MainActivity).settings
-                                    SettingsStore.updateSettings(this@MainActivity, block)
-                                    val next = SettingsStore.stateFlow.value.settings
-                                    DashboardWidgetUpdater.onSettingsUpdated(this@MainActivity, prev, next, debounceWidgetRedraw = true)
-                                },
+                                onUpdateSettings = { block -> applySettingsUpdate(debounceWidgetRedraw = true, block = block) },
                                 onExportBackup = {
                                     exportBackupLauncher.launch(BackupManager.suggestedFileName())
                                 },
@@ -291,20 +301,20 @@ class MainActivity : ComponentActivity() {
                                 seedRule = ruleSeedFromHistory,
                                 onConsumeSeedRule = { ruleSeedFromHistory = null },
                                 onSaveRule = { rule ->
-                                    SettingsStore.upsertRule(this@MainActivity, rule)
+                                    SettingsStore.upsertRule(applicationContext, rule)
                                     NotificationHub.refresh()
-                                    DashboardWidgetUpdater.updateAllWidgets(this@MainActivity, notifyListDataChanged = true)
+                                    DashboardWidgetUpdater.updateAllWidgets(applicationContext, notifyListDataChanged = true)
                                     showToast("Saved rule '${rule.name}'")
                                 },
                                 onToggleRule = { id, on ->
-                                    SettingsStore.toggleRule(this@MainActivity, id, on)
+                                    SettingsStore.toggleRule(applicationContext, id, on)
                                     NotificationHub.refresh()
-                                    DashboardWidgetUpdater.updateAllWidgets(this@MainActivity, notifyListDataChanged = true)
+                                    DashboardWidgetUpdater.updateAllWidgets(applicationContext, notifyListDataChanged = true)
                                 },
                                 onDeleteRule = { id ->
-                                    SettingsStore.deleteRule(this@MainActivity, id)
+                                    SettingsStore.deleteRule(applicationContext, id)
                                     NotificationHub.refresh()
-                                    DashboardWidgetUpdater.updateAllWidgets(this@MainActivity, notifyListDataChanged = true)
+                                    DashboardWidgetUpdater.updateAllWidgets(applicationContext, notifyListDataChanged = true)
                                     showToast("Rule deleted")
                                 }
                             )
@@ -325,13 +335,13 @@ class MainActivity : ComponentActivity() {
                                     )
                                     selectedTab = TAB_RULES
                                 },
-                                onDeleteEntry = { NotificationHistoryStore.deleteEntry(this@MainActivity, it) },
+                                onDeleteEntry = { NotificationHistoryStore.deleteEntry(applicationContext, it) },
                                 onClearAllHistory = {
-                                    NotificationHistoryStore.clearAll(this@MainActivity)
+                                    NotificationHistoryStore.clearAll(applicationContext)
                                     showToast("Notification history cleared")
                                 },
                                 onRestoreSnoozed = {
-                                    NotificationHub.unsnooze(this@MainActivity, it)
+                                    NotificationHub.unsnooze(applicationContext, it)
                                     showToast("Restoring notification…")
                                 },
                                 onShowToast = ::showToast
@@ -340,27 +350,22 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                if (showForecastSheet) {
-                    val snap = DashboardSnapshotStore.currentWeatherSnapshot()
-                    if (snap != null) {
-                        ModalBottomSheet(onDismissRequest = { showForecastSheet = false }) {
-                            ForecastSheetContent(
-                                snapshot = snap,
-                                useFahrenheit = settings.useFahrenheit,
-                                isLightSurface = when (settings.themeMode) {
-                                    WidgetThemeMode.LIGHT -> true
-                                    WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> false
-                                    WidgetThemeMode.SYSTEM -> !isSystemInDarkTheme()
-                                },
-                                onRefresh = {
-                                    DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(this@MainActivity, forceWeather = true)
-                                    showToast("Refreshing weather…")
-                                },
-                                onClose = { showForecastSheet = false }
-                            )
-                        }
-                    } else {
-                        showForecastSheet = false
+                if (showForecastSheet && currentWeatherSnapshot != null) {
+                    ModalBottomSheet(onDismissRequest = { showForecastSheet = false }) {
+                        ForecastSheetContent(
+                            snapshot = currentWeatherSnapshot,
+                            useFahrenheit = settings.useFahrenheit,
+                            isLightSurface = when (settings.themeMode) {
+                                WidgetThemeMode.LIGHT -> true
+                                WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> false
+                                WidgetThemeMode.SYSTEM -> !isSystemInDarkTheme()
+                            },
+                            onRefresh = {
+                                DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = true)
+                                showToast("Refreshing weather…")
+                            },
+                            onClose = { showForecastSheet = false }
+                        )
                     }
                 }
             }
@@ -371,11 +376,23 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         requestedTab = intent.getIntExtra(EXTRA_TAB, TAB_OVERVIEW)
+        tabRequestNonce++
     }
 
     override fun onResume() {
         super.onResume()
         permissionTick++
+    }
+
+    private fun applySettingsUpdate(
+        debounceWidgetRedraw: Boolean,
+        block: DashboardSettings.() -> DashboardSettings
+    ) {
+        val appCtx = applicationContext
+        val prev = SettingsStore.ensureLoaded(appCtx).settings
+        SettingsStore.updateSettings(appCtx, block)
+        val next = SettingsStore.stateFlow.value.settings
+        DashboardWidgetUpdater.onSettingsUpdated(appCtx, prev, next, debounceWidgetRedraw = debounceWidgetRedraw)
     }
 
     private fun requestPinWidget() {

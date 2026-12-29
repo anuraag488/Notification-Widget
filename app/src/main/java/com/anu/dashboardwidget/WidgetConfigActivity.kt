@@ -2,6 +2,7 @@ package com.anu.dashboardwidget
 
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -32,6 +33,7 @@ class WidgetConfigActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        SettingsStore.ensureLoaded(this)
         setResult(RESULT_CANCELED)
 
         appWidgetId = intent?.extras?.getInt(
@@ -56,7 +58,7 @@ class WidgetConfigActivity : ComponentActivity() {
                             actions = {
                                 Button(
                                     onClick = ::confirmAndFinish,
-                                    modifier = Modifier.padding(end = 10.dp)
+                                    modifier = Modifier.padding(end = 12.dp)
                                 ) {
                                     Text("Done")
                                 }
@@ -68,10 +70,11 @@ class WidgetConfigActivity : ComponentActivity() {
                         WidgetSettingsTabContent(
                             settings = settings,
                             onUpdateSettings = { block ->
-                                val prev = SettingsStore.ensureLoaded(this@WidgetConfigActivity).settings
-                                SettingsStore.updateSettings(this@WidgetConfigActivity, block)
+                                val appCtx = applicationContext
+                                val prev = SettingsStore.ensureLoaded(appCtx).settings
+                                SettingsStore.updateSettings(appCtx, block)
                                 val next = SettingsStore.stateFlow.value.settings
-                                DashboardWidgetUpdater.onSettingsUpdated(this@WidgetConfigActivity, prev, next)
+                                DashboardWidgetUpdater.onSettingsUpdated(appCtx, prev, next)
                             }
                         )
                     }
@@ -81,11 +84,19 @@ class WidgetConfigActivity : ComponentActivity() {
     }
 
     private fun confirmAndFinish() {
-        val mgr = AppWidgetManager.getInstance(this)
-        DashboardWidgetProvider.updateSingleWidget(this, mgr, appWidgetId)
-        DashboardWidgetUpdater.updateAllWidgets(this, notifyListDataChanged = true)
-        DashboardWidgetUpdater.schedulePeriodicRefresh(this)
-        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(this, forceWeather = false)
+        val appCtx = applicationContext
+        val mgr = AppWidgetManager.getInstance(appCtx)
+        val existingIds = DashboardWidgetUpdater.getWidgetIds(appCtx)
+        val allIds = (existingIds.toList() + appWidgetId).distinct().toIntArray()
+        allIds.forEach { id ->
+            DashboardWidgetProvider.updateSingleWidget(appCtx, mgr, id)
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            @Suppress("DEPRECATION")
+            mgr.notifyAppWidgetViewDataChanged(allIds, R.id.widget_notifications_list)
+        }
+        DashboardWidgetUpdater.schedulePeriodicRefresh(appCtx)
+        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(appCtx, forceWeather = false)
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
         finish()
     }

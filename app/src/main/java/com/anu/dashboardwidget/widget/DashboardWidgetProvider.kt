@@ -18,7 +18,6 @@ import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
-import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.service.CallActionKind
@@ -32,11 +31,13 @@ class DashboardWidgetProvider : AppWidgetProvider() {
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
         DashboardWidgetUpdater.schedulePeriodicRefresh(context)
-        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = false)
+        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = false, forceWidgetRedraw = true)
     }
 
     override fun onDisabled(context: Context) {
         DashboardWidgetUpdater.cancelPeriodicRefresh(context)
+        WeatherIconRenderer.clearCache()
+        NotificationHub.clearBatchCache()
         super.onDisabled(context)
     }
 
@@ -49,7 +50,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_notifications_list)
         }
         DashboardWidgetUpdater.schedulePeriodicRefresh(context)
-        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = false)
+        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = false, forceWidgetRedraw = false)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -74,11 +75,11 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_BOOT_COMPLETED -> {
                 DashboardWidgetUpdater.schedulePeriodicRefresh(context)
-                DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = false)
+                DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = false, forceWidgetRedraw = true)
             }
             ACTION_REFRESH -> {
                 NotificationHub.refresh()
-                DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = true)
+                DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = true, forceWidgetRedraw = true)
             }
             ACTION_OPEN_FORECAST -> {
                 openWeatherTarget(context)
@@ -204,31 +205,30 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             observedSystemNightMode = nightMode
         }
 
+        private fun buildFallbackWeatherWebIntent(): Intent =
+            Intent(Intent.ACTION_VIEW, Uri.parse(FALLBACK_WEATHER_WEB_URL)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+
         fun buildWeatherLaunchIntent(context: Context): Intent {
             val dynactIntent = Intent(Intent.ACTION_VIEW, Uri.parse(GOOGLE_WEATHER_DYNACT_URI)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            if (dynactIntent.resolveActivity(context.packageManager) != null) {
-                return dynactIntent
-            }
-            return Intent(Intent.ACTION_VIEW, Uri.parse(FALLBACK_WEATHER_WEB_URL)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return if (dynactIntent.resolveActivity(context.packageManager) != null) {
+                dynactIntent
+            } else {
+                buildFallbackWeatherWebIntent()
             }
         }
 
         fun openWeatherTarget(context: Context) {
-            val dynactIntent = Intent(Intent.ACTION_VIEW, Uri.parse(GOOGLE_WEATHER_DYNACT_URI)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            val launchedDynact = runCatching {
-                context.startActivity(dynactIntent)
+            val primary = buildWeatherLaunchIntent(context)
+            val launched = runCatching {
+                context.startActivity(primary)
                 true
             }.getOrDefault(false)
-            if (!launchedDynact) {
-                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(FALLBACK_WEATHER_WEB_URL)).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                runQuietly { context.startActivity(webIntent) }
+            if (!launched) {
+                runQuietly { context.startActivity(buildFallbackWeatherWebIntent()) }
             }
         }
 
@@ -254,15 +254,16 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val persisted = SettingsStore.ensureLoaded(context)
             val settings = persisted.settings
             DashboardSnapshotStore.ensureLoaded(context)
-            NotificationSnoozeStore.ensureLoaded(context)
 
             val views = RemoteViews(context.packageName, R.layout.widget_dashboard)
             val isLight = resolveIsLight(context, settings.themeMode)
             val density = context.resources.displayMetrics.density
 
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-            val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280).coerceIn(140, 800)
-            val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220).coerceIn(100, 1000)
+            val rawWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280).coerceIn(140, 800)
+            val rawHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220).coerceIn(100, 1000)
+            val widthDp = ((rawWidthDp + 4) / 8) * 8
+            val heightDp = ((rawHeightDp + 4) / 8) * 8
 
             val mode = settings.themeMode
             val lBarColor = settings.lightColors.bottomBarColorArgb ?: 0xFF475569.toInt()
@@ -364,7 +365,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_pinned_wc_spacer, View.GONE)
             }
 
-            // Scrolling ListView setup: atomic RemoteCollectionItems on API 31+ (instant updates on Android 12-17)
+            // Scrolling ListView setup
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 views.setRemoteAdapter(
                     R.id.widget_notifications_list,
@@ -385,7 +386,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val templatePi = PendingIntent.getBroadcast(context, 900 + appWidgetId, templateIntent, templateFlags)
             views.setPendingIntentTemplate(R.id.widget_notifications_list, templatePi)
 
-            // Centered Non-Full-Width Bottom Bar (configurable corner radius + native Light/Dark colors)
+            // Centered Bottom Bar
             val lPillBg = settings.lightColors.bottomBarBgColorArgb ?: 0xFFFFFFFF.toInt()
             val dPillBg = settings.darkColors.bottomBarBgColorArgb
                 ?: if (mode == WidgetThemeMode.AMOLED) 0xFF11141C.toInt() else 0xFF1E2534.toInt()
@@ -409,12 +410,10 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             if (settings.showNotificationsSection) {
                 views.setViewVisibility(R.id.widget_bb_count, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_bb_clear_all, View.VISIBLE)
-                // Count text has NO background and is red
                 views.setTextViewText(R.id.widget_bb_count, "${batch.totalCount}")
                 WidgetThemeColor.setTextColor(views, R.id.widget_bb_count, mode, isLight, lRedAccent, dRedAccent)
                 WidgetScaleHelper.setTextSp(views, R.id.widget_bb_count, bbTextSp)
 
-                // Clear all button is red (slightly dimmed when nothing is clearable)
                 WidgetThemeColor.setColorFilter(views, R.id.widget_bb_clear_all, mode, isLight, lRedAccent, dRedAccent)
                 views.setInt(R.id.widget_bb_clear_all, "setImageAlpha", if (batch.hasClearable) 255 else 110)
             } else {

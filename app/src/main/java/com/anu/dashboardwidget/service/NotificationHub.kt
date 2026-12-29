@@ -16,6 +16,7 @@ import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.NotificationActionItem
+import com.anu.dashboardwidget.model.NotificationRule
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +35,12 @@ enum class CallActionKind {
 
 object NotificationHub {
     private const val TAG = "NotificationHub"
+
+    internal val NOTIFICATION_COMPARATOR: Comparator<ActiveNotificationItem> =
+        compareByDescending<ActiveNotificationItem> { it.callInfo != null }
+            .thenByDescending { it.isRulePinned }
+            .thenByDescending { it.isMedia }
+            .thenByDescending { it.postTime }
 
     @Volatile
     internal var activeService: DashboardNotificationListenerService? = null
@@ -60,6 +67,7 @@ object NotificationHub {
 
     internal fun publish(items: List<ActiveNotificationItem>) {
         _notifications.value = items
+        if (items.isEmpty()) clearBatchCache()
     }
 
     internal fun removeKeys(keys: Set<String>) {
@@ -68,6 +76,7 @@ object NotificationHub {
         val next = current.filterNot { it.key in keys }
         if (next.size != current.size) {
             _notifications.value = next
+            if (next.isEmpty()) clearBatchCache()
         }
     }
 
@@ -83,13 +92,20 @@ object NotificationHub {
         val hideOngoing: Boolean,
         val maxVisible: Int,
         val excluded: List<String>,
-        val rules: List<com.anu.dashboardwidget.model.NotificationRule>,
+        val rules: List<NotificationRule>,
         val minuteBucket: Long
     )
 
     private val batchLock = Any()
     private var cachedBatchKey: CachedBatchKey? = null
     private var cachedBatchValue: WidgetNotificationBatch? = null
+
+    internal fun clearBatchCache() {
+        synchronized(batchLock) {
+            cachedBatchKey = null
+            cachedBatchValue = null
+        }
+    }
 
     fun widgetNotificationBatch(context: Context): WidgetNotificationBatch {
         val persisted = SettingsStore.ensureLoaded(context)
@@ -125,11 +141,18 @@ object NotificationHub {
                     notif
                 } else {
                     val eval = NotificationRuleEngine.evaluateDisplay(notif, rules, nowMs)
-                    notif.copy(
-                        isRulePinned = eval.isPinned,
-                        ruleHighlightColorArgb = eval.highlightColorArgb,
-                        isRuleForceIncluded = eval.forceIncludeInWidget
-                    )
+                    if (notif.isRulePinned == eval.isPinned &&
+                        notif.ruleHighlightColorArgb == eval.highlightColorArgb &&
+                        notif.isRuleForceIncluded == eval.forceIncludeInWidget
+                    ) {
+                        notif
+                    } else {
+                        notif.copy(
+                            isRulePinned = eval.isPinned,
+                            ruleHighlightColorArgb = eval.highlightColorArgb,
+                            isRuleForceIncluded = eval.forceIncludeInWidget
+                        )
+                    }
                 }
             }
             .filter { notif ->
@@ -142,12 +165,7 @@ object NotificationHub {
                         notif.isRuleForceIncluded
                 }
             }
-            .sortedWith(
-                compareByDescending<ActiveNotificationItem> { it.callInfo != null }
-                    .thenByDescending { it.isRulePinned }
-                    .thenByDescending { it.isMedia }
-                    .thenByDescending { it.postTime }
-            )
+            .sortedWith(NOTIFICATION_COMPARATOR)
             .toList()
 
         val visible = allMatching.take(settings.maxVisibleNotifications)
@@ -206,7 +224,6 @@ object NotificationHub {
         if (svc != null && svc.performMediaTransport(key, command)) {
             return
         }
-        // Fallback: match notification action by title keywords
         val item = findNotificationByKey(key) ?: return
         val keywords = when (command) {
             MediaTransportCommand.PREVIOUS -> listOf("prev", "back", "rewind")

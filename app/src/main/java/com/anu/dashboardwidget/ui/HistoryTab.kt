@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,6 +73,7 @@ fun HistoryTabContent(
     val is24h = remember(context) { DateFormat.is24HourFormat(context) }
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(HistoryFilter.ALL) }
+    var confirmClearAll by remember { mutableStateOf(false) }
 
     val filteredHistory = remember(entries, search, filter) {
         val q = search.trim()
@@ -87,6 +92,16 @@ fun HistoryTabContent(
         }
     }
 
+    val filteredSnoozed = remember(snoozed, search) {
+        val q = search.trim()
+        if (q.isEmpty()) snoozed
+        else snoozed.filter { s ->
+            s.appName.contains(q, true) ||
+                s.title.contains(q, true) ||
+                s.text.contains(q, true)
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -102,7 +117,7 @@ fun HistoryTabContent(
                 fontWeight = FontWeight.SemiBold
             )
             if (entries.isNotEmpty() && filter != HistoryFilter.SNOOZED) {
-                TextButton(onClick = onClearAllHistory) {
+                TextButton(onClick = { confirmClearAll = true }) {
                     Text("Clear All", color = MaterialTheme.colorScheme.error)
                 }
             }
@@ -112,6 +127,15 @@ fun HistoryTabContent(
             value = search,
             onValueChange = { search = it },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.size(18.dp)) },
+            trailingIcon = if (search.isNotEmpty()) {
+                {
+                    IconButton(onClick = { search = "" }) {
+                        Icon(painterResource(R.drawable.ic_close), contentDescription = "Clear search", modifier = Modifier.size(18.dp))
+                    }
+                }
+            } else {
+                null
+            },
             placeholder = { Text("Search notifications, apps, OTPs…") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -132,16 +156,18 @@ fun HistoryTabContent(
         }
 
         if (filter == HistoryFilter.SNOOZED) {
-            if (snoozed.isEmpty()) {
-                Text(
-                    text = "No snoozed notifications",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 24.dp)
+            if (filteredSnoozed.isEmpty()) {
+                HistoryEmptyState(
+                    iconRes = R.drawable.ic_snooze,
+                    message = if (snoozed.isEmpty()) "No snoozed notifications" else "No matching snoozed entries",
+                    modifier = Modifier.weight(1f)
                 )
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(snoozed, key = { it.key }) { s ->
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(filteredSnoozed, key = { it.key }) { s ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -149,13 +175,30 @@ fun HistoryTabContent(
                                 .background(MaterialTheme.colorScheme.surface)
                                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
                                 .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("${s.appName} • wakes ${CalendarRepository.formatLocalTime(s.wakeAtMillis, is24h)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                Text(s.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "${s.appName} • wakes ${CalendarRepository.formatLocalTime(s.wakeAtMillis, is24h)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = s.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 if (s.text.isNotBlank()) {
-                                    Text(s.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        text = s.text,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                             OutlinedButton(onClick = { onRestoreSnoozed(s.key) }) {
@@ -163,17 +206,20 @@ fun HistoryTabContent(
                             }
                         }
                     }
+                    item { Spacer(modifier = Modifier.height(12.dp)) }
                 }
             }
         } else if (filteredHistory.isEmpty()) {
-            Text(
-                text = if (entries.isEmpty()) "No notifications recorded yet" else "No matching entries",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 24.dp)
+            HistoryEmptyState(
+                iconRes = R.drawable.ic_history,
+                message = if (entries.isEmpty()) "No notifications recorded yet" else "No matching entries",
+                modifier = Modifier.weight(1f)
             )
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 items(filteredHistory, key = { it.id }) { entry ->
                     val otp = remember(entry.title, entry.text) {
                         NotificationRuleEngine.extractOtpCode(entry.title, entry.text)
@@ -190,7 +236,7 @@ fun HistoryTabContent(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = "${entry.appName} • ${CalendarRepository.formatLocalTime(entry.postTime, is24h)}",
@@ -253,6 +299,60 @@ fun HistoryTabContent(
                 }
                 item { Spacer(modifier = Modifier.height(16.dp)) }
             }
+        }
+    }
+
+    if (confirmClearAll) {
+        AlertDialog(
+            onDismissRequest = { confirmClearAll = false },
+            title = { Text("Clear notification history?") },
+            text = { Text("This will permanently remove all ${entries.size} recorded notification entries.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmClearAll = false
+                        onClearAllHistory()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text("Clear All")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearAll = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun HistoryEmptyState(
+    iconRes: Int,
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                painterResource(iconRes),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(36.dp)
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

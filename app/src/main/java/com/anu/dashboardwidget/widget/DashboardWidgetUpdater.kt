@@ -17,6 +17,7 @@ import com.anu.dashboardwidget.data.WeatherRepository
 import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.service.NotificationHub
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 object DashboardWidgetUpdater {
     private const val TAG = "WidgetUpdater"
@@ -27,6 +28,8 @@ object DashboardWidgetUpdater {
     private var appCtxForDebounce: Context? = null
     @Volatile
     private var lastScheduledIntervalMs: Long = -1L
+    @Volatile
+    private var lastRenderedDateEpochDay: Long = -1L
 
     private val debouncedNotifRefresh = Runnable {
         val ctx = appCtxForDebounce ?: return@Runnable
@@ -70,9 +73,9 @@ object DashboardWidgetUpdater {
         if (needsJobReschedule) schedulePeriodicRefresh(appCtx)
         if (needsNotifResync) NotificationHub.refresh()
         if (needsWeatherForce) {
-            refreshWeatherAndCalendarAsync(appCtx, forceWeather = true)
+            refreshWeatherAndCalendarAsync(appCtx, forceWeather = true, forceWidgetRedraw = true)
         } else if (needsDataReload) {
-            refreshWeatherAndCalendarAsync(appCtx, forceWeather = false)
+            refreshWeatherAndCalendarAsync(appCtx, forceWeather = false, forceWidgetRedraw = true)
         }
 
         if (debounceWidgetRedraw) {
@@ -87,6 +90,7 @@ object DashboardWidgetUpdater {
         val mgr = AppWidgetManager.getInstance(appCtx)
         val ids = getWidgetIds(appCtx)
         if (ids.isEmpty()) return
+        lastRenderedDateEpochDay = LocalDate.now().toEpochDay()
         ids.forEach { id ->
             DashboardWidgetProvider.updateSingleWidget(appCtx, mgr, id)
         }
@@ -96,14 +100,25 @@ object DashboardWidgetUpdater {
         }
     }
 
-    suspend fun refreshWeatherAndCalendarSuspended(context: Context, forceWeather: Boolean = false) {
+    suspend fun refreshWeatherAndCalendarSuspended(
+        context: Context,
+        forceWeather: Boolean = false,
+        forceWidgetRedraw: Boolean = true
+    ) {
         val appCtx = context.applicationContext
         val settings = SettingsStore.ensureLoaded(appCtx).settings
         DashboardSnapshotStore.ensureLoaded(appCtx)
 
+        val todayEpochDay = LocalDate.now().toEpochDay()
+        var needsRedraw = forceWidgetRedraw || (todayEpochDay != lastRenderedDateEpochDay)
+
         if (settings.showCalendarSection) {
+            val prevEvents = DashboardSnapshotStore.events.value
             val events = CalendarRepository.loadUpcomingEvents(appCtx, limit = settings.calendarEventCount)
-            DashboardSnapshotStore.setEvents(appCtx, events)
+            if (events != prevEvents) {
+                DashboardSnapshotStore.setEvents(appCtx, events)
+                needsRedraw = true
+            }
         }
 
         if (settings.showWeatherSection) {
@@ -112,15 +127,22 @@ object DashboardWidgetUpdater {
             val isStale = prev == null || (System.currentTimeMillis() - prev.fetchedAtMillis) >= staleMs
             if (forceWeather || isStale) {
                 WeatherRepository.fetchCurrentWeather(appCtx, settings)
+                needsRedraw = true
             }
         }
-        updateAllWidgets(appCtx, notifyListDataChanged = true)
+        if (needsRedraw) {
+            updateAllWidgets(appCtx, notifyListDataChanged = true)
+        }
     }
 
-    fun refreshWeatherAndCalendarAsync(context: Context, forceWeather: Boolean = false) {
+    fun refreshWeatherAndCalendarAsync(
+        context: Context,
+        forceWeather: Boolean = false,
+        forceWidgetRedraw: Boolean = true
+    ) {
         val appCtx = context.applicationContext
         AppCoroutineScopes.io.launch {
-            refreshWeatherAndCalendarSuspended(appCtx, forceWeather)
+            refreshWeatherAndCalendarSuspended(appCtx, forceWeather, forceWidgetRedraw)
         }
     }
 
@@ -161,6 +183,8 @@ object DashboardWidgetUpdater {
     }
 
     fun cancelPeriodicRefresh(context: Context) {
+        SharedMainHandler.removeCallbacks(debouncedNotifRefresh)
+        appCtxForDebounce = null
         lastScheduledIntervalMs = -1L
         context.applicationContext.getSystemService(JobScheduler::class.java)?.cancel(WEATHER_JOB_ID)
     }

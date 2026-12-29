@@ -37,6 +37,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,7 @@ import com.anu.dashboardwidget.data.NotificationRuleEngine
 import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.InstalledAppEntry
+import com.anu.dashboardwidget.model.NotificationCategoryFilter
 import com.anu.dashboardwidget.model.NotificationFlagFilter
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.model.NotificationTextMatchMode
@@ -71,7 +73,13 @@ fun RulesTabContent(
     onToggleRule: (String, Boolean) -> Unit,
     onDeleteRule: (String) -> Unit
 ) {
-    var editingRule by remember(seedRule) { mutableStateOf(seedRule) }
+    var editingRule by remember { mutableStateOf<NotificationRule?>(null) }
+
+    LaunchedEffect(seedRule) {
+        if (seedRule != null) {
+            editingRule = seedRule
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (rules.isEmpty()) {
@@ -116,18 +124,36 @@ fun RulesTabContent(
                             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
                             .clickable { editingRule = rule }
                             .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = rule.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (rule.actionHighlight) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(rule.highlightColorArgb))
+                                    )
+                                }
+                                Text(
+                                    text = rule.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             val scopeDesc = buildList {
                                 if (rule.effectiveAppLabels.isNotEmpty()) add(rule.effectiveAppLabels.take(2).joinToString(", "))
+                                if (rule.categoryFilter != NotificationCategoryFilter.ANY) add(rule.categoryFilter.label)
                                 if (rule.titlePattern.isNotBlank()) add("Title: ${rule.titlePattern}")
                                 if (rule.textPattern.isNotBlank()) add("Text: ${rule.textPattern}")
                                 if (rule.timeWindowEnabled) {
@@ -150,20 +176,20 @@ fun RulesTabContent(
                             )
                         }
                         Switch(checked = rule.enabled, onCheckedChange = { onToggleRule(rule.id, it) })
-                        IconButton(onClick = { onDeleteRule(rule.id) }) {
+                        IconButton(onClick = { onDeleteRule(rule.id) }, modifier = Modifier.size(36.dp)) {
                             Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(19.dp))
                         }
                     }
                 }
                 item { Spacer(modifier = Modifier.height(72.dp)) }
             }
-        }
 
-        FloatingActionButton(
-            onClick = { editingRule = NotificationRule(id = UUID.randomUUID().toString(), name = "") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
-        ) {
-            Icon(painterResource(R.drawable.ic_add), contentDescription = "Add Rule")
+            FloatingActionButton(
+                onClick = { editingRule = NotificationRule(id = UUID.randomUUID().toString(), name = "") },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
+            ) {
+                Icon(painterResource(R.drawable.ic_add), contentDescription = "Add Rule")
+            }
         }
     }
 
@@ -185,6 +211,13 @@ fun RulesTabContent(
     }
 }
 
+private fun isValidRegexOrNotNeeded(mode: NotificationTextMatchMode, pattern: String): Boolean {
+    if (mode != NotificationTextMatchMode.REGEX) return true
+    val trimmed = pattern.trim()
+    if (trimmed.isEmpty()) return true
+    return runCatching { Regex(trimmed, RegexOption.IGNORE_CASE) }.isSuccess
+}
+
 @Composable
 private fun RuleEditorDialog(
     initial: NotificationRule,
@@ -195,6 +228,13 @@ private fun RuleEditorDialog(
 ) {
     var draft by remember(initial.id) { mutableStateOf(initial) }
     var showAppPicker by remember { mutableStateOf(false) }
+
+    val titleRegexValid = remember(draft.titleMatchMode, draft.titlePattern) {
+        isValidRegexOrNotNeeded(draft.titleMatchMode, draft.titlePattern)
+    }
+    val textRegexValid = remember(draft.textMatchMode, draft.textPattern) {
+        isValidRegexOrNotNeeded(draft.textMatchMode, draft.textPattern)
+    }
 
     val liveMatches = remember(draft, activeNotifications) {
         val probe = draft.copy(enabled = true)
@@ -234,7 +274,7 @@ private fun RuleEditorDialog(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = if (draft.effectiveAppLabels.isEmpty()) "Apps: Any app"
@@ -265,6 +305,8 @@ private fun RuleEditorDialog(
                         value = draft.titlePattern,
                         onValueChange = { draft = draft.copy(titlePattern = it) },
                         label = { Text("Title pattern") },
+                        isError = !titleRegexValid,
+                        supportingText = if (!titleRegexValid) ({ Text("Invalid regular expression") }) else null,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -288,6 +330,8 @@ private fun RuleEditorDialog(
                         value = draft.textPattern,
                         onValueChange = { draft = draft.copy(textPattern = it) },
                         label = { Text("Body pattern") },
+                        isError = !textRegexValid,
+                        supportingText = if (!textRegexValid) ({ Text("Invalid regular expression") }) else null,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -303,6 +347,20 @@ private fun RuleEditorDialog(
                             selected = draft.flagFilter == f,
                             onClick = { draft = draft.copy(flagFilter = f) },
                             label = { Text(f.label) }
+                        )
+                    }
+                }
+
+                Text("Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    NotificationCategoryFilter.entries.forEach { cat ->
+                        FilterChip(
+                            selected = draft.categoryFilter == cat,
+                            onClick = { draft = draft.copy(categoryFilter = cat) },
+                            label = { Text(cat.label) }
                         )
                     }
                 }
@@ -331,11 +389,15 @@ private fun RuleEditorDialog(
                 ToggleSettingRow("Pin to top of widget", draft.actionPinToTop) {
                     draft = draft.copy(actionPinToTop = it)
                 }
-                ToggleSettingRow("Highlight with accent bar", draft.actionHighlight) {
+                ToggleSettingRow("Highlight with accent border", draft.actionHighlight) {
                     draft = draft.copy(actionHighlight = it)
                 }
                 if (draft.actionHighlight) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.height(32.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         DashboardDefaults.HIGHLIGHT_PRESET_COLORS.forEach { c ->
                             val sel = draft.highlightColorArgb == c
                             Box(
@@ -395,7 +457,7 @@ private fun RuleEditorDialog(
         confirmButton = {
             Button(
                 onClick = { onSave(draft.copy(name = draft.name.trim().ifBlank { "Notification Rule" })) },
-                enabled = draft.hasAnyAction
+                enabled = draft.hasAnyAction && titleRegexValid && textRegexValid
             ) { Text("Save") }
         },
         dismissButton = {
@@ -424,25 +486,39 @@ private fun RuleEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    LazyColumn(modifier = Modifier.weight(1f)) {
-                        items(filtered, key = { it.packageName }) { app ->
-                            val checked = app.packageName in selectedPkgs
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        selectedPkgs = if (checked) selectedPkgs - app.packageName else selectedPkgs + app.packageName
-                                    }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    checked = checked,
-                                    onCheckedChange = { on ->
-                                        selectedPkgs = if (on) selectedPkgs + app.packageName else selectedPkgs - app.packageName
-                                    }
-                                )
-                                Text(app.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (filtered.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (installedApps.isEmpty()) "Loading installed apps…" else "No matching apps",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        LazyColumn(modifier = Modifier.weight(1f)) {
+                            items(filtered, key = { it.packageName }) { app ->
+                                val checked = app.packageName in selectedPkgs
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            selectedPkgs = if (checked) selectedPkgs - app.packageName else selectedPkgs + app.packageName
+                                        }
+                                        .padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = { on ->
+                                            selectedPkgs = if (on) selectedPkgs + app.packageName else selectedPkgs - app.packageName
+                                        }
+                                    )
+                                    Text(app.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }

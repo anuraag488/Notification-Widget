@@ -4,7 +4,6 @@ import android.app.Notification
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentCallbacks2
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaMetadata
@@ -29,13 +28,12 @@ import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.MediaProgressInfo
 import com.anu.dashboardwidget.model.NotificationRule
-import com.anu.dashboardwidget.model.WidgetThemeMode
-import com.anu.dashboardwidget.widget.DashboardWidgetProvider
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 
 private sealed interface PendingDelta {
     data class Posted(val sbn: StatusBarNotification) : PendingDelta
@@ -108,7 +106,6 @@ class DashboardNotificationListenerService : NotificationListenerService() {
     private var initialSyncDone = false
     @Volatile
     private var lastSyncElapsedMs = 0L
-    private var lastNightMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
 
     private val syncTask: () -> Unit = {
         if (syncPending.compareAndSet(true, false) && isConnected && !isDestroyed) {
@@ -187,7 +184,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         SharedMainHandler.postDelayed(flushTrigger, effective)
     }
 
-    private fun scheduleMediaKeyUpdate(sbnKey: String, delayMs: Long = 120L) {
+    private fun scheduleMediaKeyUpdate(sbnKey: String, delayMs: Long = MEDIA_UPDATE_DEBOUNCE_MS) {
         pendingMediaKeys.add(sbnKey)
         scheduleIncrementalFlush(delayMs)
     }
@@ -195,27 +192,14 @@ class DashboardNotificationListenerService : NotificationListenerService() {
     override fun onCreate() {
         super.onCreate()
         isDestroyed = false
-        lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        DashboardWidgetProvider.updateObservedSystemNightMode(lastNightMode)
         SettingsStore.ensureLoaded(applicationContext)
-    }
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        val currentNight = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        if (currentNight != lastNightMode) {
-            lastNightMode = currentNight
-            DashboardWidgetProvider.updateObservedSystemNightMode(currentNight)
-            val settings = SettingsStore.ensureLoaded(applicationContext).settings
-            if (settings.themeMode == WidgetThemeMode.SYSTEM) {
-                DashboardWidgetUpdater.updateAllWidgets(applicationContext, notifyListDataChanged = true)
-            }
-        }
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         isConnected = true
+        syncPending.set(false)
+        flushPending.set(false)
         pendingCancelKeys.clear()
         NotificationHub.activeService = this
         AppLogger.i(TAG, "Notification listener connected")
@@ -226,6 +210,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         isConnected = false
         connectionEpoch.incrementAndGet()
         initialSyncDone = false
+        syncPending.set(false)
+        flushPending.set(false)
         clearAllMediaSessions()
         pendingDeltas.clear()
         pendingMediaKeys.clear()
@@ -275,6 +261,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
     override fun onDestroy() {
         isDestroyed = true
         isConnected = false
+        syncPending.set(false)
+        flushPending.set(false)
         connectionEpoch.incrementAndGet()
         clearAllMediaSessions()
         evictCaches()
@@ -288,10 +276,13 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         pendingMediaKeys.clear()
         pendingCancelKeys.clear()
         processedFingerprints.clear()
+        val metaToClear = activeMetaByKey
+        val sbnToClear = retainedSbnByKey
+        val parsedToClear = parsedByKey
         syncQueue.execute {
-            activeMetaByKey.clear()
-            retainedSbnByKey.clear()
-            parsedByKey.clear()
+            metaToClear.clear()
+            sbnToClear.clear()
+            parsedToClear.clear()
         }
         super.onDestroy()
     }
@@ -384,8 +375,10 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 NotificationContentExtractor.groupIdOf(target)?.let { affected.add(it) }
             }
             val orphaned = cancelOrphanedSummaries(affected, liveList = rawList)
-            NotificationHub.removeKeys(orphaned + key)
-            DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
+            if (orphaned.isNotEmpty()) {
+                NotificationHub.removeKeys(orphaned)
+                DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
+            }
         }
     }
 
@@ -412,9 +405,11 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     NotificationContentExtractor.groupIdOf(target)?.let { affected.add(it) }
                 }
                 val orphaned = cancelOrphanedSummaries(affected, liveList = rawList)
-                if (orphaned.isNotEmpty()) NotificationHub.removeKeys(orphaned)
+                if (orphaned.isNotEmpty()) {
+                    NotificationHub.removeKeys(orphaned)
+                    DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
+                }
             }
-            DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
         }
     }
 
@@ -440,6 +435,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     pendingCancelKeys[sbn.key] = now
                 }
             }
+            if (keysToCancel.isEmpty()) return@postSyncTask
             keysToCancel.forEach { k ->
                 runQuietly { cancelNotification(k) }
                 purgeLocalKey(k)
@@ -646,7 +642,6 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             }
         }
 
-        // Clear any orphaned clearable group summaries left behind after their last child disappeared
         if (removedChildGroups.isNotEmpty()) {
             if (cancelOrphanedSummaries(removedChildGroups).isNotEmpty()) changed = true
         }
@@ -661,7 +656,6 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                         unregisterMediaSession(k)
                     }
             } else {
-                // Only non-clearable/ongoing summaries remain here (clearable orphans were cancelled above)
                 retainedSbnByKey.values.filter { sbn ->
                     !pendingCancelKeys.containsKey(sbn.key) &&
                         NotificationContentExtractor.isGroupSummary(sbn) &&
@@ -694,7 +688,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             val metaArtist = controllerMeta?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.trim().orEmpty()
             val nextTitle = metaTitle.ifEmpty { existing.item.title }
             val nextText = metaArtist.ifEmpty { existing.item.text }
-            if (updatedProgress != existing.item.mediaProgress || nextTitle != existing.item.title || nextText != existing.item.text) {
+            val metadataChanged = nextTitle != existing.item.title || nextText != existing.item.text
+            if (metadataChanged || hasSignificantMediaChange(existing.item.mediaProgress, updatedProgress)) {
                 parsedByKey[key] = existing.copy(
                     item = existing.item.copy(
                         title = nextTitle,
@@ -724,9 +719,22 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         if (posted.isNotEmpty()) {
             NotificationSnoozeStore.pruneExpiredOrReappeared(activeKeys, applicationContext)
         }
-        if (changed || removed.isNotEmpty() || posted.isNotEmpty() || drainedMedia.isNotEmpty()) {
+        if (changed) {
             DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
         }
+    }
+
+    private fun hasSignificantMediaChange(old: MediaProgressInfo?, new: MediaProgressInfo?): Boolean {
+        if (old == null || new == null) return old != new
+        if (old.isPlaying != new.isPlaying ||
+            old.durationMs != new.durationMs ||
+            old.isTimeBased != new.isTimeBased ||
+            old.hasMediaController != new.hasMediaController
+        ) {
+            return true
+        }
+        if (!new.isTimeBased) return old.positionMs != new.positionMs
+        return abs(new.positionMs - old.positionMs) >= MEDIA_POSITION_REDRAW_THRESHOLD_MS
     }
 
     private fun parseSingle(
@@ -783,18 +791,21 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         }
 
         val bigPictureBmp = NotificationContentExtractor.extractBigPictureBitmap(applicationContext, extras, sbn.packageName)
-        val mediaMeta = if (isMedia) mediaSessions[sbn.key]?.controller?.metadata else null
-        val largeIconBmp = NotificationContentExtractor.extractLargeIconBitmap(
-            context = applicationContext,
-            notif = notif,
-            extras = extras,
-            callPersonIcon = callPersonIcon,
-            sourcePkg = sbn.packageName,
-            mediaMetadata = mediaMeta
-        )?.takeIf { bigPictureBmp == null }
-
         if (rawTitle.isBlank() && body.isBlank() && bigPictureBmp == null && !isMedia && callInfo == null && progress == null) {
             return ParseOutcome.Ignore
+        }
+
+        val mediaMeta = if (isMedia) mediaSessions[sbn.key]?.controller?.metadata else null
+        val largeIconBmp = if (bigPictureBmp == null) {
+            NotificationContentExtractor.extractLargeIconBitmap(
+                context = applicationContext,
+                notif = notif,
+                callPersonIcon = callPersonIcon,
+                sourcePkg = sbn.packageName,
+                mediaMetadata = mediaMeta
+            )
+        } else {
+            null
         }
 
         val actions = NotificationContentExtractor.extractActions(applicationContext, notif, sbn.packageName, isMedia)
@@ -1000,16 +1011,16 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             val controller = MediaController(applicationContext, token)
             val callback = object : MediaController.Callback() {
                 override fun onPlaybackStateChanged(state: PlaybackState?) {
-                    scheduleMediaKeyUpdate(sbnKey, 120L)
+                    scheduleMediaKeyUpdate(sbnKey, MEDIA_UPDATE_DEBOUNCE_MS)
                 }
 
                 override fun onMetadataChanged(metadata: MediaMetadata?) {
-                    scheduleMediaKeyUpdate(sbnKey, 120L)
+                    scheduleMediaKeyUpdate(sbnKey, 150L)
                 }
 
                 override fun onSessionDestroyed() {
                     unregisterMediaSession(sbnKey)
-                    scheduleMediaKeyUpdate(sbnKey, 120L)
+                    scheduleMediaKeyUpdate(sbnKey, 150L)
                 }
             }
             controller.registerCallback(callback, SharedMainHandler)
@@ -1043,12 +1054,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             .asSequence()
             .filterNot { pendingCancelKeys.containsKey(it.item.key) }
             .map { it.item }
-            .sortedWith(
-                compareByDescending<ActiveNotificationItem> { it.callInfo != null }
-                    .thenByDescending { it.isRulePinned }
-                    .thenByDescending { it.isMedia }
-                    .thenByDescending { it.postTime }
-            )
+            .sortedWith(NotificationHub.NOTIFICATION_COMPARATOR)
             .toList()
         NotificationHub.publish(sorted)
         return sorted
@@ -1101,5 +1107,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
     companion object {
         private const val TAG = "DashboardNotifService"
         private const val MIN_SYNC_INTERVAL_MS = 120L
+        private const val MEDIA_UPDATE_DEBOUNCE_MS = 400L
+        private const val MEDIA_POSITION_REDRAW_THRESHOLD_MS = 10_000L
     }
 }

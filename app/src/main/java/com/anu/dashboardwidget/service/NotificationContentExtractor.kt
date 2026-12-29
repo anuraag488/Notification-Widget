@@ -179,7 +179,6 @@ internal object NotificationContentExtractor {
     fun extractLargeIconBitmap(
         context: Context,
         notif: Notification,
-        extras: Bundle?,
         callPersonIcon: Icon?,
         sourcePkg: String,
         mediaMetadata: MediaMetadata?
@@ -190,9 +189,6 @@ internal object NotificationContentExtractor {
             val art = mm.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: mm.getBitmap(MediaMetadata.METADATA_KEY_ART)
             if (art != null && !art.isRecycled) return scaleBitmapPreservingAspect(art, MAX_LARGE_ICON_PX)
         }
-        @Suppress("DEPRECATION")
-        val legacy = extras?.parcelableCompat<Bitmap>(Notification.EXTRA_LARGE_ICON)
-        if (legacy != null && !legacy.isRecycled) return scaleBitmapPreservingAspect(legacy, MAX_LARGE_ICON_PX)
         return null
     }
 

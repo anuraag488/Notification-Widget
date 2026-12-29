@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -56,6 +57,8 @@ class DirectReplyActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        SettingsStore.ensureLoaded(this)
         readTargetFromIntent(intent)
 
         setContent {
@@ -78,6 +81,7 @@ class DirectReplyActivity : ComponentActivity() {
             DashboardAppTheme(themeMode = settings.themeMode, accent = settings.accentOption) {
                 var draft by remember(targetKey, targetActionIndex) { mutableStateOf("") }
                 val focusRequester = remember { FocusRequester() }
+                val canSend = draft.isNotBlank()
 
                 LaunchedEffect(targetKey, targetActionIndex) {
                     runQuietly { focusRequester.requestFocus() }
@@ -100,12 +104,12 @@ class DirectReplyActivity : ComponentActivity() {
                             indication = null,
                             onClick = { finish() }
                         )
-                        .imePadding()
-                        .navigationBarsPadding(),
+                        .imePadding(),
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     Surface(
                         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         tonalElevation = 6.dp,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -116,16 +120,36 @@ class DirectReplyActivity : ComponentActivity() {
                             )
                     ) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "${item.appName} • ${item.title}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "${item.appName} • ${item.title}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { finish() },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_close),
+                                        contentDescription = "Close",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
                             if (item.text.isNotBlank()) {
                                 Text(
                                     text = item.text,
@@ -144,7 +168,7 @@ class DirectReplyActivity : ComponentActivity() {
                                     value = draft,
                                     onValueChange = { draft = it },
                                     placeholder = { Text(action.replyPlaceholder ?: "Write a reply…") },
-                                    singleLine = true,
+                                    maxLines = 4,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                     keyboardActions = KeyboardActions(onSend = { submit() }),
                                     modifier = Modifier
@@ -153,12 +177,16 @@ class DirectReplyActivity : ComponentActivity() {
                                 )
                                 IconButton(
                                     onClick = submit,
-                                    enabled = draft.isNotBlank()
+                                    enabled = canSend
                                 ) {
                                     Icon(
                                         painterResource(R.drawable.ic_send),
                                         contentDescription = "Send",
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = if (canSend) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                        },
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }

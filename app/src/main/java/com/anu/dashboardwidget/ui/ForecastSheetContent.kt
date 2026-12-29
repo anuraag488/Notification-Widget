@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,6 +56,7 @@ fun ForecastSheetContent(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    var refreshNonce by remember { mutableIntStateOf(0) }
     var forecast by remember(snapshot.latitude, snapshot.longitude, useFahrenheit) {
         mutableStateOf<WeatherExtendedForecast?>(null)
     }
@@ -63,7 +67,7 @@ fun ForecastSheetContent(
         mutableStateOf(true)
     }
 
-    LaunchedEffect(snapshot.latitude, snapshot.longitude, useFahrenheit) {
+    LaunchedEffect(snapshot.latitude, snapshot.longitude, useFahrenheit, refreshNonce) {
         loading = true
         errorMsg = null
         WeatherRepository.fetchExtendedForecast(context, snapshot, useFahrenheit)
@@ -80,7 +84,8 @@ fun ForecastSheetContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
@@ -109,7 +114,10 @@ fun ForecastSheetContent(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onRefresh) {
+            IconButton(onClick = {
+                refreshNonce++
+                onRefresh()
+            }) {
                 Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh")
             }
             IconButton(onClick = onClose) {
@@ -171,17 +179,18 @@ fun ForecastSheetContent(
                             }
                             Column(
                                 modifier = Modifier
+                                    .widthIn(min = 60.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(pt.timeLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(pt.timeLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(26.dp))
-                                Text(pt.temperatureDisplay, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text(pt.temperatureDisplay, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 if (pt.precipitationPercent != null && pt.precipitationPercent > 0) {
-                                    Text("${pt.precipitationPercent}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    Text("${pt.precipitationPercent}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                                 }
                             }
                         }
@@ -212,6 +221,8 @@ fun ForecastSheetContent(
                                 text = day.dayLabel,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
                             if (day.precipitationPercent != null && day.precipitationPercent > 0) {
@@ -227,7 +238,8 @@ fun ForecastSheetContent(
                             Text(
                                 text = "${day.lowDisplay} / ${day.highDisplay}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
                             )
                         }
                     }

@@ -251,9 +251,12 @@ internal object WeatherCalendarBinder {
 
         val showWeather = settings.showWeatherSection
         val showCalendar = settings.showCalendarSection
+        val dividerGapPx = (7f * context.resources.displayMetrics.density).roundToInt()
         rv.setViewVisibility(R.id.wc_weather_pane, if (showWeather) View.VISIBLE else View.GONE)
         rv.setViewVisibility(R.id.wc_calendar_pane, if (showCalendar) View.VISIBLE else View.GONE)
         rv.setViewVisibility(R.id.wc_vertical_divider, if (showWeather && showCalendar) View.VISIBLE else View.GONE)
+        rv.setViewPadding(R.id.wc_weather_pane, 0, 0, if (showWeather && showCalendar) dividerGapPx else 0, 0)
+        rv.setViewPadding(R.id.wc_calendar_pane, if (showWeather && showCalendar) dividerGapPx else 0, 0, 0, 0)
         WidgetThemeColor.setBackgroundColor(rv, R.id.wc_vertical_divider, mode, isLight, 0x220F172A, 0x28FFFFFF)
 
         // Left Pane: Weather

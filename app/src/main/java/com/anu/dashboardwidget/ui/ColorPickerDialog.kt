@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -29,10 +30,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,8 +47,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.dashboardwidget.R
+import java.util.Locale
 
 @Composable
 internal fun DualThemeColorDialog(
@@ -132,6 +137,7 @@ private fun ThemeModeSlotCard(
 ) {
     Row(
         modifier = modifier
+            .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.primaryContainer
@@ -171,12 +177,18 @@ private fun ThemeModeSlotCard(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = colorArgb?.let { String.format("#%06X", it and 0x00FFFFFF) } ?: "Auto",
+                text = colorArgb?.let { formatHexRgb(it) } ?: "Auto",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
         if (colorArgb != null) {
@@ -200,7 +212,9 @@ private fun HsvVisualColorPicker(
     presets: List<Int>,
     onColorSelected: (Int?) -> Unit
 ) {
-    // Key HSV state on slotKey only so dragging through black/white never resets Hue to 0 (red)
+    val latestOnColorSelected by rememberUpdatedState(onColorSelected)
+
+    // Key HSV state on slotKey so dragging through black/white never resets Hue to 0 (red)
     val seedHsv = remember(slotKey) {
         FloatArray(3).also { AndroidColor.colorToHSV(selectedColorArgb ?: fallbackColorArgb, it) }
     }
@@ -208,21 +222,40 @@ private fun HsvVisualColorPicker(
     var sat by remember(slotKey) { mutableFloatStateOf(seedHsv[1]) }
     var value by remember(slotKey) { mutableFloatStateOf(seedHsv[2]) }
     var hexText by remember(slotKey) {
-        mutableStateOf(selectedColorArgb?.let { String.format("#%06X", it and 0x00FFFFFF) }.orEmpty())
+        mutableStateOf(selectedColorArgb?.let { formatHexRgb(it) }.orEmpty())
+    }
+    var lastEmittedArgb by remember(slotKey) { mutableStateOf(selectedColorArgb) }
+
+    // Sync when color is reset or changed externally (e.g. clicking Reset inside ThemeModeSlotCard)
+    LaunchedEffect(slotKey, selectedColorArgb) {
+        if (selectedColorArgb != lastEmittedArgb) {
+            lastEmittedArgb = selectedColorArgb
+            if (selectedColorArgb == null) {
+                hexText = ""
+            } else {
+                val hsv = FloatArray(3)
+                AndroidColor.colorToHSV(selectedColorArgb, hsv)
+                if (hsv[1] > 0.01f && hsv[2] > 0.01f) hue = hsv[0]
+                sat = hsv[1]
+                value = hsv[2]
+                hexText = formatHexRgb(selectedColorArgb)
+            }
+        }
     }
 
     fun applyExternalColor(argb: Int?) {
+        lastEmittedArgb = argb
         if (argb == null) {
             hexText = ""
-            onColorSelected(null)
+            latestOnColorSelected(null)
         } else {
             val hsv = FloatArray(3)
             AndroidColor.colorToHSV(argb, hsv)
             if (hsv[1] > 0.01f && hsv[2] > 0.01f) hue = hsv[0]
             sat = hsv[1]
             value = hsv[2]
-            hexText = String.format("#%06X", argb and 0x00FFFFFF)
-            onColorSelected(argb)
+            hexText = formatHexRgb(argb)
+            latestOnColorSelected(argb)
         }
     }
 
@@ -231,8 +264,9 @@ private fun HsvVisualColorPicker(
         sat = s.coerceIn(0f, 1f)
         value = v.coerceIn(0f, 1f)
         val argb = AndroidColor.HSVToColor(0xFF, floatArrayOf(hue, sat, value))
-        hexText = String.format("#%06X", argb and 0x00FFFFFF)
-        onColorSelected(argb)
+        lastEmittedArgb = argb
+        hexText = formatHexRgb(argb)
+        latestOnColorSelected(argb)
     }
 
     val hueGradient = remember {
@@ -333,7 +367,10 @@ private fun HsvVisualColorPicker(
 
         // Quick Preset Swatches + Auto
         Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 32.dp)
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -392,7 +429,7 @@ private fun HsvVisualColorPicker(
             OutlinedTextField(
                 value = hexText,
                 onValueChange = { input ->
-                    val cleaned = input.uppercase().filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }.take(7)
+                    val cleaned = input.uppercase(Locale.US).filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }.take(7)
                     hexText = cleaned
                     parseHexColorOrNull(cleaned)?.let { applyExternalColor(it) }
                 },
@@ -404,6 +441,9 @@ private fun HsvVisualColorPicker(
         }
     }
 }
+
+private fun formatHexRgb(argb: Int): String =
+    String.format(Locale.US, "#%06X", argb and 0x00FFFFFF)
 
 private fun parseHexColorOrNull(raw: String): Int? {
     val clean = raw.removePrefix("#")

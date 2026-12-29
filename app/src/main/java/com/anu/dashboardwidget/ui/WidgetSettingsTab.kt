@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -199,7 +201,14 @@ fun WidgetSettingsTabContent(
             }
 
             Text("Accent Color", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 WidgetAccentOption.entries.forEach { opt ->
                     val selected = settings.accentOption == opt
                     Box(
@@ -224,7 +233,6 @@ fun WidgetSettingsTabContent(
             ) { onUpdateSettings { copy(showWidgetBackground = it) } }
 
             if (settings.showWidgetBackground) {
-                DualColorSettingRow(ColorTarget.WIDGET_BG, settings, onEdit = { activeColorDialog = ColorTarget.WIDGET_BG }, onUpdateSettings = onUpdateSettings)
                 RenderSliderControl(
                     StyleControl.SliderControl("Background Opacity", "%", 82, 0..100, get = { it.backgroundOpacityPercent }, set = { copy(backgroundOpacityPercent = it) }),
                     settings,
@@ -268,12 +276,16 @@ fun WidgetSettingsTabContent(
                     group.controls.forEach { control ->
                         when (control) {
                             is StyleControl.SliderControl -> RenderSliderControl(control, settings, onUpdateSettings)
-                            is StyleControl.ColorControl -> DualColorSettingRow(
-                                target = control.target,
-                                settings = settings,
-                                onEdit = { activeColorDialog = control.target },
-                                onUpdateSettings = onUpdateSettings
-                            )
+                            is StyleControl.ColorControl -> {
+                                if (control.target != ColorTarget.WIDGET_BG || settings.showWidgetBackground) {
+                                    DualColorSettingRow(
+                                        target = control.target,
+                                        settings = settings,
+                                        onEdit = { activeColorDialog = control.target },
+                                        onUpdateSettings = onUpdateSettings
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -370,7 +382,11 @@ private fun RenderSliderControl(
     val isModified = current != spec.defaultVal
 
     Column {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Text(text = spec.label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
             Text(text = valueText, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
             if (isModified) {
@@ -407,9 +423,10 @@ private fun DualColorSettingRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onEdit)
-            .padding(vertical = 6.dp, horizontal = 4.dp),
+            .padding(vertical = 4.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -451,7 +468,7 @@ private fun ExpandableStyleGroupHeader(title: String, expanded: Boolean, onToggl
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onToggle)
-            .padding(vertical = 4.dp),
+            .padding(vertical = 8.dp, horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
