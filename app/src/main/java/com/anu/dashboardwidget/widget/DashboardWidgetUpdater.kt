@@ -5,6 +5,7 @@ import android.app.job.JobScheduler
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.core.AppCoroutineScopes
 import com.anu.dashboardwidget.core.AppLogger
@@ -13,12 +14,14 @@ import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.data.WeatherRepository
+import com.anu.dashboardwidget.model.DashboardSettings
+import com.anu.dashboardwidget.service.NotificationHub
 import kotlinx.coroutines.launch
 
 object DashboardWidgetUpdater {
     private const val TAG = "WidgetUpdater"
     private const val WEATHER_JOB_ID = 4201
-    private const val DEBOUNCE_MS = 180L
+    private const val DEBOUNCE_MS = 140L
 
     @Volatile
     private var appCtxForDebounce: Context? = null
@@ -42,6 +45,43 @@ object DashboardWidgetUpdater {
         SharedMainHandler.postDelayed(debouncedNotifRefresh, DEBOUNCE_MS)
     }
 
+    fun onSettingsUpdated(
+        context: Context,
+        prev: DashboardSettings,
+        next: DashboardSettings,
+        debounceWidgetRedraw: Boolean = true
+    ) {
+        val appCtx = context.applicationContext
+        val needsWeatherForce = prev.useFahrenheit != next.useFahrenheit ||
+            prev.weatherProvider != next.weatherProvider ||
+            prev.manualLocation != next.manualLocation ||
+            prev.googleWeatherApiKey != next.googleWeatherApiKey ||
+            prev.openWeatherApiKey != next.openWeatherApiKey
+        val needsDataReload = (!prev.showWeatherSection && next.showWeatherSection) ||
+            (!prev.showCalendarSection && next.showCalendarSection) ||
+            (next.showCalendarSection && next.calendarEventCount > prev.calendarEventCount)
+        val needsJobReschedule = prev.showWeatherSection != next.showWeatherSection ||
+            prev.showCalendarSection != next.showCalendarSection ||
+            prev.weatherUpdateIntervalMinutes != next.weatherUpdateIntervalMinutes
+        val needsNotifResync = prev.hideOngoingNotifications != next.hideOngoingNotifications ||
+            prev.notificationHistoryEnabled != next.notificationHistoryEnabled ||
+            prev.notificationHistoryLimit != next.notificationHistoryLimit
+
+        if (needsJobReschedule) schedulePeriodicRefresh(appCtx)
+        if (needsNotifResync) NotificationHub.refresh()
+        if (needsWeatherForce) {
+            refreshWeatherAndCalendarAsync(appCtx, forceWeather = true)
+        } else if (needsDataReload) {
+            refreshWeatherAndCalendarAsync(appCtx, forceWeather = false)
+        }
+
+        if (debounceWidgetRedraw) {
+            requestNotificationsRefresh(appCtx)
+        } else {
+            updateAllWidgets(appCtx, notifyListDataChanged = true)
+        }
+    }
+
     fun updateAllWidgets(context: Context, notifyListDataChanged: Boolean = true) {
         val appCtx = context.applicationContext
         val mgr = AppWidgetManager.getInstance(appCtx)
@@ -50,7 +90,8 @@ object DashboardWidgetUpdater {
         ids.forEach { id ->
             DashboardWidgetProvider.updateSingleWidget(appCtx, mgr, id)
         }
-        if (notifyListDataChanged) {
+        if (notifyListDataChanged && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            @Suppress("DEPRECATION")
             mgr.notifyAppWidgetViewDataChanged(ids, R.id.widget_notifications_list)
         }
     }
@@ -89,7 +130,6 @@ object DashboardWidgetUpdater {
         val scheduler = appCtx.getSystemService(JobScheduler::class.java) ?: return
         val settings = SettingsStore.ensureLoaded(appCtx).settings
 
-        // Cancel background job if no widgets are placed or neither weather nor calendar is enabled
         if (ids.isEmpty() || (!settings.showWeatherSection && !settings.showCalendarSection)) {
             if (scheduler.getPendingJob(WEATHER_JOB_ID) != null) {
                 scheduler.cancel(WEATHER_JOB_ID)

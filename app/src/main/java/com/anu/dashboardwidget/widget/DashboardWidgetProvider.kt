@@ -44,7 +44,10 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         SettingsStore.ensureLoaded(context)
         DashboardSnapshotStore.ensureLoaded(context)
         appWidgetIds.forEach { id -> updateSingleWidget(context, appWidgetManager, id) }
-        appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_notifications_list)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            @Suppress("DEPRECATION")
+            appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_notifications_list)
+        }
         DashboardWidgetUpdater.schedulePeriodicRefresh(context)
         DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = false)
     }
@@ -57,7 +60,10 @@ class DashboardWidgetProvider : AppWidgetProvider() {
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
         updateSingleWidget(context, appWidgetManager, appWidgetId)
-        appWidgetManager.notifyAppWidgetViewDataChanged(intArrayOf(appWidgetId), R.id.widget_notifications_list)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            @Suppress("DEPRECATION")
+            appWidgetManager.notifyAppWidgetViewDataChanged(intArrayOf(appWidgetId), R.id.widget_notifications_list)
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -358,13 +364,20 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_pinned_wc_spacer, View.GONE)
             }
 
-            // Scrolling ListView setup
-            val svcIntent = Intent(context, DashboardWidgetService::class.java).apply {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
+            // Scrolling ListView setup: atomic RemoteCollectionItems on API 31+ (instant updates on Android 12-17)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                views.setRemoteAdapter(
+                    R.id.widget_notifications_list,
+                    WidgetRowBuilder.buildCollectionItems(context, isLight)
+                )
+            } else {
+                val svcIntent = Intent(context, DashboardWidgetService::class.java).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                    data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
+                }
+                @Suppress("DEPRECATION")
+                views.setRemoteAdapter(R.id.widget_notifications_list, svcIntent)
             }
-            @Suppress("DEPRECATION")
-            views.setRemoteAdapter(R.id.widget_notifications_list, svcIntent)
 
             val templateIntent = Intent(context, DashboardWidgetProvider::class.java)
             val templateFlags = PendingIntent.FLAG_UPDATE_CURRENT or

@@ -35,6 +35,24 @@ internal data class ParsedConversation(
     val conversationTitle: String
 )
 
+private inline fun <reified T : Parcelable> Bundle.parcelableCompat(key: String): T? = runCatching {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        getParcelable(key, T::class.java)
+    } else {
+        @Suppress("DEPRECATION")
+        getParcelable(key) as? T
+    }
+}.getOrNull()
+
+private fun Bundle.parcelableArrayCompat(key: String): Array<out Parcelable>? = runCatching {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        getParcelableArray(key, Parcelable::class.java)
+    } else {
+        @Suppress("DEPRECATION")
+        getParcelableArray(key)
+    }
+}.getOrNull()
+
 internal object NotificationContentExtractor {
     private const val MAX_PARSED_MESSAGES = 12
     private const val MAX_LARGE_ICON_PX = 96
@@ -58,19 +76,16 @@ internal object NotificationContentExtractor {
     fun groupIdOf(sbn: StatusBarNotification): Pair<String, String>? =
         sbn.groupKey?.let { sbn.packageName to it }
 
+    fun getMediaTokenFromBundle(extras: Bundle?): MediaSession.Token? =
+        extras?.parcelableCompat(Notification.EXTRA_MEDIA_SESSION)
+
     fun extractMessagingConversation(extras: Bundle?): ParsedConversation {
         if (extras == null) return ParsedConversation(emptyList(), false, "")
-        val primary = getParcelableArrayCompat(extras, Notification.EXTRA_MESSAGES)
-        val raw = if (!primary.isNullOrEmpty()) {
-            primary
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            getParcelableArrayCompat(extras, Notification.EXTRA_HISTORIC_MESSAGES)
-        } else {
-            null
-        }
+        val raw = extras.parcelableArrayCompat(Notification.EXTRA_MESSAGES)?.takeIf { it.isNotEmpty() }
+            ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) extras.parcelableArrayCompat(Notification.EXTRA_HISTORIC_MESSAGES) else null
         if (raw.isNullOrEmpty()) return ParsedConversation(emptyList(), false, "")
 
-        val selfPerson = getPersonFromBundle(extras, Notification.EXTRA_MESSAGING_PERSON)
+        val selfPerson = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) extras.parcelableCompat<Person>(Notification.EXTRA_MESSAGING_PERSON) else null
         val selfName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             selfPerson?.name?.toString()?.trim().orEmpty()
         } else {
@@ -90,29 +105,19 @@ internal object NotificationContentExtractor {
             .takeLast(MAX_PARSED_MESSAGES)
             .mapNotNull { b ->
                 val text = b.getCharSequence("text")?.toString()?.trim().orEmpty()
-                val mime = b.getString("type")?.trim().orEmpty()
-                val uri = getUriFromBundle(b, "uri")
-                val attachLabel = formatAttachmentLabel(mime, uri)
-                val body = when {
-                    text.isNotEmpty() && attachLabel != null -> "$text $attachLabel"
-                    text.isNotEmpty() -> text
-                    attachLabel != null -> attachLabel
-                    else -> return@mapNotNull null
-                }
-                val msgPerson = getPersonFromBundle(b, "sender_person")
-                val rawSender = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    msgPerson?.name?.toString()?.trim()
-                        ?: b.getCharSequence("sender")?.toString()?.trim()
-                } else {
-                    b.getCharSequence("sender")?.toString()?.trim()
-                }.orEmpty()
+                val attachLabel = formatAttachmentLabel(b.getString("type")?.trim().orEmpty(), b.parcelableCompat("uri"))
+                val body = listOfNotNull(text.takeIf { it.isNotEmpty() }, attachLabel).joinToString(" ")
+                if (body.isEmpty()) return@mapNotNull null
 
-                val isFromSelf = when {
-                    msgPerson == null && rawSender.isEmpty() -> true
-                    selfPerson != null && msgPerson != null && isSamePerson(selfPerson, msgPerson) -> true
-                    selfName.isNotEmpty() && rawSender.equals(selfName, ignoreCase = true) -> true
-                    else -> false
-                }
+                val msgPerson = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) b.parcelableCompat<Person>("sender_person") else null
+                val rawSender = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) msgPerson?.name else null)
+                    ?.toString()?.trim()
+                    ?: b.getCharSequence("sender")?.toString()?.trim().orEmpty()
+
+                val isFromSelf = (msgPerson == null && rawSender.isEmpty()) ||
+                    (selfPerson != null && msgPerson != null && isSamePerson(selfPerson, msgPerson)) ||
+                    (selfName.isNotEmpty() && rawSender.equals(selfName, ignoreCase = true))
+
                 NotificationMessageItem(
                     sender = if (isFromSelf) "You" else rawSender,
                     text = body,
@@ -120,53 +125,52 @@ internal object NotificationContentExtractor {
                     isFromSelf = isFromSelf
                 )
             }
-        return ParsedConversation(messages = messages, isGroup = isGroup, conversationTitle = convTitle)
+        return ParsedConversation(messages, isGroup, convTitle)
     }
 
     fun extractNotificationProgress(extras: Bundle?): NotificationProgressInfo? {
         if (extras == null) return null
-        val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
-        val maxVal = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
-        val progVal = extras.getInt(Notification.EXTRA_PROGRESS, 0)
-        if (indeterminate) {
+        if (extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)) {
             return NotificationProgressInfo(progress = 0, max = 100, indeterminate = true)
         }
-        if (maxVal > 0 && progVal >= 0) {
-            return NotificationProgressInfo(progress = progVal.coerceIn(0, maxVal), max = maxVal, indeterminate = false)
+        val maxVal = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        val progVal = extras.getInt(Notification.EXTRA_PROGRESS, 0)
+        return if (maxVal > 0 && progVal >= 0) {
+            NotificationProgressInfo(progress = progVal.coerceIn(0, maxVal), max = maxVal, indeterminate = false)
+        } else {
+            null
         }
-        return null
     }
 
     fun extractChronometerInfo(notification: Notification, extras: Bundle?): NotificationChronometerInfo? {
-        if (extras == null) return null
-        if (!extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return null
+        if (extras == null || !extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return null
         val baseWhen = notification.`when`
         if (baseWhen <= 0L) return null
-        val isCountDown = extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
-        return NotificationChronometerInfo(baseWhenMillis = baseWhen, isCountDown = isCountDown)
+        return NotificationChronometerInfo(
+            baseWhenMillis = baseWhen,
+            isCountDown = extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
+        )
     }
 
     fun extractCallInfo(notification: Notification, extras: Bundle?): Pair<NotificationCallInfo?, Icon?> {
         if (extras == null) return null to null
-        val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
-        val isCallStyle = template.contains("CallStyle", ignoreCase = true)
-        val isCallCat = notification.category == Notification.CATEGORY_CALL
+        val isCall = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty().contains("CallStyle", ignoreCase = true) ||
+            notification.category == Notification.CATEGORY_CALL
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val answer = getPendingIntentFromBundle(extras, Notification.EXTRA_ANSWER_INTENT)
-            val decline = getPendingIntentFromBundle(extras, Notification.EXTRA_DECLINE_INTENT)
-            val hangUp = getPendingIntentFromBundle(extras, Notification.EXTRA_HANG_UP_INTENT)
-            val person = getPersonFromBundle(extras, Notification.EXTRA_CALL_PERSON)
-            val isVideo = extras.getBoolean(Notification.EXTRA_CALL_IS_VIDEO, false)
-            if (isCallStyle || isCallCat || answer != null || decline != null || hangUp != null) {
+            val answer = extras.parcelableCompat<PendingIntent>(Notification.EXTRA_ANSWER_INTENT)
+            val decline = extras.parcelableCompat<PendingIntent>(Notification.EXTRA_DECLINE_INTENT)
+            val hangUp = extras.parcelableCompat<PendingIntent>(Notification.EXTRA_HANG_UP_INTENT)
+            val person = extras.parcelableCompat<Person>(Notification.EXTRA_CALL_PERSON)
+            if (isCall || answer != null || decline != null || hangUp != null) {
                 return NotificationCallInfo(
-                    isVideo = isVideo,
+                    isVideo = extras.getBoolean(Notification.EXTRA_CALL_IS_VIDEO, false),
                     callerName = person?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() },
                     answerIntent = answer,
                     declineIntent = decline,
                     hangUpIntent = hangUp
                 ) to person?.icon
             }
-        } else if (isCallStyle || isCallCat) {
+        } else if (isCall) {
             return NotificationCallInfo() to null
         }
         return null to null
@@ -180,64 +184,35 @@ internal object NotificationContentExtractor {
         sourcePkg: String,
         mediaMetadata: MediaMetadata?
     ): Bitmap? {
-        if (callPersonIcon != null) {
-            loadIconBitmapScaled(context, callPersonIcon, sourcePkg, MAX_LARGE_ICON_PX)?.let { return it }
+        callPersonIcon?.let { loadIconBitmapScaled(context, it, sourcePkg, MAX_LARGE_ICON_PX)?.let { bmp -> return bmp } }
+        notif.getLargeIcon()?.let { loadIconBitmapScaled(context, it, sourcePkg, MAX_LARGE_ICON_PX)?.let { bmp -> return bmp } }
+        mediaMetadata?.let { mm ->
+            val art = mm.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: mm.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            if (art != null && !art.isRecycled) return scaleBitmapPreservingAspect(art, MAX_LARGE_ICON_PX)
         }
-        notif.getLargeIcon()?.let { icon ->
-            loadIconBitmapScaled(context, icon, sourcePkg, MAX_LARGE_ICON_PX)?.let { return it }
-        }
-        if (mediaMetadata != null) {
-            val art = mediaMetadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                ?: mediaMetadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
-            if (art != null && !art.isRecycled) {
-                return scaleBitmapPreservingAspect(art, MAX_LARGE_ICON_PX)
-            }
-        }
-        if (extras != null) {
-            @Suppress("DEPRECATION")
-            val legacy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                extras.getParcelable(Notification.EXTRA_LARGE_ICON, Bitmap::class.java)
-            } else {
-                extras.getParcelable(Notification.EXTRA_LARGE_ICON) as? Bitmap
-            }
-            if (legacy != null && !legacy.isRecycled) {
-                return scaleBitmapPreservingAspect(legacy, MAX_LARGE_ICON_PX)
-            }
-        }
+        @Suppress("DEPRECATION")
+        val legacy = extras?.parcelableCompat<Bitmap>(Notification.EXTRA_LARGE_ICON)
+        if (legacy != null && !legacy.isRecycled) return scaleBitmapPreservingAspect(legacy, MAX_LARGE_ICON_PX)
         return null
     }
 
     fun extractBigPictureBitmap(context: Context, extras: Bundle?, sourcePkg: String): Bitmap? {
         if (extras == null) return null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val picIcon: Icon? = runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    extras.getParcelable(Notification.EXTRA_PICTURE_ICON, Icon::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    extras.getParcelable(Notification.EXTRA_PICTURE_ICON) as? Icon
-                }
-            }.getOrNull()
-            if (picIcon != null) {
-                loadIconBitmapScaled(context, picIcon, sourcePkg, MAX_BIG_PICTURE_PX)?.let { return it }
+            extras.parcelableCompat<Icon>(Notification.EXTRA_PICTURE_ICON)?.let {
+                loadIconBitmapScaled(context, it, sourcePkg, MAX_BIG_PICTURE_PX)?.let { bmp -> return bmp }
             }
         }
-        val rawPic: Any? = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                extras.getParcelable(Notification.EXTRA_PICTURE, Bitmap::class.java)
-                    ?: extras.getParcelable(Notification.EXTRA_PICTURE, Icon::class.java)
-                    ?: extras.getParcelable(Notification.EXTRA_PICTURE, Uri::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                extras.get(Notification.EXTRA_PICTURE)
-            }
-        }.getOrNull()
-        return when (rawPic) {
-            is Bitmap -> if (!rawPic.isRecycled) scaleBitmapPreservingAspect(rawPic, MAX_BIG_PICTURE_PX) else null
-            is Icon -> loadIconBitmapScaled(context, rawPic, sourcePkg, MAX_BIG_PICTURE_PX)
-            is Uri -> decodeSafeUriBitmap(context, rawPic, MAX_BIG_PICTURE_PX)
-            else -> null
+        extras.parcelableCompat<Bitmap>(Notification.EXTRA_PICTURE)?.takeIf { !it.isRecycled }?.let {
+            return scaleBitmapPreservingAspect(it, MAX_BIG_PICTURE_PX)
         }
+        extras.parcelableCompat<Icon>(Notification.EXTRA_PICTURE)?.let {
+            return loadIconBitmapScaled(context, it, sourcePkg, MAX_BIG_PICTURE_PX)
+        }
+        extras.parcelableCompat<Uri>(Notification.EXTRA_PICTURE)?.let {
+            return decodeSafeUriBitmap(context, it, MAX_BIG_PICTURE_PX)
+        }
+        return null
     }
 
     fun extractActions(
@@ -251,34 +226,16 @@ internal object NotificationContentExtractor {
             val pi = act.actionIntent ?: return@mapNotNull null
             val title = act.title?.toString()?.trim().orEmpty()
             val remoteInputs = act.remoteInputs?.toList().orEmpty()
-            val actIcon = act.getIcon()
-            val iconBmp = if (isMedia && actIcon != null) {
-                loadIconBitmapScaled(context, actIcon, sourcePkg, 64)
-            } else {
-                null
-            }
+            val iconBmp = if (isMedia) act.getIcon()?.let { loadIconBitmapScaled(context, it, sourcePkg, 64) } else null
             if (title.isEmpty() && remoteInputs.isEmpty() && iconBmp == null) return@mapNotNull null
-            val placeholder = remoteInputs.firstOrNull()?.label?.toString()?.trim()?.takeIf { it.isNotEmpty() }
             NotificationActionItem(
                 title = title.ifEmpty { if (remoteInputs.isNotEmpty()) "Reply" else "" },
                 actionIntent = pi,
                 remoteInputs = remoteInputs,
-                replyPlaceholder = placeholder,
+                replyPlaceholder = remoteInputs.firstOrNull()?.label?.toString()?.trim()?.takeIf { it.isNotEmpty() },
                 iconBitmap = iconBmp
             )
         }.take(6)
-    }
-
-    fun getMediaTokenFromBundle(extras: Bundle?): MediaSession.Token? {
-        if (extras == null) return null
-        return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                extras.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                extras.getParcelable(Notification.EXTRA_MEDIA_SESSION) as? MediaSession.Token
-            }
-        }.getOrNull()
     }
 
     fun drawableToSquareBitmap(drawable: Drawable, sizePx: Int): Bitmap {
@@ -307,7 +264,6 @@ internal object NotificationContentExtractor {
         val bucketR = FloatArray(bucketCount)
         val bucketG = FloatArray(bucketCount)
         val bucketB = FloatArray(bucketCount)
-
         var fallbackCount = 0
         var fallbackR = 0L
         var fallbackG = 0L
@@ -315,7 +271,6 @@ internal object NotificationContentExtractor {
 
         val hsv = FloatArray(3)
         val step = if (pixels.size > 4096) 2 else 1
-
         var i = 0
         while (i < pixels.size) {
             val px = pixels[i]
@@ -325,7 +280,6 @@ internal object NotificationContentExtractor {
             val r = Color.red(px)
             val g = Color.green(px)
             val b = Color.blue(px)
-
             Color.RGBToHSV(r, g, b, hsv)
             val sat = hsv[1]
             val value = hsv[2]
@@ -353,19 +307,19 @@ internal object NotificationContentExtractor {
                 bestBucket = bIdx
             }
         }
-
         if (bestBucket >= 0 && bestWeight > 0.05f) {
-            val r = (bucketR[bestBucket] / bestWeight).toInt().coerceIn(0, 255)
-            val g = (bucketG[bestBucket] / bestWeight).toInt().coerceIn(0, 255)
-            val b = (bucketB[bestBucket] / bestWeight).toInt().coerceIn(0, 255)
-            return Color.rgb(r, g, b)
+            return Color.rgb(
+                (bucketR[bestBucket] / bestWeight).toInt().coerceIn(0, 255),
+                (bucketG[bestBucket] / bestWeight).toInt().coerceIn(0, 255),
+                (bucketB[bestBucket] / bestWeight).toInt().coerceIn(0, 255)
+            )
         }
-
         if (fallbackCount > 0) {
-            val r = (fallbackR / fallbackCount).toInt().coerceIn(0, 255)
-            val g = (fallbackG / fallbackCount).toInt().coerceIn(0, 255)
-            val b = (fallbackB / fallbackCount).toInt().coerceIn(0, 255)
-            return Color.rgb(r, g, b)
+            return Color.rgb(
+                (fallbackR / fallbackCount).toInt().coerceIn(0, 255),
+                (fallbackG / fallbackCount).toInt().coerceIn(0, 255),
+                (fallbackB / fallbackCount).toInt().coerceIn(0, 255)
+            )
         }
         return null
     }
@@ -374,8 +328,7 @@ internal object NotificationContentExtractor {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val type = runCatching { icon.type }.getOrDefault(-1)
             if (type == Icon.TYPE_URI || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && type == Icon.TYPE_URI_ADAPTIVE_BITMAP)) {
-                val uri = runCatching { icon.uri }.getOrNull()
-                if (uri != null) {
+                runCatching { icon.uri }.getOrNull()?.let { uri ->
                     decodeSafeUriBitmap(context, uri, maxDimPx)?.let { return it }
                 }
             }
@@ -383,11 +336,11 @@ internal object NotificationContentExtractor {
                 val resId = runCatching { icon.resId }.getOrDefault(0)
                 val resPkg = runCatching { icon.resPackage }.getOrNull().orEmpty().ifBlank { sourcePkg }
                 if (resId != 0 && resPkg.isNotBlank()) {
-                    val bmp = runCatching {
-                        val res = context.packageManager.getResourcesForApplication(resPkg)
-                        res.getDrawable(resId, null)?.let { drawableToBitmapPreservingAspect(it, maxDimPx) }
-                    }.getOrNull()
-                    if (bmp != null) return bmp
+                    runCatching {
+                        context.packageManager.getResourcesForApplication(resPkg)
+                            .getDrawable(resId, null)
+                            ?.let { drawableToBitmapPreservingAspect(it, maxDimPx) }
+                    }.getOrNull()?.let { return it }
                 }
             }
         }
@@ -401,9 +354,7 @@ internal object NotificationContentExtractor {
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
         if (opts.outWidth <= 0 || opts.outHeight <= 0) return@runCatching null
         var sample = 1
-        while ((opts.outWidth / sample) > maxDimPx * 2 || (opts.outHeight / sample) > maxDimPx * 2) {
-            sample *= 2
-        }
+        while ((opts.outWidth / sample) > maxDimPx * 2 || (opts.outHeight / sample) > maxDimPx * 2) sample *= 2
         val decOpts = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
@@ -432,23 +383,14 @@ internal object NotificationContentExtractor {
     }
 
     private fun scaleBitmapPreservingAspect(src: Bitmap, maxDimPx: Int): Bitmap? {
-        // minSdk is 26 (Oreo), so Bitmap.Config.HARDWARE is always available
-        val safeSrc = if (src.config == Bitmap.Config.HARDWARE) {
-            src.copy(Bitmap.Config.ARGB_8888, false) ?: return null
-        } else {
-            src
-        }
+        val safeSrc = if (src.config == Bitmap.Config.HARDWARE) src.copy(Bitmap.Config.ARGB_8888, false) ?: return null else src
         val w = safeSrc.width
         val h = safeSrc.height
         if (w <= 0 || h <= 0) return null
         val longest = max(w, h)
-        if (longest <= maxDimPx) {
-            return if (safeSrc === src) safeSrc.copy(Bitmap.Config.ARGB_8888, false) else safeSrc
-        }
+        if (longest <= maxDimPx) return if (safeSrc === src) safeSrc.copy(Bitmap.Config.ARGB_8888, false) else safeSrc
         val scale = maxDimPx.toFloat() / longest.toFloat()
-        val targetW = (w * scale).roundToInt().coerceAtLeast(1)
-        val targetH = (h * scale).roundToInt().coerceAtLeast(1)
-        val scaled = Bitmap.createScaledBitmap(safeSrc, targetW, targetH, true)
+        val scaled = Bitmap.createScaledBitmap(safeSrc, (w * scale).roundToInt().coerceAtLeast(1), (h * scale).roundToInt().coerceAtLeast(1), true)
         if (safeSrc !== src && safeSrc !== scaled && !safeSrc.isRecycled) safeSrc.recycle()
         return scaled
     }
@@ -460,8 +402,7 @@ internal object NotificationContentExtractor {
             lower.startsWith("image/") -> "[Photo]"
             lower.startsWith("video/") -> "[Video]"
             lower.startsWith("audio/") -> "[Audio]"
-            mime.isNotEmpty() || uri != null -> "[Attachment]"
-            else -> null
+            else -> "[Attachment]"
         }
     }
 
@@ -474,46 +415,6 @@ internal object NotificationContentExtractor {
         val uB = b.uri?.trim().orEmpty()
         if (uA.isNotEmpty() && uB.isNotEmpty()) return uA == uB
         val nA = a.name?.toString()?.trim().orEmpty()
-        val nB = b.name?.toString()?.trim().orEmpty()
-        return nA.isNotEmpty() && nA.equals(nB, ignoreCase = true)
+        return nA.isNotEmpty() && nA.equals(b.name?.toString()?.trim().orEmpty(), ignoreCase = true)
     }
-
-    private fun getParcelableArrayCompat(extras: Bundle, key: String): Array<out Parcelable>? = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            extras.getParcelableArray(key, Parcelable::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            extras.getParcelableArray(key)
-        }
-    }.getOrNull()
-
-    private fun getPersonFromBundle(bundle: Bundle, key: String): Person? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
-        return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                bundle.getParcelable(key, Person::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                bundle.getParcelable(key) as? Person
-            }
-        }.getOrNull()
-    }
-
-    private fun getUriFromBundle(bundle: Bundle, key: String): Uri? = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            bundle.getParcelable(key, Uri::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            bundle.getParcelable(key) as? Uri
-        }
-    }.getOrNull()
-
-    private fun getPendingIntentFromBundle(extras: Bundle, key: String): PendingIntent? = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            extras.getParcelable(key, PendingIntent::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            extras.getParcelable(key) as? PendingIntent
-        }
-    }.getOrNull()
 }

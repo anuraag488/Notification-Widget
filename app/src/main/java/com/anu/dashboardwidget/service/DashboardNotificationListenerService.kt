@@ -325,6 +325,50 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         }.getOrDefault(false)
     }
 
+    private fun purgeLocalKey(key: String) {
+        activeMetaByKey.remove(key)
+        retainedSbnByKey.remove(key)
+        parsedByKey.remove(key)
+        unregisterMediaSession(key)
+    }
+
+    private fun cancelOrphanedSummaries(
+        groupIds: Set<Pair<String, String>>,
+        liveList: List<StatusBarNotification>? = null
+    ): Set<String> {
+        if (groupIds.isEmpty()) return emptySet()
+        val now = System.currentTimeMillis()
+        val cancelled = linkedSetOf<String>()
+        val source = liveList ?: retainedSbnByKey.values.toList()
+
+        for (gid in groupIds) {
+            val hasChild = if (liveList != null) {
+                liveList.any { sbn ->
+                    !pendingCancelKeys.containsKey(sbn.key) &&
+                        !NotificationContentExtractor.isGroupSummary(sbn) &&
+                        NotificationContentExtractor.groupIdOf(sbn) == gid
+                }
+            } else {
+                hasActiveChild(gid)
+            }
+            if (hasChild) continue
+
+            source.filter { sbn ->
+                !pendingCancelKeys.containsKey(sbn.key) &&
+                    NotificationContentExtractor.isGroupSummary(sbn) &&
+                    NotificationContentExtractor.groupIdOf(sbn) == gid &&
+                    sbn.isClearable &&
+                    !NotificationContentExtractor.isOngoingNotification(sbn)
+            }.forEach { summary ->
+                pendingCancelKeys[summary.key] = now
+                runQuietly { cancelNotification(summary.key) }
+                purgeLocalKey(summary.key)
+                cancelled.add(summary.key)
+            }
+        }
+        return cancelled
+    }
+
     internal fun dismissWithGroupCleanup(key: String) {
         pendingCancelKeys[key] = System.currentTimeMillis()
         NotificationHub.removeKeys(setOf(key))
@@ -332,36 +376,15 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         postSyncTask {
             val rawList = runCatching { activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
             val target = rawList.firstOrNull { it.key == key }
-            val keysToCancel = linkedSetOf(key)
-            if (target != null && !NotificationContentExtractor.isGroupSummary(target) && !target.groupKey.isNullOrEmpty()) {
-                val hasRemaining = rawList.any { sbn ->
-                    !pendingCancelKeys.containsKey(sbn.key) &&
-                        sbn.packageName == target.packageName &&
-                        sbn.groupKey == target.groupKey &&
-                        !NotificationContentExtractor.isGroupSummary(sbn)
-                }
-                if (!hasRemaining) {
-                    rawList.filter { sbn ->
-                        !pendingCancelKeys.containsKey(sbn.key) &&
-                            sbn.packageName == target.packageName &&
-                            sbn.groupKey == target.groupKey &&
-                            NotificationContentExtractor.isGroupSummary(sbn) &&
-                            sbn.isClearable &&
-                            !NotificationContentExtractor.isOngoingNotification(sbn)
-                    }.forEach { summary ->
-                        pendingCancelKeys[summary.key] = System.currentTimeMillis()
-                        keysToCancel.add(summary.key)
-                    }
-                }
+            runQuietly { cancelNotification(key) }
+            purgeLocalKey(key)
+
+            val affected = linkedSetOf<Pair<String, String>>()
+            if (target != null && !NotificationContentExtractor.isGroupSummary(target)) {
+                NotificationContentExtractor.groupIdOf(target)?.let { affected.add(it) }
             }
-            keysToCancel.forEach { k ->
-                runQuietly { cancelNotification(k) }
-                activeMetaByKey.remove(k)
-                retainedSbnByKey.remove(k)
-                parsedByKey.remove(k)
-                unregisterMediaSession(k)
-            }
-            NotificationHub.removeKeys(keysToCancel)
+            val orphaned = cancelOrphanedSummaries(affected, liveList = rawList)
+            NotificationHub.removeKeys(orphaned + key)
             DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
         }
     }
@@ -372,6 +395,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         NotificationHub.removeKeys(setOf(key))
         DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
         postSyncTask {
+            val rawList = runCatching { activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
+            val target = rawList.firstOrNull { it.key == key }
             val ok = runCatching {
                 snoozeNotification(key, safeMs)
                 true
@@ -381,10 +406,13 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 scheduleSync(150L)
             }.getOrDefault(false)
             if (ok) {
-                activeMetaByKey.remove(key)
-                retainedSbnByKey.remove(key)
-                parsedByKey.remove(key)
-                unregisterMediaSession(key)
+                purgeLocalKey(key)
+                val affected = linkedSetOf<Pair<String, String>>()
+                if (target != null && !NotificationContentExtractor.isGroupSummary(target)) {
+                    NotificationContentExtractor.groupIdOf(target)?.let { affected.add(it) }
+                }
+                val orphaned = cancelOrphanedSummaries(affected, liveList = rawList)
+                if (orphaned.isNotEmpty()) NotificationHub.removeKeys(orphaned)
             }
             DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
         }
@@ -414,10 +442,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             }
             keysToCancel.forEach { k ->
                 runQuietly { cancelNotification(k) }
-                activeMetaByKey.remove(k)
-                retainedSbnByKey.remove(k)
-                parsedByKey.remove(k)
-                unregisterMediaSession(k)
+                purgeLocalKey(k)
             }
             NotificationHub.removeKeys(keysToCancel)
             DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
@@ -471,6 +496,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         val activeMediaKeys = HashSet<String>()
         val ruleHandledHistory = mutableListOf<ActiveNotificationItem>()
         val ruleMatchesByKey = HashMap<String, Pair<String, String>>()
+        val ruleRemovedGroups = LinkedHashSet<Pair<String, String>>()
 
         filtered.forEach { sbn ->
             val gid = NotificationContentExtractor.groupIdOf(sbn)
@@ -482,13 +508,18 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     outcome.record.ruleMatch?.let { ruleMatchesByKey[sbn.key] = it }
                 }
                 is ParseOutcome.RuleHandled -> {
-                    activeMetaByKey.remove(sbn.key)
-                    retainedSbnByKey.remove(sbn.key)
+                    purgeLocalKey(sbn.key)
+                    if (!NotificationContentExtractor.isGroupSummary(sbn) && gid != null) {
+                        ruleRemovedGroups.add(gid)
+                    }
                     outcome.ruleMatch?.let { ruleMatchesByKey[sbn.key] = it }
                     outcome.historyItem?.let { ruleHandledHistory.add(it) }
                 }
                 ParseOutcome.Ignore -> Unit
             }
+        }
+        if (ruleRemovedGroups.isNotEmpty()) {
+            cancelOrphanedSummaries(ruleRemovedGroups)
         }
         initialSyncDone = true
 
@@ -547,6 +578,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         val settings = persisted.settings
         val rules = persisted.notificationRules
         val affectedGroups = LinkedHashSet<Pair<String, String>>()
+        val removedChildGroups = LinkedHashSet<Pair<String, String>>()
         val historyEligible = mutableListOf<ActiveNotificationItem>()
         val ruleHandledHistory = mutableListOf<ActiveNotificationItem>()
         val ruleMatchesByKey = HashMap<String, Pair<String, String>>()
@@ -559,7 +591,10 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             unregisterMediaSession(key)
             if (oldMeta != null || oldParsed != null) changed = true
             val resolvedGid = gid ?: oldMeta?.takeIf { !it.isGroupSummary }?.groupId
-            if (resolvedGid != null) affectedGroups.add(resolvedGid)
+            if (resolvedGid != null) {
+                affectedGroups.add(resolvedGid)
+                removedChildGroups.add(resolvedGid)
+            }
         }
 
         posted.values.forEach { sbn ->
@@ -567,7 +602,10 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             trackSbn(sbn)
             val curGid = NotificationContentExtractor.groupIdOf(sbn)
             if (prevMeta != null && !prevMeta.isGroupSummary) {
-                prevMeta.groupId?.takeIf { it != curGid }?.let { affectedGroups.add(it) }
+                prevMeta.groupId?.takeIf { it != curGid }?.let {
+                    affectedGroups.add(it)
+                    removedChildGroups.add(it)
+                }
             }
             if (!NotificationContentExtractor.isGroupSummary(sbn)) curGid?.let { affectedGroups.add(it) }
         }
@@ -591,10 +629,13 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     changed = true
                 }
                 is ParseOutcome.RuleHandled -> {
-                    activeMetaByKey.remove(sbn.key)
-                    retainedSbnByKey.remove(sbn.key)
-                    if (parsedByKey.remove(sbn.key) != null) changed = true
-                    unregisterMediaSession(sbn.key)
+                    val hadParsed = parsedByKey.containsKey(sbn.key)
+                    purgeLocalKey(sbn.key)
+                    if (hadParsed) changed = true
+                    if (!NotificationContentExtractor.isGroupSummary(sbn) && gid != null) {
+                        affectedGroups.add(gid)
+                        removedChildGroups.add(gid)
+                    }
                     outcome.ruleMatch?.let { ruleMatchesByKey[sbn.key] = it }
                     outcome.historyItem?.let { ruleHandledHistory.add(it) }
                 }
@@ -603,6 +644,11 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     unregisterMediaSession(sbn.key)
                 }
             }
+        }
+
+        // Clear any orphaned clearable group summaries left behind after their last child disappeared
+        if (removedChildGroups.isNotEmpty()) {
+            if (cancelOrphanedSummaries(removedChildGroups).isNotEmpty()) changed = true
         }
 
         affectedGroups.forEach { gid ->
@@ -615,6 +661,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                         unregisterMediaSession(k)
                     }
             } else {
+                // Only non-clearable/ongoing summaries remain here (clearable orphans were cancelled above)
                 retainedSbnByKey.values.filter { sbn ->
                     !pendingCancelKeys.containsKey(sbn.key) &&
                         NotificationContentExtractor.isGroupSummary(sbn) &&
@@ -627,8 +674,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                             changed = true
                         }
                         is ParseOutcome.RuleHandled -> {
-                            activeMetaByKey.remove(summarySbn.key)
-                            retainedSbnByKey.remove(summarySbn.key)
+                            purgeLocalKey(summarySbn.key)
                             outcome.historyItem?.let { ruleHandledHistory.add(it) }
                         }
                         ParseOutcome.Ignore -> Unit

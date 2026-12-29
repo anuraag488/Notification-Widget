@@ -256,9 +256,10 @@ class MainActivity : ComponentActivity() {
                                 settings = settings,
                                 hasWeatherSnapshot = DashboardSnapshotStore.currentWeatherSnapshot() != null,
                                 onUpdateSettings = { block ->
+                                    val prev = SettingsStore.ensureLoaded(this@MainActivity).settings
                                     SettingsStore.updateSettings(this@MainActivity, block)
-                                    DashboardWidgetUpdater.schedulePeriodicRefresh(this@MainActivity)
-                                    DashboardWidgetUpdater.updateAllWidgets(this@MainActivity, notifyListDataChanged = true)
+                                    val next = SettingsStore.stateFlow.value.settings
+                                    DashboardWidgetUpdater.onSettingsUpdated(this@MainActivity, prev, next, debounceWidgetRedraw = false)
                                 },
                                 onRefreshWeatherNow = {
                                     DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(this@MainActivity, forceWeather = true)
@@ -273,13 +274,7 @@ class MainActivity : ComponentActivity() {
                                     val prev = SettingsStore.ensureLoaded(this@MainActivity).settings
                                     SettingsStore.updateSettings(this@MainActivity, block)
                                     val next = SettingsStore.stateFlow.value.settings
-                                    if (prev.showWeatherSection != next.showWeatherSection ||
-                                        prev.showCalendarSection != next.showCalendarSection ||
-                                        prev.weatherUpdateIntervalMinutes != next.weatherUpdateIntervalMinutes
-                                    ) {
-                                        DashboardWidgetUpdater.schedulePeriodicRefresh(this@MainActivity)
-                                    }
-                                    DashboardWidgetUpdater.requestNotificationsRefresh(this@MainActivity)
+                                    DashboardWidgetUpdater.onSettingsUpdated(this@MainActivity, prev, next, debounceWidgetRedraw = true)
                                 },
                                 onExportBackup = {
                                     exportBackupLauncher.launch(BackupManager.suggestedFileName())

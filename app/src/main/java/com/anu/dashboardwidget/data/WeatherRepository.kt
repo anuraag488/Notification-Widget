@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Address
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
@@ -24,7 +25,9 @@ import com.anu.dashboardwidget.model.WeatherSnapshot
 import com.anu.dashboardwidget.model.WeatherUiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import java.io.ByteArrayOutputStream
@@ -37,9 +40,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
 private data class ResolvedCoords(
@@ -452,10 +453,9 @@ object WeatherRepository {
         )
     }
 
-    private fun resolveCoordinates(context: Context, manualLocation: String): ResolvedCoords? {
+    private suspend fun resolveCoordinates(context: Context, manualLocation: String): ResolvedCoords? {
         val query = manualLocation.trim()
         if (query.isNotEmpty()) {
-            // Avoid redundant geocoding network calls on every 30-min refresh for the same manual city
             loadCachedCoordsForQuery(context, query)?.let { return it }
             forwardGeocodeOpenMeteo(query)?.let {
                 saveCachedCoords(context, it, query)
@@ -492,54 +492,59 @@ object WeatherRepository {
         return ResolvedCoords(lat, lon, label)
     }
 
-    private fun forwardGeocodeAndroid(context: Context, query: String): ResolvedCoords? = runCatching {
+    private suspend fun awaitGeocode(
+        context: Context,
+        api33Call: (Geocoder, Geocoder.GeocodeListener) -> Unit,
+        legacyCall: (Geocoder) -> List<Address>?
+    ): Address? = runCatching {
         if (!Geocoder.isPresent()) return@runCatching null
         val geocoder = Geocoder(context, Locale.getDefault())
-        val addr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val result = AtomicReference<android.location.Address?>(null)
-            val latch = CountDownLatch(1)
-            geocoder.getFromLocationName(query, 1, object : Geocoder.GeocodeListener {
-                override fun onGeocode(addresses: MutableList<android.location.Address>) {
-                    result.set(addresses.firstOrNull())
-                    latch.countDown()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            withTimeoutOrNull(4_000L) {
+                suspendCancellableCoroutine<Address?> { cont ->
+                    api33Call(geocoder, object : Geocoder.GeocodeListener {
+                        override fun onGeocode(addresses: MutableList<Address>) {
+                            if (cont.isActive) cont.resume(addresses.firstOrNull())
+                        }
+                        override fun onError(errorMessage: String?) {
+                            if (cont.isActive) cont.resume(null)
+                        }
+                    })
                 }
-                override fun onError(errorMessage: String?) {
-                    latch.countDown()
-                }
-            })
-            latch.await(4, TimeUnit.SECONDS)
-            result.get()
+            }
         } else {
-            @Suppress("DEPRECATION")
-            geocoder.getFromLocationName(query, 1)?.firstOrNull()
-        } ?: return@runCatching null
-        val label = addr.locality ?: addr.subAdminArea ?: addr.adminArea ?: query
-        ResolvedCoords(addr.latitude, addr.longitude, label)
+            legacyCall(geocoder)?.firstOrNull()
+        }
     }.getOrNull()
 
-    private fun reverseGeocodeAndroid(context: Context, lat: Double, lon: Double): String? = runCatching {
-        if (!Geocoder.isPresent()) return@runCatching null
-        val geocoder = Geocoder(context, Locale.getDefault())
-        val addr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val result = AtomicReference<android.location.Address?>(null)
-            val latch = CountDownLatch(1)
-            geocoder.getFromLocation(lat, lon, 1, object : Geocoder.GeocodeListener {
-                override fun onGeocode(addresses: MutableList<android.location.Address>) {
-                    result.set(addresses.firstOrNull())
-                    latch.countDown()
-                }
-                override fun onError(errorMessage: String?) {
-                    latch.countDown()
-                }
-            })
-            latch.await(4, TimeUnit.SECONDS)
-            result.get()
-        } else {
-            @Suppress("DEPRECATION")
-            geocoder.getFromLocation(lat, lon, 1)?.firstOrNull()
-        } ?: return@runCatching null
-        addr.locality ?: addr.subAdminArea ?: addr.adminArea
-    }.getOrNull()
+    private suspend fun forwardGeocodeAndroid(context: Context, query: String): ResolvedCoords? {
+        val addr = awaitGeocode(
+            context = context,
+            api33Call = { g, listener ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) g.getFromLocationName(query, 1, listener)
+            },
+            legacyCall = { g ->
+                @Suppress("DEPRECATION")
+                g.getFromLocationName(query, 1)
+            }
+        ) ?: return null
+        val label = addr.locality ?: addr.subAdminArea ?: addr.adminArea ?: query
+        return ResolvedCoords(addr.latitude, addr.longitude, label)
+    }
+
+    private suspend fun reverseGeocodeAndroid(context: Context, lat: Double, lon: Double): String? {
+        val addr = awaitGeocode(
+            context = context,
+            api33Call = { g, listener ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) g.getFromLocation(lat, lon, 1, listener)
+            },
+            legacyCall = { g ->
+                @Suppress("DEPRECATION")
+                g.getFromLocation(lat, lon, 1)
+            }
+        ) ?: return null
+        return addr.locality ?: addr.subAdminArea ?: addr.adminArea
+    }
 
     @SuppressLint("MissingPermission")
     private fun getLastKnownDeviceLocation(context: Context): Location? {

@@ -68,7 +68,10 @@ class WidgetConfigActivity : ComponentActivity() {
                         WidgetSettingsTabContent(
                             settings = settings,
                             onUpdateSettings = { block ->
+                                val prev = SettingsStore.ensureLoaded(this@WidgetConfigActivity).settings
                                 SettingsStore.updateSettings(this@WidgetConfigActivity, block)
+                                val next = SettingsStore.stateFlow.value.settings
+                                DashboardWidgetUpdater.onSettingsUpdated(this@WidgetConfigActivity, prev, next)
                             }
                         )
                     }
@@ -80,7 +83,7 @@ class WidgetConfigActivity : ComponentActivity() {
     private fun confirmAndFinish() {
         val mgr = AppWidgetManager.getInstance(this)
         DashboardWidgetProvider.updateSingleWidget(this, mgr, appWidgetId)
-        mgr.notifyAppWidgetViewDataChanged(intArrayOf(appWidgetId), R.id.widget_notifications_list)
+        DashboardWidgetUpdater.updateAllWidgets(this, notifyListDataChanged = true)
         DashboardWidgetUpdater.schedulePeriodicRefresh(this)
         DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(this, forceWeather = false)
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))

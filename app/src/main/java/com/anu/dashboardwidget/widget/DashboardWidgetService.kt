@@ -3,6 +3,7 @@ package com.anu.dashboardwidget.widget
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
 import android.os.SystemClock
@@ -10,6 +11,7 @@ import android.text.format.DateFormat
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
+import androidx.annotation.RequiresApi
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
@@ -23,13 +25,14 @@ import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import com.anu.dashboardwidget.model.WeatherSnapshot
 import com.anu.dashboardwidget.model.WeatherUiState
 import com.anu.dashboardwidget.service.NotificationHub
+import java.util.IdentityHashMap
 
 class DashboardWidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
         DashboardUnifiedListFactory(applicationContext)
 }
 
-private sealed interface WidgetRowItem {
+internal sealed interface WidgetRowItem {
     val stableId: Long
     data object WeatherCalendar : WidgetRowItem {
         override val stableId: Long = -1001L
@@ -45,33 +48,46 @@ private sealed interface WidgetRowItem {
     }
 }
 
-private class DashboardUnifiedListFactory(
-    private val context: Context
-) : RemoteViewsService.RemoteViewsFactory {
+internal data class WidgetListSnapshot(
+    val settings: DashboardSettings,
+    val weatherState: WeatherUiState,
+    val weatherSnapshot: WeatherSnapshot?,
+    val events: List<UpcomingCalendarEvent>,
+    val hasCalendarPerm: Boolean,
+    val hasNotifPerm: Boolean,
+    val is24h: Boolean,
+    val rows: List<WidgetRowItem>
+)
 
-    private var rows: List<WidgetRowItem> = emptyList()
-    private var settings: DashboardSettings = DashboardSettings()
-    private var weatherState: WeatherUiState = WeatherUiState.Idle
-    private var weatherSnapshot: WeatherSnapshot? = null
-    private var events: List<UpcomingCalendarEvent> = emptyList()
-    private var hasCalendarPerm: Boolean = false
-    private var hasNotifPerm: Boolean = false
-    private var is24h: Boolean = false
+private class CollectionBitmapBudget(private val maxBytes: Int) {
+    private val seen = IdentityHashMap<Bitmap, Boolean>()
+    private var usedBytes = 0
 
-    override fun onCreate() = reload()
-    override fun onDataSetChanged() = reload()
+    fun tryTake(bitmap: Bitmap?): Bitmap? {
+        if (bitmap == null || bitmap.isRecycled) return null
+        if (seen.containsKey(bitmap)) return bitmap
+        val bytes = bitmap.allocationByteCount.coerceAtLeast(bitmap.byteCount)
+        if (usedBytes + bytes > maxBytes) return null
+        seen[bitmap] = true
+        usedBytes += bytes
+        return bitmap
+    }
+}
 
-    private fun reload() {
-        settings = SettingsStore.ensureLoaded(context).settings
+internal object WidgetRowBuilder {
+    private const val MAX_COLLECTION_BITMAP_BYTES = 460_000
+
+    fun loadSnapshot(context: Context): WidgetListSnapshot {
+        val settings = SettingsStore.ensureLoaded(context).settings
         DashboardSnapshotStore.ensureLoaded(context)
         NotificationSnoozeStore.ensureLoaded(context)
 
-        weatherState = DashboardSnapshotStore.weatherState.value
-        weatherSnapshot = DashboardSnapshotStore.currentWeatherSnapshot()
-        hasCalendarPerm = CalendarRepository.hasCalendarPermission(context)
-        events = if (hasCalendarPerm) DashboardSnapshotStore.events.value.take(settings.calendarEventCount) else emptyList()
-        hasNotifPerm = NotificationHub.hasNotificationAccess(context)
-        is24h = DateFormat.is24HourFormat(context)
+        val weatherState = DashboardSnapshotStore.weatherState.value
+        val weatherSnapshot = DashboardSnapshotStore.currentWeatherSnapshot()
+        val hasCalendarPerm = CalendarRepository.hasCalendarPermission(context)
+        val events = if (hasCalendarPerm) DashboardSnapshotStore.events.value.take(settings.calendarEventCount) else emptyList()
+        val hasNotifPerm = NotificationHub.hasNotificationAccess(context)
+        val is24h = DateFormat.is24HourFormat(context)
 
         val batch = if (settings.showNotificationsSection) {
             NotificationHub.widgetNotificationBatch(context)
@@ -94,47 +110,68 @@ private class DashboardUnifiedListFactory(
                 }
             }
         }
-        rows = built
-    }
-
-    override fun onDestroy() {
-        rows = emptyList()
-    }
-
-    override fun getCount(): Int = rows.size
-
-    override fun getViewTypeCount(): Int = 4
-
-    override fun getViewAt(position: Int): RemoteViews {
-        val row = rows.getOrNull(position) ?: return RemoteViews(context.packageName, R.layout.widget_item_notifications_empty)
-        val isLight = DashboardWidgetProvider.resolveIsLight(context, settings.themeMode)
-        return when (row) {
-            WidgetRowItem.WeatherCalendar -> bindWeatherCalendarRow(isLight)
-            is WidgetRowItem.NotificationCard -> bindNotificationCardRow(row.item, isLight)
-            is WidgetRowItem.MoreNotifications -> bindMoreNotificationsRow(row.hiddenCount, isLight)
-            WidgetRowItem.NotificationsEmpty -> bindNotificationsEmptyRow(isLight)
-        }
-    }
-
-    private fun bindWeatherCalendarRow(isLight: Boolean): RemoteViews {
-        val rv = RemoteViews(context.packageName, R.layout.widget_item_weather_calendar)
-        WeatherCalendarBinder.bind(
-            context = context,
-            rv = rv,
+        return WidgetListSnapshot(
             settings = settings,
             weatherState = weatherState,
             weatherSnapshot = weatherSnapshot,
             events = events,
             hasCalendarPerm = hasCalendarPerm,
+            hasNotifPerm = hasNotifPerm,
+            is24h = is24h,
+            rows = built
+        )
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    fun buildCollectionItems(context: Context, isLight: Boolean): RemoteViews.RemoteCollectionItems {
+        val snap = loadSnapshot(context)
+        val budget = CollectionBitmapBudget(MAX_COLLECTION_BITMAP_BYTES)
+        val builder = RemoteViews.RemoteCollectionItems.Builder()
+            .setHasStableIds(true)
+            .setViewTypeCount(4)
+        snap.rows.forEach { row ->
+            builder.addItem(row.stableId, buildRowView(context, snap, row, isLight, budget))
+        }
+        return builder.build()
+    }
+
+    fun buildRowView(
+        context: Context,
+        snap: WidgetListSnapshot,
+        row: WidgetRowItem,
+        isLight: Boolean,
+        bitmapBudget: CollectionBitmapBudget? = null
+    ): RemoteViews = when (row) {
+        WidgetRowItem.WeatherCalendar -> bindWeatherCalendarRow(context, snap, isLight)
+        is WidgetRowItem.NotificationCard -> bindNotificationCardRow(context, snap, row.item, isLight, bitmapBudget)
+        is WidgetRowItem.MoreNotifications -> bindMoreNotificationsRow(context, snap.settings, row.hiddenCount, isLight)
+        WidgetRowItem.NotificationsEmpty -> bindNotificationsEmptyRow(context, snap.settings, snap.hasNotifPerm, isLight)
+    }
+
+    private fun bindWeatherCalendarRow(context: Context, snap: WidgetListSnapshot, isLight: Boolean): RemoteViews {
+        val rv = RemoteViews(context.packageName, R.layout.widget_item_weather_calendar)
+        WeatherCalendarBinder.bind(
+            context = context,
+            rv = rv,
+            settings = snap.settings,
+            weatherState = snap.weatherState,
+            weatherSnapshot = snap.weatherSnapshot,
+            events = snap.events,
+            hasCalendarPerm = snap.hasCalendarPerm,
             isLight = isLight,
-            is24h = is24h
+            is24h = snap.is24h
         ) { viewId, intent, _, _ ->
             rv.setOnClickFillInIntent(viewId, intent)
         }
         return rv
     }
 
-    private fun bindMoreNotificationsRow(hiddenCount: Int, isLight: Boolean): RemoteViews {
+    private fun bindMoreNotificationsRow(
+        context: Context,
+        settings: DashboardSettings,
+        hiddenCount: Int,
+        isLight: Boolean
+    ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_item_notifications_more)
         val lColor = settings.lightColors.moreNotifsColorArgb ?: 0xFF475569.toInt()
         val dColor = settings.darkColors.moreNotifsColorArgb ?: 0xFFB8C4D8.toInt()
@@ -149,7 +186,12 @@ private class DashboardUnifiedListFactory(
         return rv
     }
 
-    private fun bindNotificationsEmptyRow(isLight: Boolean): RemoteViews {
+    private fun bindNotificationsEmptyRow(
+        context: Context,
+        settings: DashboardSettings,
+        hasNotifPerm: Boolean,
+        isLight: Boolean
+    ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_item_notifications_empty)
         val lColor = settings.lightColors.notifBodyColorArgb ?: 0xFF64748B.toInt()
         val dColor = settings.darkColors.notifBodyColorArgb ?: 0xFF94A3B8.toInt()
@@ -168,9 +210,15 @@ private class DashboardUnifiedListFactory(
         return rv
     }
 
-    private fun bindNotificationCardRow(item: ActiveNotificationItem, isLight: Boolean): RemoteViews {
+    private fun bindNotificationCardRow(
+        context: Context,
+        snap: WidgetListSnapshot,
+        item: ActiveNotificationItem,
+        isLight: Boolean,
+        budget: CollectionBitmapBudget?
+    ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_notification_row)
-
+        val settings = snap.settings
         val mode = settings.themeMode
         val lightScheme = settings.lightColors
         val darkScheme = settings.darkColors
@@ -182,7 +230,6 @@ private class DashboardUnifiedListFactory(
         val dBody = darkScheme.notifBodyColorArgb ?: 0xFFCBD5E1.toInt()
         val lMeta = lightScheme.notifMetaColorArgb ?: 0xFF64748B.toInt()
         val dMeta = darkScheme.notifMetaColorArgb ?: 0xFF94A3B8.toInt()
-        // Action buttons NEVER use notification color — only user's Light/Dark action color or theme primary
         val lAction = lightScheme.notifActionTextColorArgb ?: 0xFF0F172A.toInt()
         val dAction = darkScheme.notifActionTextColorArgb ?: 0xFFF8FAFC.toInt()
 
@@ -195,19 +242,18 @@ private class DashboardUnifiedListFactory(
         val largeIconDp = settings.notifLargeIconSizeDp.toFloat()
         val bigPicHeightDp = settings.notifBigPictureHeightDp.toFloat()
 
-        // Card fill & contrast-adjusted colored border (natively theme-reactive)
+        // Card fill & contrast-adjusted colored border
         WidgetCardDrawables.applyCardFill(rv, R.id.row_card_bg, settings.cardCornerRadiusDp, settings, isLight)
         rv.setImageViewResource(R.id.row_card_border, WidgetCardDrawables.notifBorder(settings.cardCornerRadiusDp))
 
-        val rawBorderColor = item.ruleHighlightColorArgb
-            ?: item.accentColorArgb
-            ?: accentColor
+        val rawBorderColor = item.ruleHighlightColorArgb ?: item.accentColorArgb ?: accentColor
         val lBorder = adjustBorderColorForContrast(rawBorderColor, isLight = true)
         val dBorder = adjustBorderColorForContrast(rawBorderColor, isLight = false)
         WidgetThemeColor.setColorFilter(rv, R.id.row_card_border, mode, isLight, lBorder, dBorder)
 
-        if (item.appIconBitmap != null) {
-            rv.setImageViewBitmap(R.id.row_app_icon, item.appIconBitmap)
+        val appIcon = if (budget != null) budget.tryTake(item.appIconBitmap) else item.appIconBitmap
+        if (appIcon != null) {
+            rv.setImageViewBitmap(R.id.row_app_icon, appIcon)
         } else {
             rv.setImageViewResource(R.id.row_app_icon, R.drawable.ic_notifications)
         }
@@ -247,7 +293,7 @@ private class DashboardUnifiedListFactory(
         } else {
             rv.setViewVisibility(R.id.row_chronometer, View.GONE)
             rv.setViewVisibility(R.id.row_time, View.VISIBLE)
-            rv.setTextViewText(R.id.row_time, CalendarRepository.formatLocalTime(item.postTime, is24h))
+            rv.setTextViewText(R.id.row_time, CalendarRepository.formatLocalTime(item.postTime, snap.is24h))
             WidgetThemeColor.setTextColor(rv, R.id.row_time, mode, isLight, lMeta, dMeta)
             WidgetScaleHelper.setTextSp(rv, R.id.row_time, metaSp)
         }
@@ -327,18 +373,20 @@ private class DashboardUnifiedListFactory(
         }
 
         // Large icon / album art / contact avatar
-        if (item.largeIconBitmap != null) {
+        val largeIcon = if (budget != null) budget.tryTake(item.largeIconBitmap) else item.largeIconBitmap
+        if (largeIcon != null) {
             rv.setViewVisibility(R.id.row_large_icon, View.VISIBLE)
-            rv.setImageViewBitmap(R.id.row_large_icon, item.largeIconBitmap)
+            rv.setImageViewBitmap(R.id.row_large_icon, largeIcon)
             WidgetScaleHelper.setSquareDp(rv, R.id.row_large_icon, largeIconDp)
         } else {
             rv.setViewVisibility(R.id.row_large_icon, View.GONE)
         }
 
         // BigPictureStyle image preview
-        if (item.bigPictureBitmap != null) {
+        val bigPic = if (budget != null) budget.tryTake(item.bigPictureBitmap) else item.bigPictureBitmap
+        if (bigPic != null) {
             rv.setViewVisibility(R.id.row_big_picture, View.VISIBLE)
-            rv.setImageViewBitmap(R.id.row_big_picture, item.bigPictureBitmap)
+            rv.setImageViewBitmap(R.id.row_big_picture, bigPic)
             WidgetScaleHelper.setHeightDp(rv, R.id.row_big_picture, bigPicHeightDp)
         } else {
             rv.setViewVisibility(R.id.row_big_picture, View.GONE)
@@ -404,10 +452,7 @@ private class DashboardUnifiedListFactory(
             rv.setInt(R.id.row_media_next, "setBackgroundResource", pillBg)
 
             WidgetThemeColor.setColorFilter(rv, R.id.row_media_prev, mode, isLight, lAction, dAction)
-            rv.setImageViewResource(
-                R.id.row_media_play_pause,
-                if (isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play
-            )
+            rv.setImageViewResource(R.id.row_media_play_pause, if (isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play)
             WidgetThemeColor.setColorFilter(rv, R.id.row_media_play_pause, mode, isLight, lAction, dAction)
             WidgetThemeColor.setColorFilter(rv, R.id.row_media_next, mode, isLight, lAction, dAction)
 
@@ -415,27 +460,18 @@ private class DashboardUnifiedListFactory(
             WidgetScaleHelper.setSquareDp(rv, R.id.row_media_play_pause, playBtnDp)
             WidgetScaleHelper.setSquareDp(rv, R.id.row_media_next, mediaBtnDp)
 
-            rv.setOnClickFillInIntent(
-                R.id.row_media_prev,
-                Intent().apply {
-                    action = DashboardWidgetProvider.ACTION_MEDIA_PREV
-                    putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-                }
-            )
-            rv.setOnClickFillInIntent(
-                R.id.row_media_play_pause,
-                Intent().apply {
-                    action = DashboardWidgetProvider.ACTION_MEDIA_PLAY_PAUSE
-                    putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-                }
-            )
-            rv.setOnClickFillInIntent(
-                R.id.row_media_next,
-                Intent().apply {
-                    action = DashboardWidgetProvider.ACTION_MEDIA_NEXT
-                    putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-                }
-            )
+            rv.setOnClickFillInIntent(R.id.row_media_prev, Intent().apply {
+                action = DashboardWidgetProvider.ACTION_MEDIA_PREV
+                putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+            })
+            rv.setOnClickFillInIntent(R.id.row_media_play_pause, Intent().apply {
+                action = DashboardWidgetProvider.ACTION_MEDIA_PLAY_PAUSE
+                putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+            })
+            rv.setOnClickFillInIntent(R.id.row_media_next, Intent().apply {
+                action = DashboardWidgetProvider.ACTION_MEDIA_NEXT
+                putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+            })
 
             val extraMediaIndices = item.actions.indices.filter { idx ->
                 val act = item.actions[idx]
@@ -454,21 +490,19 @@ private class DashboardUnifiedListFactory(
                     val act = item.actions[actIdx]
                     rv.setViewVisibility(extraSlots[slot], View.VISIBLE)
                     rv.setInt(extraSlots[slot], "setBackgroundResource", pillBg)
-                    if (act.iconBitmap != null) {
-                        rv.setImageViewBitmap(extraSlots[slot], act.iconBitmap)
+                    val actBmp = if (budget != null) budget.tryTake(act.iconBitmap) else act.iconBitmap
+                    if (actBmp != null) {
+                        rv.setImageViewBitmap(extraSlots[slot], actBmp)
                     } else {
                         rv.setImageViewResource(extraSlots[slot], resolveFallbackMediaIconRes(act.title))
                     }
                     WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
                     WidgetScaleHelper.setSquareDp(rv, extraSlots[slot], mediaBtnDp)
-                    rv.setOnClickFillInIntent(
-                        extraSlots[slot],
-                        Intent().apply {
-                            action = DashboardWidgetProvider.ACTION_TRIGGER_NOTIF_ACTION
-                            putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-                            putExtra(DashboardWidgetProvider.EXTRA_ACTION_INDEX, actIdx)
-                        }
-                    )
+                    rv.setOnClickFillInIntent(extraSlots[slot], Intent().apply {
+                        action = DashboardWidgetProvider.ACTION_TRIGGER_NOTIF_ACTION
+                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                        putExtra(DashboardWidgetProvider.EXTRA_ACTION_INDEX, actIdx)
+                    })
                 } else {
                     rv.setViewVisibility(extraSlots[slot], View.GONE)
                 }
@@ -486,13 +520,10 @@ private class DashboardUnifiedListFactory(
                 rv.setViewVisibility(R.id.row_call_answer, View.VISIBLE)
                 rv.setTextViewText(R.id.row_call_answer_label, if (callInfo.isVideo) "Video" else "Answer")
                 WidgetScaleHelper.setTextSp(rv, R.id.row_call_answer_label, actionSp)
-                rv.setOnClickFillInIntent(
-                    R.id.row_call_answer,
-                    Intent().apply {
-                        action = DashboardWidgetProvider.ACTION_CALL_ANSWER
-                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-                    }
-                )
+                rv.setOnClickFillInIntent(R.id.row_call_answer, Intent().apply {
+                    action = DashboardWidgetProvider.ACTION_CALL_ANSWER
+                    putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                })
             } else {
                 rv.setViewVisibility(R.id.row_call_answer, View.GONE)
             }
@@ -502,13 +533,10 @@ private class DashboardUnifiedListFactory(
                 rv.setViewVisibility(R.id.row_call_decline, View.VISIBLE)
                 rv.setTextViewText(R.id.row_call_decline_label, if (isHangUp) "Hang up" else "Decline")
                 WidgetScaleHelper.setTextSp(rv, R.id.row_call_decline_label, actionSp)
-                rv.setOnClickFillInIntent(
-                    R.id.row_call_decline,
-                    Intent().apply {
-                        action = if (isHangUp) DashboardWidgetProvider.ACTION_CALL_HANGUP else DashboardWidgetProvider.ACTION_CALL_DECLINE
-                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-                    }
-                )
+                rv.setOnClickFillInIntent(R.id.row_call_decline, Intent().apply {
+                    action = if (isHangUp) DashboardWidgetProvider.ACTION_CALL_HANGUP else DashboardWidgetProvider.ACTION_CALL_DECLINE
+                    putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                })
             } else {
                 rv.setViewVisibility(R.id.row_call_decline, View.GONE)
             }
@@ -517,13 +545,10 @@ private class DashboardUnifiedListFactory(
         }
 
         // Tap card body -> open notification
-        rv.setOnClickFillInIntent(
-            R.id.row_root,
-            Intent().apply {
-                action = DashboardWidgetProvider.ACTION_OPEN_NOTIFICATION
-                putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-            }
-        )
+        rv.setOnClickFillInIntent(R.id.row_root, Intent().apply {
+            action = DashboardWidgetProvider.ACTION_OPEN_NOTIFICATION
+            putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+        })
 
         // Bottom standard action buttons: Divider Line + Equal-Width Backgroundless Buttons Separated by Dots
         val showStandardActions = settings.showNotificationActions && !item.isMedia && !hasCallButtons
@@ -561,14 +586,11 @@ private class DashboardUnifiedListFactory(
                     rv.setTextViewText(slotIds[slot], label)
                     WidgetThemeColor.setTextColor(rv, slotIds[slot], mode, isLight, lAction, dAction)
                     WidgetScaleHelper.setTextSp(rv, slotIds[slot], actionSp)
-                    rv.setOnClickFillInIntent(
-                        slotIds[slot],
-                        Intent().apply {
-                            action = DashboardWidgetProvider.ACTION_TRIGGER_NOTIF_ACTION
-                            putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-                            putExtra(DashboardWidgetProvider.EXTRA_ACTION_INDEX, actIdx)
-                        }
-                    )
+                    rv.setOnClickFillInIntent(slotIds[slot], Intent().apply {
+                        action = DashboardWidgetProvider.ACTION_TRIGGER_NOTIF_ACTION
+                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                        putExtra(DashboardWidgetProvider.EXTRA_ACTION_INDEX, actIdx)
+                    })
                 } else {
                     rv.setViewVisibility(slotIds[slot], View.GONE)
                 }
@@ -620,11 +642,7 @@ private class DashboardUnifiedListFactory(
 
     private fun tintProgressBar(rv: RemoteViews, colorArgb: Int) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            rv.setColorStateList(
-                R.id.row_progress_bar,
-                "setProgressTintList",
-                ColorStateList.valueOf(colorArgb)
-            )
+            rv.setColorStateList(R.id.row_progress_bar, "setProgressTintList", ColorStateList.valueOf(colorArgb))
         }
     }
 
@@ -640,8 +658,35 @@ private class DashboardUnifiedListFactory(
         }
         return Color.HSVToColor(0xFF, hsv)
     }
+}
 
+private class DashboardUnifiedListFactory(
+    private val context: Context
+) : RemoteViewsService.RemoteViewsFactory {
+
+    private var snap: WidgetListSnapshot = WidgetRowBuilder.loadSnapshot(context)
+
+    override fun onCreate() {
+        snap = WidgetRowBuilder.loadSnapshot(context)
+    }
+
+    override fun onDataSetChanged() {
+        snap = WidgetRowBuilder.loadSnapshot(context)
+    }
+
+    override fun onDestroy() {
+        snap = snap.copy(rows = emptyList())
+    }
+
+    override fun getCount(): Int = snap.rows.size
+    override fun getViewTypeCount(): Int = 4
     override fun getLoadingView(): RemoteViews? = null
-    override fun getItemId(position: Int): Long = rows.getOrNull(position)?.stableId ?: position.toLong()
+    override fun getItemId(position: Int): Long = snap.rows.getOrNull(position)?.stableId ?: position.toLong()
     override fun hasStableIds(): Boolean = true
+
+    override fun getViewAt(position: Int): RemoteViews {
+        val row = snap.rows.getOrNull(position) ?: return RemoteViews(context.packageName, R.layout.widget_item_notifications_empty)
+        val isLight = DashboardWidgetProvider.resolveIsLight(context, snap.settings.themeMode)
+        return WidgetRowBuilder.buildRowView(context, snap, row, isLight)
+    }
 }
