@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row_outer_wrapper"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+<FrameLayout
     android:id="@+id/row_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
@@ -15,6 +20,7 @@
 
     <!-- Layer 2: Notification Content -->
     <LinearLayout
+        android:id="@+id/row_card_content"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
@@ -408,8 +414,8 @@
             android:id="@+id/row_actions_divider"
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:layout_marginTop="6dp"
-            android:layout_marginBottom="4dp"
+            android:layout_marginTop="5dp"
+            android:layout_marginBottom="2dp"
             android:background="#26FFFFFF"
             android:contentDescription="@null"
             android:visibility="gone" />
@@ -601,4 +607,5 @@
         android:focusable="false"
         android:scaleType="fitXY"
         android:src="@drawable/widget_card_border_r12" />
+</FrameLayout>
 </FrameLayout>

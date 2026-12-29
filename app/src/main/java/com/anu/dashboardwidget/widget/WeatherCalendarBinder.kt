@@ -257,9 +257,14 @@ internal object WeatherCalendarBinder {
         WidgetThemeColor.setColorFilter(rv, R.id.wc_card_border, mode, isLight, LIGHT_PRIMARY, Color.WHITE)
         rv.setInt(R.id.wc_card_border, "setImageAlpha", 0x33)
 
+        val density = context.resources.displayMetrics.density
+        val wcPadHPx = (settings.wcCardPaddingHorizontalDp * density).roundToInt()
+        val wcPadVPx = (settings.wcCardPaddingVerticalDp * density).roundToInt()
+        rv.setViewPadding(R.id.wc_card_content, wcPadHPx, wcPadVPx, wcPadHPx, wcPadVPx)
+
         val showWeather = settings.showWeatherSection
         val showCalendar = settings.showCalendarSection
-        val dividerGapPx = (7f * context.resources.displayMetrics.density).roundToInt()
+        val dividerGapPx = (7f * density).roundToInt()
         rv.setViewVisibility(R.id.wc_weather_pane, if (showWeather) View.VISIBLE else View.GONE)
         rv.setViewVisibility(R.id.wc_calendar_pane, if (showCalendar) View.VISIBLE else View.GONE)
         rv.setViewVisibility(R.id.wc_vertical_divider, if (showWeather && showCalendar) View.VISIBLE else View.GONE)

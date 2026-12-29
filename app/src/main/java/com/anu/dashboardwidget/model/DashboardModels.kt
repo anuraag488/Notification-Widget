@@ -161,6 +161,18 @@ object DashboardDefaults {
     const val DEFAULT_BOTTOM_BAR_ICON_DP = 17
     const val DEFAULT_BOTTOM_BAR_CORNER_DP = 28
 
+    // Spacing & padding defaults (dp)
+    const val DEFAULT_WIDGET_PADDING_H_DP = 8
+    const val DEFAULT_WIDGET_PADDING_V_DP = 8
+    const val DEFAULT_CARD_SPACING_DP = 6
+    const val DEFAULT_NOTIF_CARD_PADDING_H_DP = 10
+    const val DEFAULT_NOTIF_CARD_PADDING_V_DP = 8
+    const val DEFAULT_NOTIF_ACTION_ROW_PADDING_V_DP = 3
+    const val DEFAULT_WC_CARD_PADDING_H_DP = 9
+    const val DEFAULT_WC_CARD_PADDING_V_DP = 7
+    const val DEFAULT_BOTTOM_BAR_TOP_SPACING_DP = 6
+    const val DEFAULT_BOTTOM_BAR_ICON_SPACING_DP = 6
+
     val HIGHLIGHT_PRESET_COLORS: List<Int> = listOf(
         0xFF5B9BFF.toInt(),
         0xFF10B981.toInt(),
@@ -333,7 +345,18 @@ data class DashboardSettings(
     val notifLargeIconSizeDp: Int = DashboardDefaults.DEFAULT_NOTIF_LARGE_ICON_DP,
     val notifBigPictureHeightDp: Int = DashboardDefaults.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP,
     val bottomBarIconSizeDp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP,
-    val bottomBarCornerRadiusDp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_CORNER_DP
+    val bottomBarCornerRadiusDp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_CORNER_DP,
+    // Spacing & padding (dp)
+    val widgetPaddingHorizontalDp: Int = DashboardDefaults.DEFAULT_WIDGET_PADDING_H_DP,
+    val widgetPaddingVerticalDp: Int = DashboardDefaults.DEFAULT_WIDGET_PADDING_V_DP,
+    val cardSpacingDp: Int = DashboardDefaults.DEFAULT_CARD_SPACING_DP,
+    val notifCardPaddingHorizontalDp: Int = DashboardDefaults.DEFAULT_NOTIF_CARD_PADDING_H_DP,
+    val notifCardPaddingVerticalDp: Int = DashboardDefaults.DEFAULT_NOTIF_CARD_PADDING_V_DP,
+    val notifActionRowPaddingVerticalDp: Int = DashboardDefaults.DEFAULT_NOTIF_ACTION_ROW_PADDING_V_DP,
+    val wcCardPaddingHorizontalDp: Int = DashboardDefaults.DEFAULT_WC_CARD_PADDING_H_DP,
+    val wcCardPaddingVerticalDp: Int = DashboardDefaults.DEFAULT_WC_CARD_PADDING_V_DP,
+    val bottomBarTopSpacingDp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_TOP_SPACING_DP,
+    val bottomBarIconSpacingDp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_SPACING_DP
 ) {
     val activeApiKey: String
         get() = when (weatherProvider) {
@@ -402,6 +425,16 @@ data class DashboardSettings(
             DashboardDefaults.MIN_CARD_CORNER_DP,
             DashboardDefaults.MAX_CARD_CORNER_DP
         ),
+        widgetPaddingHorizontalDp = widgetPaddingHorizontalDp.coerceIn(0, 20),
+        widgetPaddingVerticalDp = widgetPaddingVerticalDp.coerceIn(0, 20),
+        cardSpacingDp = cardSpacingDp.coerceIn(0, 16),
+        notifCardPaddingHorizontalDp = notifCardPaddingHorizontalDp.coerceIn(4, 18),
+        notifCardPaddingVerticalDp = notifCardPaddingVerticalDp.coerceIn(2, 16),
+        notifActionRowPaddingVerticalDp = notifActionRowPaddingVerticalDp.coerceIn(0, 12),
+        wcCardPaddingHorizontalDp = wcCardPaddingHorizontalDp.coerceIn(4, 18),
+        wcCardPaddingVerticalDp = wcCardPaddingVerticalDp.coerceIn(2, 16),
+        bottomBarTopSpacingDp = bottomBarTopSpacingDp.coerceIn(0, 16),
+        bottomBarIconSpacingDp = bottomBarIconSpacingDp.coerceIn(0, 18),
         excludedPackages = excludedPackages.filter { it.isNotBlank() }.distinct()
     )
 
@@ -427,7 +460,17 @@ data class DashboardSettings(
         notifLargeIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_LARGE_ICON_DP,
         notifBigPictureHeightDp = DashboardDefaults.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP,
         bottomBarIconSizeDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP,
-        bottomBarCornerRadiusDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_CORNER_DP
+        bottomBarCornerRadiusDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_CORNER_DP,
+        widgetPaddingHorizontalDp = DashboardDefaults.DEFAULT_WIDGET_PADDING_H_DP,
+        widgetPaddingVerticalDp = DashboardDefaults.DEFAULT_WIDGET_PADDING_V_DP,
+        cardSpacingDp = DashboardDefaults.DEFAULT_CARD_SPACING_DP,
+        notifCardPaddingHorizontalDp = DashboardDefaults.DEFAULT_NOTIF_CARD_PADDING_H_DP,
+        notifCardPaddingVerticalDp = DashboardDefaults.DEFAULT_NOTIF_CARD_PADDING_V_DP,
+        notifActionRowPaddingVerticalDp = DashboardDefaults.DEFAULT_NOTIF_ACTION_ROW_PADDING_V_DP,
+        wcCardPaddingHorizontalDp = DashboardDefaults.DEFAULT_WC_CARD_PADDING_H_DP,
+        wcCardPaddingVerticalDp = DashboardDefaults.DEFAULT_WC_CARD_PADDING_V_DP,
+        bottomBarTopSpacingDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_TOP_SPACING_DP,
+        bottomBarIconSpacingDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_SPACING_DP
     )
 
     fun activeColors(isLight: Boolean): WidgetColorScheme =

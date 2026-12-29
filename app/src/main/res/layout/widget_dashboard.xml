@@ -20,9 +20,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:paddingStart="10dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="10dp"
+        android:paddingStart="8dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="8dp"
         android:paddingBottom="8dp">
 
         <!-- Optional pinned Weather-Calendar card -->
@@ -34,10 +34,11 @@
         <FrameLayout
             android:id="@+id/widget_pinned_wc_spacer"
             android:layout_width="match_parent"
-            android:layout_height="6dp"
+            android:layout_height="wrap_content"
+            android:paddingTop="6dp"
             android:visibility="gone" />
 
-        <!-- Scrolling content area -->
+        <!-- Scrolling content area (card spacing controlled dynamically via row outer wrappers) -->
         <ListView
             android:id="@+id/widget_notifications_list"
             android:layout_width="match_parent"
@@ -45,7 +46,7 @@
             android:layout_weight="1"
             android:clipToPadding="true"
             android:divider="@android:color/transparent"
-            android:dividerHeight="6dp"
+            android:dividerHeight="0dp"
             android:fadingEdgeLength="8dp"
             android:padding="0dp"
             android:requiresFadingEdge="vertical"
@@ -56,7 +57,7 @@
             android:id="@+id/widget_bottom_bar_wrapper"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp">
+            android:paddingTop="6dp">
 
             <FrameLayout
                 android:id="@+id/widget_bottom_bar"
@@ -86,7 +87,6 @@
                         android:id="@+id/widget_bb_count"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
                         android:background="@android:color/transparent"
                         android:gravity="center"
                         android:maxLines="1"
@@ -96,41 +96,62 @@
                         android:textSize="11sp"
                         android:textStyle="bold" />
 
+                    <FrameLayout
+                        android:id="@+id/widget_bb_gap_count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="1dp"
+                        android:paddingStart="6dp" />
+
                     <ImageView
                         android:id="@+id/widget_bb_clear_all"
                         android:layout_width="28dp"
                         android:layout_height="28dp"
-                        android:layout_marginHorizontal="3dp"
                         android:contentDescription="Clear all"
                         android:padding="5dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_clear_all" />
 
+                    <FrameLayout
+                        android:id="@+id/widget_bb_gap_clear"
+                        android:layout_width="wrap_content"
+                        android:layout_height="1dp"
+                        android:paddingStart="6dp" />
+
                     <ImageView
                         android:id="@+id/widget_bb_history"
                         android:layout_width="28dp"
                         android:layout_height="28dp"
-                        android:layout_marginHorizontal="3dp"
                         android:contentDescription="History"
                         android:padding="5dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_history" />
 
+                    <FrameLayout
+                        android:id="@+id/widget_bb_gap_history"
+                        android:layout_width="wrap_content"
+                        android:layout_height="1dp"
+                        android:paddingStart="6dp" />
+
                     <ImageView
                         android:id="@+id/widget_bb_settings"
                         android:layout_width="28dp"
                         android:layout_height="28dp"
-                        android:layout_marginHorizontal="3dp"
                         android:contentDescription="Settings"
                         android:padding="5dp"
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_settings" />
 
+                    <FrameLayout
+                        android:id="@+id/widget_bb_gap_refresh"
+                        android:layout_width="wrap_content"
+                        android:layout_height="1dp"
+                        android:paddingStart="6dp"
+                        android:visibility="gone" />
+
                     <ImageView
                         android:id="@+id/widget_bb_refresh"
                         android:layout_width="28dp"
                         android:layout_height="28dp"
-                        android:layout_marginHorizontal="3dp"
                         android:contentDescription="Refresh"
                         android:padding="5dp"
                         android:scaleType="fitCenter"

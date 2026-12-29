@@ -118,6 +118,21 @@ private val STYLE_GROUPS: List<StyleGroup> = listOf(
         )
     ),
     StyleGroup(
+        "Spacing & Padding",
+        listOf(
+            StyleControl.SliderControl("Widget Outer Padding (Horizontal)", "dp", DashboardDefaults.DEFAULT_WIDGET_PADDING_H_DP, 0..20, get = { it.widgetPaddingHorizontalDp }, set = { copy(widgetPaddingHorizontalDp = it) }),
+            StyleControl.SliderControl("Widget Outer Padding (Vertical)", "dp", DashboardDefaults.DEFAULT_WIDGET_PADDING_V_DP, 0..20, get = { it.widgetPaddingVerticalDp }, set = { copy(widgetPaddingVerticalDp = it) }),
+            StyleControl.SliderControl("Space Between Cards", "dp", DashboardDefaults.DEFAULT_CARD_SPACING_DP, 0..16, get = { it.cardSpacingDp }, set = { copy(cardSpacingDp = it) }),
+            StyleControl.SliderControl("Notification Card Padding (Horizontal)", "dp", DashboardDefaults.DEFAULT_NOTIF_CARD_PADDING_H_DP, 4..18, get = { it.notifCardPaddingHorizontalDp }, set = { copy(notifCardPaddingHorizontalDp = it) }),
+            StyleControl.SliderControl("Notification Card Padding (Vertical)", "dp", DashboardDefaults.DEFAULT_NOTIF_CARD_PADDING_V_DP, 2..16, get = { it.notifCardPaddingVerticalDp }, set = { copy(notifCardPaddingVerticalDp = it) }),
+            StyleControl.SliderControl("Action Button Row Padding", "dp", DashboardDefaults.DEFAULT_NOTIF_ACTION_ROW_PADDING_V_DP, 0..12, get = { it.notifActionRowPaddingVerticalDp }, set = { copy(notifActionRowPaddingVerticalDp = it) }),
+            StyleControl.SliderControl("Weather & Calendar Padding (Horizontal)", "dp", DashboardDefaults.DEFAULT_WC_CARD_PADDING_H_DP, 4..18, get = { it.wcCardPaddingHorizontalDp }, set = { copy(wcCardPaddingHorizontalDp = it) }),
+            StyleControl.SliderControl("Weather & Calendar Padding (Vertical)", "dp", DashboardDefaults.DEFAULT_WC_CARD_PADDING_V_DP, 2..16, get = { it.wcCardPaddingVerticalDp }, set = { copy(wcCardPaddingVerticalDp = it) }),
+            StyleControl.SliderControl("Bottom Bar Top Spacing", "dp", DashboardDefaults.DEFAULT_BOTTOM_BAR_TOP_SPACING_DP, 0..16, get = { it.bottomBarTopSpacingDp }, set = { copy(bottomBarTopSpacingDp = it) }),
+            StyleControl.SliderControl("Bottom Bar Icon Spacing", "dp", DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_SPACING_DP, 0..18, get = { it.bottomBarIconSpacingDp }, set = { copy(bottomBarIconSpacingDp = it) })
+        )
+    ),
+    StyleGroup(
         "Weather",
         listOf(
             StyleControl.SliderControl("Temperature Size", "sp", DashboardDefaults.DEFAULT_WEATHER_TEMP_SP, 14..32, get = { it.weatherTempTextSp }, set = { copy(weatherTempTextSp = it) }),
@@ -291,7 +306,7 @@ fun WidgetSettingsTabContent(
 
         SectionCard {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Text Size, Colors & Image Size", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                Text("Sizes, Spacing & Colors", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                 TextButton(onClick = { onUpdateSettings { resetSizesToDefaults().resetColorsToDefaults().copy(emptyNotifsText = DashboardDefaults.DEFAULT_EMPTY_NOTIFS_TEXT) } }) { Text("Reset All") }
             }
             Text("Tap any color row to edit both Dark & Light colors together", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

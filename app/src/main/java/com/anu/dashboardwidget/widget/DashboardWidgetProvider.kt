@@ -339,22 +339,29 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(R.id.widget_bg_border, View.GONE)
                 }
 
-                val hPadPx = ((settings.cornerRadiusDp * 0.30f).coerceIn(8f, 12f) * density).roundToInt()
-                val topPadPx = ((settings.cornerRadiusDp * 0.32f).coerceIn(8f, 12f) * density).roundToInt()
-                val botPadPx = ((settings.cornerRadiusDp * 0.25f).coerceIn(6f, 10f) * density).roundToInt()
-                views.setViewPadding(R.id.widget_content_container, hPadPx, topPadPx, hPadPx, botPadPx)
             } else {
                 views.setViewVisibility(R.id.widget_bg_fill, View.GONE)
                 views.setViewVisibility(R.id.widget_bg_border, View.GONE)
-                val padPx = (4f * density).roundToInt()
-                views.setViewPadding(R.id.widget_content_container, padPx, padPx, padPx, padPx)
             }
+
+            // Always apply user-configured outer padding (never auto-forcing 0dp when background is off)
+            val widgetPadHPx = (settings.widgetPaddingHorizontalDp * density).roundToInt()
+            val widgetPadVPx = (settings.widgetPaddingVerticalDp * density).roundToInt()
+            views.setViewPadding(R.id.widget_content_container, widgetPadHPx, widgetPadVPx, widgetPadHPx, widgetPadVPx)
 
             // Optional Pinned Weather & Calendar Card at top
             val showTopCard = settings.showWeatherSection || settings.showCalendarSection
+            val cardSpacingPx = (settings.cardSpacingDp * density).roundToInt()
             if (settings.pinWeatherCalendarToTop && showTopCard) {
+                views.setViewVisibility(R.id.wc_outer_wrapper, View.VISIBLE)
+                views.setViewPadding(R.id.wc_outer_wrapper, 0, 0, 0, 0)
                 views.setViewVisibility(R.id.wc_card_root, View.VISIBLE)
-                views.setViewVisibility(R.id.widget_pinned_wc_spacer, View.VISIBLE)
+                if (cardSpacingPx > 0) {
+                    views.setViewVisibility(R.id.widget_pinned_wc_spacer, View.VISIBLE)
+                    views.setViewPadding(R.id.widget_pinned_wc_spacer, 0, cardSpacingPx, 0, 0)
+                } else {
+                    views.setViewVisibility(R.id.widget_pinned_wc_spacer, View.GONE)
+                }
                 val hasCalendarPerm = CalendarRepository.hasCalendarPermission(context)
                 val events = if (hasCalendarPerm) {
                     DashboardSnapshotStore.events.value.take(settings.calendarEventCount)
@@ -389,6 +396,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                     views.setOnClickPendingIntent(viewId, pi)
                 }
             } else {
+                views.setViewVisibility(R.id.wc_outer_wrapper, View.GONE)
                 views.setViewVisibility(R.id.wc_card_root, View.GONE)
                 views.setViewVisibility(R.id.widget_pinned_wc_spacer, View.GONE)
             }
@@ -414,7 +422,11 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val templatePi = PendingIntent.getBroadcast(context, 900 + appWidgetId, templateIntent, templateFlags)
             views.setPendingIntentTemplate(R.id.widget_notifications_list, templatePi)
 
-            // Centered Non-Full-Width Bottom Bar (configurable corner radius + native Light/Dark colors)
+            // Centered Non-Full-Width Bottom Bar (configurable corner radius, spacing & native Light/Dark colors)
+            val bbTopPx = (settings.bottomBarTopSpacingDp * density).roundToInt()
+            views.setViewPadding(R.id.widget_bottom_bar_wrapper, 0, bbTopPx, 0, 0)
+            val bbIconGapPx = (settings.bottomBarIconSpacingDp * density).roundToInt()
+
             val lPillBg = settings.lightColors.bottomBarBgColorArgb ?: 0xFFFFFFFF.toInt()
             val dPillBg = settings.darkColors.bottomBarBgColorArgb
                 ?: if (mode == WidgetThemeMode.AMOLED) 0xFF11141C.toInt() else 0xFF1E2534.toInt()
@@ -437,7 +449,11 @@ class DashboardWidgetProvider : AppWidgetProvider() {
 
             if (settings.showNotificationsSection) {
                 views.setViewVisibility(R.id.widget_bb_count, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_bb_gap_count, if (bbIconGapPx > 0) View.VISIBLE else View.GONE)
+                views.setViewPadding(R.id.widget_bb_gap_count, bbIconGapPx, 0, 0, 0)
                 views.setViewVisibility(R.id.widget_bb_clear_all, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_bb_gap_clear, if (bbIconGapPx > 0) View.VISIBLE else View.GONE)
+                views.setViewPadding(R.id.widget_bb_gap_clear, bbIconGapPx, 0, 0, 0)
                 // Count text has NO background and is red
                 views.setTextViewText(R.id.widget_bb_count, "${batch.totalCount}")
                 WidgetThemeColor.setTextColor(views, R.id.widget_bb_count, mode, isLight, lRedAccent, dRedAccent)
@@ -448,13 +464,20 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 views.setInt(R.id.widget_bb_clear_all, "setImageAlpha", if (batch.hasClearable) 255 else 110)
             } else {
                 views.setViewVisibility(R.id.widget_bb_count, View.GONE)
+                views.setViewVisibility(R.id.widget_bb_gap_count, View.GONE)
                 views.setViewVisibility(R.id.widget_bb_clear_all, View.GONE)
+                views.setViewVisibility(R.id.widget_bb_gap_clear, View.GONE)
             }
+
+            views.setViewVisibility(R.id.widget_bb_gap_history, if (bbIconGapPx > 0) View.VISIBLE else View.GONE)
+            views.setViewPadding(R.id.widget_bb_gap_history, bbIconGapPx, 0, 0, 0)
 
             WidgetThemeColor.setColorFilter(views, R.id.widget_bb_history, mode, isLight, lBarColor, dBarColor)
             WidgetThemeColor.setColorFilter(views, R.id.widget_bb_settings, mode, isLight, lBarColor, dBarColor)
 
             val showBottomRefresh = !settings.showWeatherSection && !settings.showCalendarSection
+            views.setViewVisibility(R.id.widget_bb_gap_refresh, if (showBottomRefresh && bbIconGapPx > 0) View.VISIBLE else View.GONE)
+            views.setViewPadding(R.id.widget_bb_gap_refresh, bbIconGapPx, 0, 0, 0)
             views.setViewVisibility(R.id.widget_bb_refresh, if (showBottomRefresh) View.VISIBLE else View.GONE)
             if (showBottomRefresh) {
                 WidgetThemeColor.setColorFilter(views, R.id.widget_bb_refresh, mode, isLight, lBarColor, dBarColor)

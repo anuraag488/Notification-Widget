@@ -272,11 +272,17 @@ private fun NotificationCardPreviewSection(settings: DashboardSettings) {
                             Modifier
                         }
                     )
-                    .padding(10.dp)
+                    .padding(
+                        horizontal = settings.widgetPaddingHorizontalDp.dp,
+                        vertical = settings.widgetPaddingVerticalDp.dp
+                    )
             } else {
                 Modifier
                     .fillMaxWidth()
-                    .padding(8.dp)
+                    .padding(
+                        horizontal = settings.widgetPaddingHorizontalDp.dp,
+                        vertical = settings.widgetPaddingVerticalDp.dp
+                    )
             }
 
             Box(modifier = containerMod) {
@@ -454,7 +460,10 @@ private fun PreviewNotificationCard(
             .clip(RoundedCornerShape(cardCorner))
             .background(cardFillColor)
             .border(1.5.dp, borderColor, RoundedCornerShape(cardCorner))
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(
+                horizontal = settings.notifCardPaddingHorizontalDp.dp,
+                vertical = settings.notifCardPaddingVerticalDp.dp
+            )
     ) {
         // Header Row
         Row(
@@ -667,7 +676,7 @@ private fun PreviewNotificationCard(
         if (settings.showNotificationActions && standardActions.isNotEmpty()) {
             HorizontalDivider(
                 color = if (isLight) Color(0x220F172A) else Color(0x26FFFFFF),
-                modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
+                modifier = Modifier.padding(top = 5.dp, bottom = 2.dp)
             )
             val actionIconDp = settings.notifActionIconSizeDp.dp
             Row(
@@ -686,7 +695,7 @@ private fun PreviewNotificationCard(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(vertical = 2.dp),
+                            .padding(vertical = settings.notifActionRowPaddingVerticalDp.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {

@@ -27,6 +27,7 @@ import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.service.NotificationContentExtractor
 import com.anu.dashboardwidget.service.NotificationHub
 import java.util.IdentityHashMap
+import kotlin.math.roundToInt
 
 class DashboardWidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
@@ -138,8 +139,9 @@ internal object WidgetRowBuilder {
         val builder = RemoteViews.RemoteCollectionItems.Builder()
             .setHasStableIds(true)
             .setViewTypeCount(4)
-        snap.rows.forEach { row ->
-            builder.addItem(row.stableId, buildRowView(context, snap, row, isLight, budget))
+        val lastIdx = snap.rows.lastIndex
+        snap.rows.forEachIndexed { idx, row ->
+            builder.addItem(row.stableId, buildRowView(context, snap, row, isLight, budget, hasNextRow = idx < lastIdx))
         }
         return builder.build()
     }
@@ -149,16 +151,25 @@ internal object WidgetRowBuilder {
         snap: WidgetListSnapshot,
         row: WidgetRowItem,
         isLight: Boolean,
-        bitmapBudget: CollectionBitmapBudget? = null
+        bitmapBudget: CollectionBitmapBudget? = null,
+        hasNextRow: Boolean = false
     ): RemoteViews = when (row) {
-        WidgetRowItem.WeatherCalendar -> bindWeatherCalendarRow(context, snap, isLight)
-        is WidgetRowItem.NotificationCard -> bindNotificationCardRow(context, snap, row.item, isLight, bitmapBudget)
+        WidgetRowItem.WeatherCalendar -> bindWeatherCalendarRow(context, snap, isLight, hasNextRow)
+        is WidgetRowItem.NotificationCard -> bindNotificationCardRow(context, snap, row.item, isLight, bitmapBudget, hasNextRow)
         is WidgetRowItem.MoreNotifications -> bindMoreNotificationsRow(context, snap.settings, row.hiddenCount, isLight)
         WidgetRowItem.NotificationsEmpty -> bindNotificationsEmptyRow(context, snap.settings, snap.hasNotifPerm, isLight)
     }
 
-    private fun bindWeatherCalendarRow(context: Context, snap: WidgetListSnapshot, isLight: Boolean): RemoteViews {
+    private fun bindWeatherCalendarRow(
+        context: Context,
+        snap: WidgetListSnapshot,
+        isLight: Boolean,
+        hasNextRow: Boolean
+    ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_item_weather_calendar)
+        val density = context.resources.displayMetrics.density
+        val bottomGapPx = if (hasNextRow) (snap.settings.cardSpacingDp * density).roundToInt() else 0
+        rv.setViewPadding(R.id.wc_outer_wrapper, 0, 0, 0, bottomGapPx)
         WeatherCalendarBinder.bind(
             context = context,
             rv = rv,
@@ -225,10 +236,18 @@ internal object WidgetRowBuilder {
         snap: WidgetListSnapshot,
         item: ActiveNotificationItem,
         isLight: Boolean,
-        budget: CollectionBitmapBudget?
+        budget: CollectionBitmapBudget?,
+        hasNextRow: Boolean
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_notification_row)
         val settings = snap.settings
+        val density = context.resources.displayMetrics.density
+        val bottomGapPx = if (hasNextRow) (settings.cardSpacingDp * density).roundToInt() else 0
+        rv.setViewPadding(R.id.row_outer_wrapper, 0, 0, 0, bottomGapPx)
+
+        val cardPadHPx = (settings.notifCardPaddingHorizontalDp * density).roundToInt()
+        val cardPadVPx = (settings.notifCardPaddingVerticalDp * density).roundToInt()
+        rv.setViewPadding(R.id.row_card_content, cardPadHPx, cardPadVPx, cardPadHPx, cardPadVPx)
         val mode = settings.themeMode
         val lightScheme = settings.lightColors
         val darkScheme = settings.darkColors
@@ -604,6 +623,8 @@ internal object WidgetRowBuilder {
             val lDot = (lMeta and 0x00FFFFFF) or (0x99 shl 24)
             val dDot = (dMeta and 0x00FFFFFF) or (0x99 shl 24)
             val actionIconDp = settings.notifActionIconSizeDp.toFloat()
+            val actionPadHPx = (2f * density).roundToInt()
+            val actionPadVPx = (settings.notifActionRowPaddingVerticalDp * density).roundToInt()
 
             for (slot in slotIds.indices) {
                 val entry = resolvedActions.getOrNull(slot)
@@ -611,6 +632,7 @@ internal object WidgetRowBuilder {
                     val (actIdx, label) = entry
                     val actItem = item.actions.getOrNull(actIdx)
                     rv.setViewVisibility(slotIds[slot], View.VISIBLE)
+                    rv.setViewPadding(slotIds[slot], actionPadHPx, actionPadVPx, actionPadHPx, actionPadVPx)
 
                     val rawBmp = if (settings.showNotificationActionIcons) actItem?.iconBitmap else null
                     val actBmp = if (budget != null) budget.tryTake(rawBmp) else rawBmp
@@ -740,6 +762,7 @@ private class DashboardUnifiedListFactory(
         val current = ensureSnap()
         val row = current.rows.getOrNull(position) ?: return RemoteViews(context.packageName, R.layout.widget_item_notifications_empty)
         val isLight = DashboardWidgetProvider.resolveIsLight(context, current.settings.themeMode)
-        return WidgetRowBuilder.buildRowView(context, current, row, isLight)
+        val hasNextRow = position < current.rows.lastIndex
+        return WidgetRowBuilder.buildRowView(context, current, row, isLight, hasNextRow = hasNextRow)
     }
 }
