@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
@@ -257,18 +258,20 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280).coerceIn(140, 800)
             val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220).coerceIn(100, 1000)
 
-            val dividerColor = if (isLight) 0x220F172A else 0x28FFFFFF
+            val scheme = settings.activeColors(isLight)
             val defaultMuted = if (isLight) 0xFF475569.toInt() else 0xFFB8C4D8.toInt()
-            val barColor = settings.bottomBarColorArgb ?: defaultMuted
+            val barColor = scheme.bottomBarColorArgb ?: defaultMuted
+            val redAccent = if (isLight) 0xFFDC2626.toInt() else 0xFFF87171.toInt()
+
+            val aspect = widthDp.toFloat() / heightDp.toFloat()
+            val maxPixels = 56_000f
+            val bmpH = sqrt(maxPixels / aspect).roundToInt().coerceIn(80, 420)
+            val bmpW = (bmpH * aspect).roundToInt().coerceIn(80, 420)
+            val pxPerDp = bmpW.toFloat() / widthDp.toFloat()
 
             if (settings.showWidgetBackground) {
-                val aspect = widthDp.toFloat() / heightDp.toFloat()
-                val maxPixels = 56_000f
-                val bmpH = sqrt(maxPixels / aspect).roundToInt().coerceIn(80, 420)
-                val bmpW = (bmpH * aspect).roundToInt().coerceIn(80, 420)
-                val pxPerDp = bmpW.toFloat() / widthDp.toFloat()
-
                 val baseBgRgb = when {
+                    scheme.widgetBgColorArgb != null -> scheme.widgetBgColorArgb and 0x00FFFFFF
                     isLight -> 0xF4F7FC
                     settings.themeMode == WidgetThemeMode.AMOLED -> 0x000000
                     else -> 0x141822
@@ -308,7 +311,17 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 val botPadPx = ((settings.cornerRadiusDp * 0.25f).coerceIn(6f, 10f) * density).roundToInt()
                 views.setViewPadding(R.id.widget_content_container, hPadPx, topPadPx, hPadPx, botPadPx)
             } else {
-                views.setViewVisibility(R.id.widget_bg_fill, View.GONE)
+                // Keep an identical-aspect transparent bitmap on widget_bg_fill so FrameLayout & ListView
+                // measurement never collapses on launchers that measure AppWidgetHostView with AT_MOST.
+                val transparentBmp = WeatherIconRenderer.renderWidgetBackgroundFill(
+                    widthPx = bmpW,
+                    heightPx = bmpH,
+                    fillColorArgb = 0x00000000,
+                    cornerRadiusPx = 0f,
+                    insetPx = 0f
+                )
+                views.setViewVisibility(R.id.widget_bg_fill, View.VISIBLE)
+                views.setImageViewBitmap(R.id.widget_bg_fill, transparentBmp)
                 views.setViewVisibility(R.id.widget_bg_border, View.GONE)
                 val padPx = (4f * density).roundToInt()
                 views.setViewPadding(R.id.widget_content_container, padPx, padPx, padPx, padPx)
@@ -371,8 +384,29 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val templatePi = PendingIntent.getBroadcast(context, 900 + appWidgetId, templateIntent, templateFlags)
             views.setPendingIntentTemplate(R.id.widget_notifications_list, templatePi)
 
-            // Centered Bottom Action Bar (Actual Count + Icons Only)
-            views.setInt(R.id.widget_bottom_divider, "setBackgroundColor", dividerColor)
+            // Centered Non-Full-Width Pill Bottom Bar
+            val customBarBg = scheme.bottomBarBgColorArgb
+            if (customBarBg != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val barAlpha = if (settings.showWidgetBackground) 0xCC else 0xE6
+                val tinted = (barAlpha shl 24) or (customBarBg and 0x00FFFFFF)
+                views.setInt(R.id.widget_bottom_bar, "setBackgroundResource", R.drawable.widget_pill_solid)
+                views.setColorStateList(R.id.widget_bottom_bar, "setBackgroundTintList", ColorStateList.valueOf(tinted))
+            } else {
+                val barBgRes = if (!settings.showWidgetBackground) {
+                    when {
+                        isLight -> R.drawable.widget_bottom_bar_pill_light_solid
+                        settings.themeMode == WidgetThemeMode.AMOLED -> R.drawable.widget_bottom_bar_pill_amoled_solid
+                        else -> R.drawable.widget_bottom_bar_pill_dark_solid
+                    }
+                } else {
+                    if (isLight) R.drawable.widget_bottom_bar_pill_light else R.drawable.widget_bottom_bar_pill_dark
+                }
+                views.setInt(R.id.widget_bottom_bar, "setBackgroundResource", barBgRes)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    views.setColorStateList(R.id.widget_bottom_bar, "setBackgroundTintList", null)
+                }
+            }
+
             val bbIconBoxDp = (settings.bottomBarIconSizeDp + 10).coerceIn(22, 42).toFloat()
             val bbTextSp = settings.bottomBarTextSp.toFloat()
 
@@ -385,17 +419,14 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             if (settings.showNotificationsSection) {
                 views.setViewVisibility(R.id.widget_bb_count, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_bb_clear_all, View.VISIBLE)
+                // Count text has NO background and is red
                 views.setTextViewText(R.id.widget_bb_count, "${batch.totalCount}")
-                views.setTextColor(R.id.widget_bb_count, barColor)
-                views.setInt(
-                    R.id.widget_bb_count,
-                    "setBackgroundResource",
-                    if (isLight) R.drawable.widget_pill_bg_light else R.drawable.widget_pill_bg_dark
-                )
+                views.setTextColor(R.id.widget_bb_count, redAccent)
                 WidgetScaleHelper.setTextSp(views, R.id.widget_bb_count, bbTextSp)
 
-                views.setInt(R.id.widget_bb_clear_all, "setColorFilter", barColor)
-                views.setInt(R.id.widget_bb_clear_all, "setImageAlpha", if (batch.hasClearable) 255 else 95)
+                // Clear all button is red (slightly dimmed when nothing is clearable)
+                views.setInt(R.id.widget_bb_clear_all, "setColorFilter", redAccent)
+                views.setInt(R.id.widget_bb_clear_all, "setImageAlpha", if (batch.hasClearable) 255 else 110)
             } else {
                 views.setViewVisibility(R.id.widget_bb_count, View.GONE)
                 views.setViewVisibility(R.id.widget_bb_clear_all, View.GONE)

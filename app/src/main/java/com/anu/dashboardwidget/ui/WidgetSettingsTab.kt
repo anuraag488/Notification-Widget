@@ -50,11 +50,17 @@ fun WidgetSettingsTabContent(
     settings: DashboardSettings,
     onUpdateSettings: (DashboardSettings.() -> DashboardSettings) -> Unit
 ) {
-    var expandWeatherStyle by remember { mutableStateOf(true) }
+    var editingLightColors by remember(settings.themeMode) {
+        mutableStateOf(settings.themeMode == WidgetThemeMode.LIGHT)
+    }
+    var expandSurfacesStyle by remember { mutableStateOf(true) }
+    var expandWeatherStyle by remember { mutableStateOf(false) }
     var expandCalendarStyle by remember { mutableStateOf(false) }
     var expandNotifStyle by remember { mutableStateOf(false) }
     var expandActionStyle by remember { mutableStateOf(false) }
     var expandBottomBarStyle by remember { mutableStateOf(false) }
+
+    val activeScheme = settings.activeColors(editingLightColors)
 
     Column(
         modifier = Modifier
@@ -132,7 +138,7 @@ fun WidgetSettingsTabContent(
 
             ToggleSettingRow(
                 title = "Show widget background",
-                subtitle = "Disable for transparent floating cards directly on wallpaper",
+                subtitle = "Disable for floating frosted cards directly on wallpaper",
                 checked = settings.showWidgetBackground
             ) {
                 onUpdateSettings { copy(showWidgetBackground = it) }
@@ -176,7 +182,7 @@ fun WidgetSettingsTabContent(
             )
         }
 
-        // Grouped Text Size, Text Color, and Image/Icon Size controls
+        // Grouped Text Size, Light/Dark Colors, and Image/Icon Size controls
         SectionCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -194,20 +200,70 @@ fun WidgetSettingsTabContent(
                 }
             }
 
+            // Dark vs Light Color Palette Selector
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Color Palette:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FilterChip(
+                    selected = !editingLightColors,
+                    onClick = { editingLightColors = false },
+                    label = { Text("Dark Colors") }
+                )
+                FilterChip(
+                    selected = editingLightColors,
+                    onClick = { editingLightColors = true },
+                    label = { Text("Light Colors") }
+                )
+            }
+
+            // Group 0: Surfaces (Widget / Cards / Bottom Bar backgrounds for Light or Dark)
+            ExpandableStyleGroupHeader(
+                title = "Surfaces (${if (editingLightColors) "Light" else "Dark"})",
+                expanded = expandSurfacesStyle
+            ) { expandSurfacesStyle = !expandSurfacesStyle }
+            if (expandSurfacesStyle) {
+                ColorSwatchPickerRow(
+                    label = "Widget Background Color",
+                    selectedColorArgb = activeScheme.widgetBgColorArgb,
+                    presets = DashboardDefaults.SURFACE_COLOR_PRESETS
+                ) { c -> onUpdateSettings { updateColors(editingLightColors) { copy(widgetBgColorArgb = c) } } }
+
+                ColorSwatchPickerRow(
+                    label = "Card Background Color",
+                    selectedColorArgb = activeScheme.cardBgColorArgb,
+                    presets = DashboardDefaults.SURFACE_COLOR_PRESETS
+                ) { c -> onUpdateSettings { updateColors(editingLightColors) { copy(cardBgColorArgb = c) } } }
+
+                ColorSwatchPickerRow(
+                    label = "Bottom Bar Pill Background",
+                    selectedColorArgb = activeScheme.bottomBarBgColorArgb,
+                    presets = DashboardDefaults.SURFACE_COLOR_PRESETS
+                ) { c -> onUpdateSettings { updateColors(editingLightColors) { copy(bottomBarBgColorArgb = c) } } }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
             // Group 1: Weather
             ExpandableStyleGroupHeader("Weather", expandWeatherStyle) { expandWeatherStyle = !expandWeatherStyle }
             if (expandWeatherStyle) {
                 SizeSliderRow("Temperature Size", "${settings.weatherTempTextSp}sp", settings.weatherTempTextSp.toFloat(), 14f..32f) {
                     onUpdateSettings { copy(weatherTempTextSp = it.roundToInt()) }
                 }
-                ColorSwatchPickerRow("Temperature Color", settings.weatherTempColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
-                    onUpdateSettings { copy(weatherTempColorArgb = it) }
+                ColorSwatchPickerRow("Temperature Color", activeScheme.weatherTempColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) { c ->
+                    onUpdateSettings { updateColors(editingLightColors) { copy(weatherTempColorArgb = c) } }
                 }
                 SizeSliderRow("Location & Info Size", "${settings.weatherInfoTextSp}sp", settings.weatherInfoTextSp.toFloat(), 8f..18f) {
                     onUpdateSettings { copy(weatherInfoTextSp = it.roundToInt()) }
                 }
-                ColorSwatchPickerRow("Location & Info Color", settings.weatherInfoColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
-                    onUpdateSettings { copy(weatherInfoColorArgb = it) }
+                ColorSwatchPickerRow("Location & Info Color", activeScheme.weatherInfoColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) { c ->
+                    onUpdateSettings { updateColors(editingLightColors) { copy(weatherInfoColorArgb = c) } }
                 }
                 SizeSliderRow("Weather Icon Size", "${settings.weatherIconSizeDp}dp", settings.weatherIconSizeDp.toFloat(), 18f..52f) {
                     onUpdateSettings { copy(weatherIconSizeDp = it.roundToInt()) }
@@ -222,14 +278,14 @@ fun WidgetSettingsTabContent(
                 SizeSliderRow("Date Header Size", "${settings.calendarDateTextSp}sp", settings.calendarDateTextSp.toFloat(), 9f..20f) {
                     onUpdateSettings { copy(calendarDateTextSp = it.roundToInt()) }
                 }
-                ColorSwatchPickerRow("Date Header Color", settings.calendarDateColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
-                    onUpdateSettings { copy(calendarDateColorArgb = it) }
+                ColorSwatchPickerRow("Date Header Color", activeScheme.calendarDateColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) { c ->
+                    onUpdateSettings { updateColors(editingLightColors) { copy(calendarDateColorArgb = c) } }
                 }
                 SizeSliderRow("Events Text Size", "${settings.calendarEventTextSp}sp", settings.calendarEventTextSp.toFloat(), 8f..18f) {
                     onUpdateSettings { copy(calendarEventTextSp = it.roundToInt()) }
                 }
-                ColorSwatchPickerRow("Events Text Color", settings.calendarEventColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
-                    onUpdateSettings { copy(calendarEventColorArgb = it) }
+                ColorSwatchPickerRow("Events Text Color", activeScheme.calendarEventColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) { c ->
+                    onUpdateSettings { updateColors(editingLightColors) { copy(calendarEventColorArgb = c) } }
                 }
                 SizeSliderRow("Calendar Icon Size", "${settings.calendarIconSizeDp}dp", settings.calendarIconSizeDp.toFloat(), 10f..26f) {
                     onUpdateSettings { copy(calendarIconSizeDp = it.roundToInt()) }
@@ -244,20 +300,20 @@ fun WidgetSettingsTabContent(
                 SizeSliderRow("Title Size", "${settings.notifTitleTextSp}sp", settings.notifTitleTextSp.toFloat(), 9f..20f) {
                     onUpdateSettings { copy(notifTitleTextSp = it.roundToInt()) }
                 }
-                ColorSwatchPickerRow("Title Color", settings.notifTitleColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
-                    onUpdateSettings { copy(notifTitleColorArgb = it) }
+                ColorSwatchPickerRow("Title Color", activeScheme.notifTitleColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) { c ->
+                    onUpdateSettings { updateColors(editingLightColors) { copy(notifTitleColorArgb = c) } }
                 }
                 SizeSliderRow("Body Size", "${settings.notifBodyTextSp}sp", settings.notifBodyTextSp.toFloat(), 8f..18f) {
                     onUpdateSettings { copy(notifBodyTextSp = it.roundToInt()) }
                 }
-                ColorSwatchPickerRow("Body Color", settings.notifBodyColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
-                    onUpdateSettings { copy(notifBodyColorArgb = it) }
+                ColorSwatchPickerRow("Body Color", activeScheme.notifBodyColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) { c ->
+                    onUpdateSettings { updateColors(editingLightColors) { copy(notifBodyColorArgb = c) } }
                 }
                 SizeSliderRow("App Name & Time Size", "${settings.notifMetaTextSp}sp", settings.notifMetaTextSp.toFloat(), 8f..16f) {
                     onUpdateSettings { copy(notifMetaTextSp = it.roundToInt()) }
                 }
-                ColorSwatchPickerRow("App Name & Time Color", settings.notifMetaColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
-                    onUpdateSettings { copy(notifMetaColorArgb = it) }
+                ColorSwatchPickerRow("App Name & Time Color", activeScheme.notifMetaColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) { c ->
+                    onUpdateSettings { updateColors(editingLightColors) { copy(notifMetaColorArgb = c) } }
                 }
                 SizeSliderRow("App Icon Size", "${settings.notifAppIconSizeDp}dp", settings.notifAppIconSizeDp.toFloat(), 14f..40f) {
                     onUpdateSettings { copy(notifAppIconSizeDp = it.roundToInt()) }
@@ -281,11 +337,8 @@ fun WidgetSettingsTabContent(
                 SizeSliderRow("Action Button Text Size", "${settings.notifActionTextSp}sp", settings.notifActionTextSp.toFloat(), 8f..16f) {
                     onUpdateSettings { copy(notifActionTextSp = it.roundToInt()) }
                 }
-                ColorSwatchPickerRow("Action Button Text / Icon Color", settings.notifActionTextColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
-                    onUpdateSettings { copy(notifActionTextColorArgb = it) }
-                }
-                ColorSwatchPickerRow("Action Button Background", settings.notifActionBgColorArgb, DashboardDefaults.ACTION_BG_PRESETS) {
-                    onUpdateSettings { copy(notifActionBgColorArgb = it) }
+                ColorSwatchPickerRow("Action Button Text / Media Icon Color", activeScheme.notifActionTextColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) { c ->
+                    onUpdateSettings { updateColors(editingLightColors) { copy(notifActionTextColorArgb = c) } }
                 }
             }
 
@@ -297,8 +350,8 @@ fun WidgetSettingsTabContent(
                 SizeSliderRow("Count Text Size", "${settings.bottomBarTextSp}sp", settings.bottomBarTextSp.toFloat(), 8f..16f) {
                     onUpdateSettings { copy(bottomBarTextSp = it.roundToInt()) }
                 }
-                ColorSwatchPickerRow("Count & Icons Color", settings.bottomBarColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
-                    onUpdateSettings { copy(bottomBarColorArgb = it) }
+                ColorSwatchPickerRow("History & Settings Icons Color", activeScheme.bottomBarColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) { c ->
+                    onUpdateSettings { updateColors(editingLightColors) { copy(bottomBarColorArgb = c) } }
                 }
                 SizeSliderRow("Bottom Bar Icon Size", "${settings.bottomBarIconSizeDp}dp", settings.bottomBarIconSizeDp.toFloat(), 12f..28f) {
                     onUpdateSettings { copy(bottomBarIconSizeDp = it.roundToInt()) }

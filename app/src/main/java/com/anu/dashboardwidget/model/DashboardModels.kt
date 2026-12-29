@@ -130,16 +130,19 @@ object DashboardDefaults {
         0xFF22D3EE.toInt()  // Cyan
     )
 
-    val ACTION_BG_PRESETS: List<Int> = listOf(
-        0x26FFFFFF.toInt(), // Frost Light
-        0x220F172A.toInt(), // Frost Dark
-        0x3D5B9BFF.toInt(), // Cobalt Tint
-        0x3D10B981.toInt(), // Emerald Tint
-        0x3DF59E0B.toInt(), // Amber Tint
-        0x3DF43F5E.toInt(), // Rose Tint
-        0x3D8B5CF6.toInt(), // Violet Tint
-        0xCC1E293B.toInt(), // Solid Slate
-        0xE6F8FAFC.toInt()  // Solid White
+    val SURFACE_COLOR_PRESETS: List<Int> = listOf(
+        0xFF000000.toInt(), // True Black
+        0xFF0F172A.toInt(), // Midnight Slate
+        0xFF141822.toInt(), // Carbon Dark
+        0xFF1E293B.toInt(), // Charcoal Blue
+        0xFF1E1B4B.toInt(), // Deep Indigo
+        0xFF064E3B.toInt(), // Forest Dark
+        0xFFFFFFFF.toInt(), // Pure White
+        0xFFF4F7FC.toInt(), // Ice White
+        0xFFE2E8F0.toInt(), // Cool Gray
+        0xFFFEF3C7.toInt(), // Warm Cream
+        0xFFDBEAFE.toInt(), // Soft Sky
+        0xFFDCFCE7.toInt()  // Mint Tint
     )
 
     // Individual image/icon size defaults (dp)
@@ -239,6 +242,23 @@ data class NotificationRule(
 
 @Immutable
 @Serializable
+data class WidgetColorScheme(
+    val widgetBgColorArgb: Int? = null,
+    val cardBgColorArgb: Int? = null,
+    val bottomBarBgColorArgb: Int? = null,
+    val weatherTempColorArgb: Int? = null,
+    val weatherInfoColorArgb: Int? = null,
+    val calendarDateColorArgb: Int? = null,
+    val calendarEventColorArgb: Int? = null,
+    val notifTitleColorArgb: Int? = null,
+    val notifBodyColorArgb: Int? = null,
+    val notifMetaColorArgb: Int? = null,
+    val notifActionTextColorArgb: Int? = null,
+    val bottomBarColorArgb: Int? = null
+)
+
+@Immutable
+@Serializable
 data class DashboardSettings(
     val showWeatherSection: Boolean = true,
     val showCalendarSection: Boolean = true,
@@ -286,17 +306,9 @@ data class DashboardSettings(
     val notifMetaTextSp: Int = DashboardDefaults.DEFAULT_NOTIF_META_SP,
     val notifActionTextSp: Int = DashboardDefaults.DEFAULT_NOTIF_ACTION_SP,
     val bottomBarTextSp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_SP,
-    // Individual text & action button colors (null = Auto theme color)
-    val weatherTempColorArgb: Int? = null,
-    val weatherInfoColorArgb: Int? = null,
-    val calendarDateColorArgb: Int? = null,
-    val calendarEventColorArgb: Int? = null,
-    val notifTitleColorArgb: Int? = null,
-    val notifBodyColorArgb: Int? = null,
-    val notifMetaColorArgb: Int? = null,
-    val notifActionTextColorArgb: Int? = null,
-    val notifActionBgColorArgb: Int? = null,
-    val bottomBarColorArgb: Int? = null,
+    // Separate customizable color schemes for Dark/AMOLED mode and Light mode
+    val darkColors: WidgetColorScheme = WidgetColorScheme(),
+    val lightColors: WidgetColorScheme = WidgetColorScheme(),
     // Individual image/icon sizes (dp)
     val weatherIconSizeDp: Int = DashboardDefaults.DEFAULT_WEATHER_ICON_DP,
     val calendarIconSizeDp: Int = DashboardDefaults.DEFAULT_CALENDAR_ICON_DP,
@@ -382,18 +394,23 @@ data class DashboardSettings(
         bottomBarIconSizeDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP
     )
 
-    fun resetColorsToDefaults(): DashboardSettings = copy(
-        weatherTempColorArgb = null,
-        weatherInfoColorArgb = null,
-        calendarDateColorArgb = null,
-        calendarEventColorArgb = null,
-        notifTitleColorArgb = null,
-        notifBodyColorArgb = null,
-        notifMetaColorArgb = null,
-        notifActionTextColorArgb = null,
-        notifActionBgColorArgb = null,
-        bottomBarColorArgb = null
-    )
+    fun activeColors(isLight: Boolean): WidgetColorScheme =
+        if (isLight) lightColors else darkColors
+
+    fun updateColors(
+        forLight: Boolean,
+        transform: WidgetColorScheme.() -> WidgetColorScheme
+    ): DashboardSettings = if (forLight) {
+        copy(lightColors = lightColors.transform())
+    } else {
+        copy(darkColors = darkColors.transform())
+    }
+
+    fun resetColorsToDefaults(forLight: Boolean? = null): DashboardSettings = when (forLight) {
+        true -> copy(lightColors = WidgetColorScheme())
+        false -> copy(darkColors = WidgetColorScheme())
+        null -> copy(darkColors = WidgetColorScheme(), lightColors = WidgetColorScheme())
+    }
 
     fun isWeatherInfoEnabled(field: WeatherInfoField): Boolean = when (field) {
         WeatherInfoField.CONDITION -> showCondition

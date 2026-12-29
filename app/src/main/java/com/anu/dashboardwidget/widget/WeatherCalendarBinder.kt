@@ -2,6 +2,7 @@ package com.anu.dashboardwidget.widget
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Build
 import android.text.format.DateFormat
 import android.util.TypedValue
@@ -14,21 +15,22 @@ import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import com.anu.dashboardwidget.model.WeatherInfoField
 import com.anu.dashboardwidget.model.WeatherSnapshot
 import com.anu.dashboardwidget.model.WeatherUiState
+import com.anu.dashboardwidget.model.WidgetThemeMode
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
 internal object WidgetCardDrawables {
     private fun snapRadius(dp: Int): Int = ((dp.coerceIn(0, 28) + 2) / 4) * 4
 
-    fun notifFill(isLight: Boolean, radiusDp: Int): Int = when (snapRadius(radiusDp)) {
-        0 -> if (isLight) R.drawable.widget_card_fill_light_r0 else R.drawable.widget_card_fill_dark_r0
-        4 -> if (isLight) R.drawable.widget_card_fill_light_r4 else R.drawable.widget_card_fill_dark_r4
-        8 -> if (isLight) R.drawable.widget_card_fill_light_r8 else R.drawable.widget_card_fill_dark_r8
-        12 -> if (isLight) R.drawable.widget_card_fill_light_r12 else R.drawable.widget_card_fill_dark_r12
-        16 -> if (isLight) R.drawable.widget_card_fill_light_r16 else R.drawable.widget_card_fill_dark_r16
-        20 -> if (isLight) R.drawable.widget_card_fill_light_r20 else R.drawable.widget_card_fill_dark_r20
-        24 -> if (isLight) R.drawable.widget_card_fill_light_r24 else R.drawable.widget_card_fill_dark_r24
-        else -> if (isLight) R.drawable.widget_card_fill_light_r28 else R.drawable.widget_card_fill_dark_r28
+    fun solidCard(radiusDp: Int): Int = when (snapRadius(radiusDp)) {
+        0 -> R.drawable.widget_card_solid_r0
+        4 -> R.drawable.widget_card_solid_r4
+        8 -> R.drawable.widget_card_solid_r8
+        12 -> R.drawable.widget_card_solid_r12
+        16 -> R.drawable.widget_card_solid_r16
+        20 -> R.drawable.widget_card_solid_r20
+        24 -> R.drawable.widget_card_solid_r24
+        else -> R.drawable.widget_card_solid_r28
     }
 
     fun notifBorder(radiusDp: Int): Int = when (snapRadius(radiusDp)) {
@@ -42,15 +44,36 @@ internal object WidgetCardDrawables {
         else -> R.drawable.widget_card_border_r28
     }
 
-    fun weatherCalendarFill(isLight: Boolean, radiusDp: Int): Int = when (snapRadius(radiusDp)) {
-        0 -> if (isLight) R.drawable.widget_wc_card_light_r0 else R.drawable.widget_wc_card_dark_r0
-        4 -> if (isLight) R.drawable.widget_wc_card_light_r4 else R.drawable.widget_wc_card_dark_r4
-        8 -> if (isLight) R.drawable.widget_wc_card_light_r8 else R.drawable.widget_wc_card_dark_r8
-        12 -> if (isLight) R.drawable.widget_wc_card_light_r12 else R.drawable.widget_wc_card_dark_r12
-        16 -> if (isLight) R.drawable.widget_wc_card_light_r16 else R.drawable.widget_wc_card_dark_r16
-        20 -> if (isLight) R.drawable.widget_wc_card_light_r20 else R.drawable.widget_wc_card_dark_r20
-        24 -> if (isLight) R.drawable.widget_wc_card_light_r24 else R.drawable.widget_wc_card_dark_r24
-        else -> if (isLight) R.drawable.widget_wc_card_light_r28 else R.drawable.widget_wc_card_dark_r28
+    fun resolveCardFillArgb(
+        settings: DashboardSettings,
+        isLight: Boolean,
+        isWeatherCard: Boolean
+    ): Int {
+        val custom = settings.activeColors(isLight).cardBgColorArgb
+        if (custom != null) {
+            val alpha = if (settings.showWidgetBackground) 0xCC else 0xE2
+            return (alpha shl 24) or (custom and 0x00FFFFFF)
+        }
+        return if (!settings.showWidgetBackground) {
+            // Standalone frosted surface directly on wallpaper so cards never turn washed-out/broken
+            when {
+                isLight -> 0xEDF4F7FC.toInt()
+                settings.themeMode == WidgetThemeMode.AMOLED -> 0xEB000000.toInt()
+                else -> 0xDB141822.toInt()
+            }
+        } else {
+            if (isLight) {
+                if (isWeatherCard) 0xB8FFFFFF.toInt() else 0xCCFFFFFF.toInt()
+            } else {
+                if (isWeatherCard) 0x16FFFFFF else 0x1CFFFFFF
+            }
+        }
+    }
+
+    fun applyCardFill(rv: RemoteViews, viewId: Int, radiusDp: Int, fillArgb: Int) {
+        rv.setImageViewResource(viewId, solidCard(radiusDp))
+        rv.setInt(viewId, "setColorFilter", fillArgb or (0xFF shl 24))
+        rv.setInt(viewId, "setImageAlpha", Color.alpha(fillArgb))
     }
 }
 
@@ -116,22 +139,26 @@ internal object WeatherCalendarBinder {
         isLight: Boolean,
         bindClick: (viewId: Int, intent: Intent, reqOffset: Int, isActivity: Boolean) -> Unit
     ) {
+        val scheme = settings.activeColors(isLight)
         val defaultPrimary = if (isLight) 0xFF0F172A.toInt() else 0xFFF8FAFC.toInt()
         val defaultSecondary = if (isLight) 0xFF334155.toInt() else 0xFFCBD5E1.toInt()
         val defaultMuted = if (isLight) 0xFF64748B.toInt() else 0xFF94A3B8.toInt()
         val dividerColor = if (isLight) 0x220F172A else 0x28FFFFFF
         val accentColor = settings.accentOption.colorArgb
 
-        val weatherTempColor = settings.weatherTempColorArgb ?: defaultPrimary
-        val weatherInfoColor = settings.weatherInfoColorArgb
-        val calendarDateColor = settings.calendarDateColorArgb ?: defaultPrimary
-        val calendarEventColor = settings.calendarEventColorArgb ?: defaultPrimary
-        val calendarTimeColor = settings.calendarEventColorArgb?.let { (it and 0x00FFFFFF) or (0xBF shl 24) } ?: defaultMuted
+        val weatherTempColor = scheme.weatherTempColorArgb ?: defaultPrimary
+        val weatherInfoColor = scheme.weatherInfoColorArgb
+        val calendarDateColor = scheme.calendarDateColorArgb ?: defaultPrimary
+        val calendarEventColor = scheme.calendarEventColorArgb ?: defaultPrimary
+        val calendarTimeColor = scheme.calendarEventColorArgb?.let { (it and 0x00FFFFFF) or (0xBF shl 24) } ?: defaultMuted
 
-        rv.setImageViewResource(
-            R.id.wc_card_bg,
-            WidgetCardDrawables.weatherCalendarFill(isLight, settings.cardCornerRadiusDp)
-        )
+        val cardFillArgb = WidgetCardDrawables.resolveCardFillArgb(settings, isLight, isWeatherCard = true)
+        WidgetCardDrawables.applyCardFill(rv, R.id.wc_card_bg, settings.cardCornerRadiusDp, cardFillArgb)
+        rv.setImageViewResource(R.id.wc_card_border, WidgetCardDrawables.notifBorder(settings.cardCornerRadiusDp))
+        val wcBorderColor = if (isLight) 0xFF0F172A.toInt() else 0xFFFFFFFF.toInt()
+        val wcBorderAlpha = if (settings.showWidgetBackground) 0x28 else 0x3A
+        rv.setInt(R.id.wc_card_border, "setColorFilter", wcBorderColor)
+        rv.setInt(R.id.wc_card_border, "setImageAlpha", wcBorderAlpha)
 
         val showWeather = settings.showWeatherSection
         val showCalendar = settings.showCalendarSection
@@ -249,7 +276,7 @@ internal object WeatherCalendarBinder {
             val calTimeSp = (calEventSp - 1f).coerceAtLeast(8f)
             val calIconDp = settings.calendarIconSizeDp.toFloat()
 
-            rv.setInt(R.id.wc_cal_icon, "setColorFilter", settings.calendarDateColorArgb ?: accentColor)
+            rv.setInt(R.id.wc_cal_icon, "setColorFilter", scheme.calendarDateColorArgb ?: accentColor)
             rv.setTextViewText(R.id.wc_cal_date, CalendarRepository.formatDayMonthDay(LocalDate.now()))
             rv.setTextColor(R.id.wc_cal_date, calendarDateColor)
 

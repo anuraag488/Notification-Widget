@@ -45,11 +45,11 @@ object DashboardWidgetUpdater {
         val mgr = AppWidgetManager.getInstance(appCtx)
         val ids = getWidgetIds(appCtx)
         if (ids.isEmpty()) return
-        if (notifyListDataChanged) {
-            mgr.notifyAppWidgetViewDataChanged(ids, R.id.widget_notifications_list)
-        }
         ids.forEach { id ->
             DashboardWidgetProvider.updateSingleWidget(appCtx, mgr, id)
+        }
+        if (notifyListDataChanged) {
+            mgr.notifyAppWidgetViewDataChanged(ids, R.id.widget_notifications_list)
         }
     }
 

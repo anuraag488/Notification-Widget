@@ -374,12 +374,22 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Bottom Action Bar (Reply + Up to 3 Standard Notification Actions) -->
+        <!-- Subtle Divider Line before Notification Action Buttons -->
+        <ImageView
+            android:id="@+id/row_actions_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="4dp"
+            android:background="#26FFFFFF"
+            android:contentDescription="@null"
+            android:visibility="gone" />
+
+        <!-- Bottom Action Bar (Reply + Up to 3 Backgroundless Text Action Buttons) -->
         <LinearLayout
             android:id="@+id/row_actions_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:visibility="gone">
@@ -388,12 +398,12 @@
                 android:id="@+id/row_btn_reply"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/widget_chip_bg"
-                android:paddingHorizontal="8dp"
+                android:layout_marginEnd="14dp"
+                android:background="@android:color/transparent"
+                android:paddingHorizontal="2dp"
                 android:paddingVertical="3dp"
                 android:text="Reply"
-                android:textColor="#FF93C5FD"
+                android:textColor="#FFF8FAFC"
                 android:textSize="10sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
@@ -402,44 +412,47 @@
                 android:id="@+id/row_btn_action1"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/widget_chip_bg"
+                android:layout_marginEnd="14dp"
+                android:background="@android:color/transparent"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:maxWidth="115dp"
-                android:paddingHorizontal="8dp"
+                android:maxWidth="120dp"
+                android:paddingHorizontal="2dp"
                 android:paddingVertical="3dp"
                 android:textColor="#FFF8FAFC"
                 android:textSize="10sp"
+                android:textStyle="bold"
                 android:visibility="gone" />
 
             <TextView
                 android:id="@+id/row_btn_action2"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/widget_chip_bg"
+                android:layout_marginEnd="14dp"
+                android:background="@android:color/transparent"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:maxWidth="115dp"
-                android:paddingHorizontal="8dp"
+                android:maxWidth="120dp"
+                android:paddingHorizontal="2dp"
                 android:paddingVertical="3dp"
                 android:textColor="#FFF8FAFC"
                 android:textSize="10sp"
+                android:textStyle="bold"
                 android:visibility="gone" />
 
             <TextView
                 android:id="@+id/row_btn_action3"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/widget_chip_bg"
+                android:background="@android:color/transparent"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:maxWidth="105dp"
-                android:paddingHorizontal="8dp"
+                android:maxWidth="110dp"
+                android:paddingHorizontal="2dp"
                 android:paddingVertical="3dp"
                 android:textColor="#FFF8FAFC"
                 android:textSize="10sp"
+                android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>

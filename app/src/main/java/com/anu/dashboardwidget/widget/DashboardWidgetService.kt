@@ -133,8 +133,9 @@ private class DashboardUnifiedListFactory(
 
     private fun bindMoreNotificationsRow(hiddenCount: Int, isLight: Boolean): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_item_notifications_more)
+        val scheme = settings.activeColors(isLight)
         val defaultMuted = if (isLight) 0xFF475569.toInt() else 0xFFB8C4D8.toInt()
-        val textColor = settings.notifMetaColorArgb ?: defaultMuted
+        val textColor = scheme.notifMetaColorArgb ?: defaultMuted
         val label = "$hiddenCount more notification${if (hiddenCount == 1) "" else "s"}"
         rv.setTextViewText(R.id.nm_text, label)
         rv.setTextColor(R.id.nm_text, textColor)
@@ -148,8 +149,9 @@ private class DashboardUnifiedListFactory(
 
     private fun bindNotificationsEmptyRow(isLight: Boolean): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_item_notifications_empty)
+        val scheme = settings.activeColors(isLight)
         val defaultMuted = if (isLight) 0xFF64748B.toInt() else 0xFF94A3B8.toInt()
-        rv.setTextColor(R.id.ne_text, settings.notifBodyColorArgb ?: defaultMuted)
+        rv.setTextColor(R.id.ne_text, scheme.notifBodyColorArgb ?: defaultMuted)
         WidgetScaleHelper.setTextSp(rv, R.id.ne_text, settings.notifBodyTextSp.toFloat())
         rv.setTextViewText(
             R.id.ne_text,
@@ -167,16 +169,18 @@ private class DashboardUnifiedListFactory(
     private fun bindNotificationCardRow(item: ActiveNotificationItem, isLight: Boolean): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_notification_row)
 
+        val scheme = settings.activeColors(isLight)
         val defaultPrimary = if (isLight) 0xFF0F172A.toInt() else 0xFFF8FAFC.toInt()
         val defaultSecondary = if (isLight) 0xFF475569.toInt() else 0xFFCBD5E1.toInt()
         val defaultMuted = if (isLight) 0xFF64748B.toInt() else 0xFF94A3B8.toInt()
+        val actionDividerColor = if (isLight) 0x220F172A else 0x26FFFFFF
         val accentColor = settings.accentOption.colorArgb
 
-        val titleColor = settings.notifTitleColorArgb ?: defaultPrimary
-        val bodyColor = settings.notifBodyColorArgb ?: defaultSecondary
-        val metaColor = settings.notifMetaColorArgb ?: defaultMuted
-        // Action buttons NEVER use notification color — only user's action button color or theme primary!
-        val actionTextColor = settings.notifActionTextColorArgb ?: defaultPrimary
+        val titleColor = scheme.notifTitleColorArgb ?: defaultPrimary
+        val bodyColor = scheme.notifBodyColorArgb ?: defaultSecondary
+        val metaColor = scheme.notifMetaColorArgb ?: defaultMuted
+        // Action buttons NEVER use notification color — only user's Light/Dark action color or theme primary
+        val actionTextColor = scheme.notifActionTextColorArgb ?: defaultPrimary
 
         val titleSp = settings.notifTitleTextSp.toFloat()
         val bodySp = settings.notifBodyTextSp.toFloat()
@@ -187,8 +191,9 @@ private class DashboardUnifiedListFactory(
         val largeIconDp = settings.notifLargeIconSizeDp.toFloat()
         val bigPicHeightDp = settings.notifBigPictureHeightDp.toFloat()
 
-        // Card fill + colored border using crisp corner-radius drawables
-        rv.setImageViewResource(R.id.row_card_bg, WidgetCardDrawables.notifFill(isLight, settings.cardCornerRadiusDp))
+        // Card fill (handles custom Light/Dark card color + standalone frosted surface when widget bg is disabled)
+        val cardFillArgb = WidgetCardDrawables.resolveCardFillArgb(settings, isLight, isWeatherCard = false)
+        WidgetCardDrawables.applyCardFill(rv, R.id.row_card_bg, settings.cardCornerRadiusDp, cardFillArgb)
         rv.setImageViewResource(R.id.row_card_border, WidgetCardDrawables.notifBorder(settings.cardCornerRadiusDp))
 
         val rawBorderColor = item.ruleHighlightColorArgb
@@ -216,7 +221,7 @@ private class DashboardUnifiedListFactory(
         rv.setTextViewText(R.id.row_app_name, appHeader)
         rv.setTextColor(
             R.id.row_app_name,
-            settings.notifMetaColorArgb ?: if (item.isRulePinned || item.callInfo != null) visibleBorderColor else defaultMuted
+            scheme.notifMetaColorArgb ?: if (item.isRulePinned || item.callInfo != null) visibleBorderColor else defaultMuted
         )
         WidgetScaleHelper.setTextSp(rv, R.id.row_app_name, metaSp)
 
@@ -228,7 +233,7 @@ private class DashboardUnifiedListFactory(
             rv.setViewVisibility(R.id.row_time, View.GONE)
             rv.setChronometer(R.id.row_chronometer, baseElapsed, null, true)
             rv.setChronometerCountDown(R.id.row_chronometer, chrono.isCountDown)
-            rv.setTextColor(R.id.row_chronometer, settings.notifMetaColorArgb ?: visibleBorderColor)
+            rv.setTextColor(R.id.row_chronometer, scheme.notifMetaColorArgb ?: visibleBorderColor)
             WidgetScaleHelper.setTextSp(rv, R.id.row_chronometer, metaSp)
         } else {
             rv.setViewVisibility(R.id.row_chronometer, View.GONE)
@@ -370,16 +375,16 @@ private class DashboardUnifiedListFactory(
             rv.setViewVisibility(R.id.row_progress_section, View.GONE)
         }
 
-        // Media Playback Controls Bar: 100% ICON-ONLY buttons, using action button colors (never notification color)
+        // Media Playback Controls Bar: 100% ICON-ONLY buttons
         if (item.isMedia && settings.showNotificationActions) {
             val isPlaying = mediaProg?.isPlaying == true
             val mediaBtnDp = (pillIconDp + 8f).coerceIn(22f, 40f)
             val playBtnDp = (pillIconDp + 12f).coerceIn(26f, 44f)
 
             rv.setViewVisibility(R.id.row_media_controls_bar, View.VISIBLE)
-            applyMediaPillBackground(rv, R.id.row_media_prev, isLight)
-            applyMediaPillBackground(rv, R.id.row_media_play_pause, isLight)
-            applyMediaPillBackground(rv, R.id.row_media_next, isLight)
+            rv.setInt(R.id.row_media_prev, "setBackgroundResource", pillBg)
+            rv.setInt(R.id.row_media_play_pause, "setBackgroundResource", pillBg)
+            rv.setInt(R.id.row_media_next, "setBackgroundResource", pillBg)
 
             rv.setInt(R.id.row_media_prev, "setColorFilter", actionTextColor)
             rv.setImageViewResource(
@@ -415,7 +420,6 @@ private class DashboardUnifiedListFactory(
                 }
             )
 
-            // Up to 2 extra non-transport media actions rendered strictly as ICONS (extracted icon or vector fallback)
             val extraMediaIndices = item.actions.indices.filter { idx ->
                 val act = item.actions[idx]
                 !act.hasRemoteInput &&
@@ -432,7 +436,7 @@ private class DashboardUnifiedListFactory(
                 if (actIdx != null) {
                     val act = item.actions[actIdx]
                     rv.setViewVisibility(extraSlots[slot], View.VISIBLE)
-                    applyMediaPillBackground(rv, extraSlots[slot], isLight)
+                    rv.setInt(extraSlots[slot], "setBackgroundResource", pillBg)
                     if (act.iconBitmap != null) {
                         rv.setImageViewBitmap(extraSlots[slot], act.iconBitmap)
                     } else {
@@ -456,7 +460,7 @@ private class DashboardUnifiedListFactory(
             rv.setViewVisibility(R.id.row_media_controls_bar, View.GONE)
         }
 
-        // CallStyle Actions Bar (Answer / Decline / Hang Up)
+        // CallStyle Actions Bar
         val callInfo = item.callInfo
         val hasCallButtons = callInfo != null && (callInfo.answerIntent != null || callInfo.declineIntent != null || callInfo.hangUpIntent != null)
         if (hasCallButtons && callInfo != null) {
@@ -504,7 +508,7 @@ private class DashboardUnifiedListFactory(
             }
         )
 
-        // Bottom standard action buttons (NEVER use notification color; use user's action button size & colors)
+        // Bottom standard action buttons: Divider Line + Backgroundless Text Buttons
         val showStandardActions = settings.showNotificationActions && !item.isMedia && !hasCallButtons
         val replyIdx = if (showStandardActions) item.actions.indexOfFirst { it.hasRemoteInput } else -1
         val nonReplyIndices = if (showStandardActions) {
@@ -514,12 +518,15 @@ private class DashboardUnifiedListFactory(
         }
 
         if (replyIdx < 0 && nonReplyIndices.isEmpty()) {
+            rv.setViewVisibility(R.id.row_actions_divider, View.GONE)
             rv.setViewVisibility(R.id.row_actions_bar, View.GONE)
         } else {
+            rv.setViewVisibility(R.id.row_actions_divider, View.VISIBLE)
+            rv.setInt(R.id.row_actions_divider, "setBackgroundColor", actionDividerColor)
             rv.setViewVisibility(R.id.row_actions_bar, View.VISIBLE)
+
             if (replyIdx >= 0) {
                 rv.setViewVisibility(R.id.row_btn_reply, View.VISIBLE)
-                applyActionChipBackground(rv, R.id.row_btn_reply, isLight)
                 rv.setTextColor(R.id.row_btn_reply, actionTextColor)
                 WidgetScaleHelper.setTextSp(rv, R.id.row_btn_reply, actionSp)
                 rv.setOnClickFillInIntent(
@@ -540,7 +547,6 @@ private class DashboardUnifiedListFactory(
                 if (actIdx != null) {
                     val act = item.actions[actIdx]
                     rv.setViewVisibility(actionViewIds[slot], View.VISIBLE)
-                    applyActionChipBackground(rv, actionViewIds[slot], isLight)
                     rv.setTextViewText(actionViewIds[slot], act.title)
                     rv.setTextColor(actionViewIds[slot], actionTextColor)
                     WidgetScaleHelper.setTextSp(rv, actionViewIds[slot], actionSp)
@@ -559,40 +565,6 @@ private class DashboardUnifiedListFactory(
         }
 
         return rv
-    }
-
-    private fun applyActionChipBackground(rv: RemoteViews, viewId: Int, isLight: Boolean) {
-        val customBg = settings.notifActionBgColorArgb
-        if (customBg != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            rv.setInt(viewId, "setBackgroundResource", R.drawable.widget_chip_solid)
-            rv.setColorStateList(viewId, "setBackgroundTintList", ColorStateList.valueOf(customBg))
-        } else {
-            rv.setInt(
-                viewId,
-                "setBackgroundResource",
-                if (isLight) R.drawable.widget_chip_bg_light else R.drawable.widget_chip_bg
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                rv.setColorStateList(viewId, "setBackgroundTintList", null)
-            }
-        }
-    }
-
-    private fun applyMediaPillBackground(rv: RemoteViews, viewId: Int, isLight: Boolean) {
-        val customBg = settings.notifActionBgColorArgb
-        if (customBg != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            rv.setInt(viewId, "setBackgroundResource", R.drawable.widget_pill_solid)
-            rv.setColorStateList(viewId, "setBackgroundTintList", ColorStateList.valueOf(customBg))
-        } else {
-            rv.setInt(
-                viewId,
-                "setBackgroundResource",
-                if (isLight) R.drawable.widget_pill_bg_light else R.drawable.widget_pill_bg_dark
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                rv.setColorStateList(viewId, "setBackgroundTintList", null)
-            }
-        }
     }
 
     private fun resolveFallbackMediaIconRes(title: String): Int {

@@ -173,24 +173,32 @@ fun OverviewTabContent(
                 }
             }
 
+            val isLightPreview = DashboardWidgetProvider.resolveIsLight(context, settings.themeMode)
+            val scheme = settings.activeColors(isLightPreview)
             val cardCorner = settings.cardCornerRadiusDp.dp
-            val weatherTempColor = settings.weatherTempColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
-            val weatherInfoColor = settings.weatherInfoColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
-            val calDateColor = settings.calendarDateColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
-            val calEventColor = settings.calendarEventColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
-            val notifTitleColor = settings.notifTitleColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
-            val notifBodyColor = settings.notifBodyColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
-            val notifMetaColor = settings.notifMetaColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
-            val barColor = settings.bottomBarColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
+            val redAccent = if (isLightPreview) Color(0xFFDC2626) else Color(0xFFF87171)
+
+            val weatherTempColor = scheme.weatherTempColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
+            val weatherInfoColor = scheme.weatherInfoColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
+            val calDateColor = scheme.calendarDateColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
+            val calEventColor = scheme.calendarEventColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
+            val notifTitleColor = scheme.notifTitleColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
+            val notifBodyColor = scheme.notifBodyColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
+            val notifMetaColor = scheme.notifMetaColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
+            val actionTextColor = scheme.notifActionTextColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
+            val barColor = scheme.bottomBarColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
+            val previewCardBg = scheme.cardBgColorArgb?.let { Color(it).copy(alpha = 0.80f) }
+                ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (settings.showWidgetBackground) 0.45f else 0.85f)
+            val previewBarBg = scheme.bottomBarBgColorArgb?.let { Color(it).copy(alpha = 0.85f) }
+                ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (settings.showWidgetBackground) 0.55f else 0.90f)
 
             if (settings.showWeatherSection || settings.showCalendarSection) {
-                val isLightPreview = DashboardWidgetProvider.resolveIsLight(context, settings.themeMode)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min)
                         .clip(RoundedCornerShape(cardCorner))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                        .background(previewCardBg)
                         .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(cardCorner))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -277,7 +285,7 @@ fun OverviewTabContent(
                                 Icon(
                                     painterResource(R.drawable.ic_calendar),
                                     contentDescription = null,
-                                    tint = settings.calendarDateColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.primary,
+                                    tint = scheme.calendarDateColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(settings.calendarIconSizeDp.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
@@ -381,7 +389,7 @@ fun OverviewTabContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(cardCorner))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                .background(previewCardBg)
                                 .border(1.5.dp, borderColor.copy(alpha = 0.85f), RoundedCornerShape(cardCorner))
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -397,7 +405,7 @@ fun OverviewTabContent(
                                 Text(
                                     text = "${if (item.isRulePinned) "★ " else ""}${item.appName}",
                                     fontSize = settings.notifMetaTextSp.sp,
-                                    color = settings.notifMetaColorArgb?.let { Color(it) }
+                                    color = scheme.notifMetaColorArgb?.let { Color(it) }
                                         ?: if (item.isRulePinned) borderColor else notifMetaColor,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -441,6 +449,24 @@ fun OverviewTabContent(
                                     modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp))
                                 )
                             }
+                            if (settings.showNotificationActions && !item.isMedia && item.actions.isNotEmpty()) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                    modifier = Modifier.padding(top = 3.dp, bottom = 1.dp)
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    item.actions.take(3).forEach { act ->
+                                        Text(
+                                            text = if (act.hasRemoteInput) "Reply" else act.title,
+                                            fontSize = settings.notifActionTextSp.sp,
+                                            color = actionTextColor,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -456,46 +482,47 @@ fun OverviewTabContent(
                 }
             }
 
-            // Centered Count + Icons-Only Bottom Bar Preview
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
+            // Centered Non-Full-Width Pill Bottom Bar Preview (Red count with no bg + Red Clear all + icons)
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                contentAlignment = Alignment.Center
             ) {
-                if (settings.showNotificationsSection) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(previewBarBg)
+                        .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 14.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (settings.showNotificationsSection) {
                         Text(
                             text = "$totalNotificationCount",
                             fontSize = settings.bottomBarTextSp.sp,
-                            color = barColor,
+                            color = redAccent,
                             fontWeight = FontWeight.Bold
+                        )
+                        Icon(
+                            painterResource(R.drawable.ic_clear_all),
+                            contentDescription = "Clear all",
+                            tint = redAccent,
+                            modifier = Modifier.size(settings.bottomBarIconSizeDp.dp)
                         )
                     }
                     Icon(
-                        painterResource(R.drawable.ic_clear_all),
-                        contentDescription = "Clear all",
+                        painterResource(R.drawable.ic_history),
+                        contentDescription = "History",
+                        tint = barColor,
+                        modifier = Modifier.size(settings.bottomBarIconSizeDp.dp)
+                    )
+                    Icon(
+                        painterResource(R.drawable.ic_settings),
+                        contentDescription = "Settings",
                         tint = barColor,
                         modifier = Modifier.size(settings.bottomBarIconSizeDp.dp)
                     )
                 }
-                Icon(
-                    painterResource(R.drawable.ic_history),
-                    contentDescription = "History",
-                    tint = barColor,
-                    modifier = Modifier.size(settings.bottomBarIconSizeDp.dp)
-                )
-                Icon(
-                    painterResource(R.drawable.ic_settings),
-                    contentDescription = "Settings",
-                    tint = barColor,
-                    modifier = Modifier.size(settings.bottomBarIconSizeDp.dp)
-                )
             }
         }
     }
