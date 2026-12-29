@@ -62,6 +62,14 @@ internal object WidgetThemeColor {
         }
     }
 
+    fun clearColorFilter(rv: RemoteViews, viewId: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            rv.setColorInt(viewId, "setColorFilter", Color.TRANSPARENT, Color.TRANSPARENT)
+        } else {
+            rv.setInt(viewId, "setColorFilter", Color.TRANSPARENT)
+        }
+    }
+
     fun setBackgroundColor(
         rv: RemoteViews,
         viewId: Int,

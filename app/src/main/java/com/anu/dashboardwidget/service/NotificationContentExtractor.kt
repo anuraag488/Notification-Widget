@@ -364,50 +364,87 @@ internal object NotificationContentExtractor {
     private fun inspectActionIconBitmap(bitmap: Bitmap): ActionIconAnalysis {
         val w = bitmap.width
         val h = bitmap.height
-        if (w < 4 || h < 4 || bitmap.isRecycled) return ActionIconAnalysis(false, true)
+        if (w < 4 || h < 4 || bitmap.isRecycled) return ActionIconAnalysis(false, false)
         val total = w * h
         val pixels = IntArray(total)
         try {
             bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
-            return ActionIconAnalysis(false, true)
+            return ActionIconAnalysis(false, false)
         }
 
         var visibleCount = 0
-        var colorfulCount = 0
-        var minHue = 360f
-        var maxHue = 0f
-        var hasHighSat = false
+        var coloredCount = 0
+        var opaqueCount = 0
+        val lumBins = IntArray(16)
         val hsv = FloatArray(3)
-        val step = if (total > 1600) 2 else 1
-        var i = 0
-        while (i < total) {
-            val px = pixels[i]
-            i += step
+
+        for (px in pixels) {
             val a = Color.alpha(px)
-            if (a < 32) continue
+            if (a < 24) continue
             visibleCount++
-            if (a < 96) continue
-            Color.RGBToHSV(Color.red(px), Color.green(px), Color.blue(px), hsv)
-            if (hsv[1] >= 0.22f && hsv[2] >= 0.15f) {
-                colorfulCount++
-                hasHighSat = true
-                if (hsv[0] < minHue) minHue = hsv[0]
-                if (hsv[0] > maxHue) maxHue = hsv[0]
+
+            val r = Color.red(px)
+            val g = Color.green(px)
+            val b = Color.blue(px)
+
+            if (a >= 64) {
+                val cMax = max(r, max(g, b))
+                val cMin = min(r, min(g, b))
+                if (cMax - cMin >= 36) {
+                    Color.RGBToHSV(r, g, b, hsv)
+                    if (hsv[1] >= 0.24f && hsv[2] >= 0.14f) {
+                        coloredCount++
+                    }
+                }
+            }
+
+            if (a >= 200) {
+                opaqueCount++
+                val lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+                val bin = (lum * 16f).toInt().coerceIn(0, 15)
+                lumBins[bin]++
             }
         }
 
-        val sampledTotal = (total + step - 1) / step
-        if (visibleCount < (sampledTotal / 120).coerceAtLeast(3)) {
-            return ActionIconAnalysis(false, true)
+        if (visibleCount < (total / 120).coerceAtLeast(3)) {
+            return ActionIconAnalysis(false, false)
         }
 
-        // Treat grayscale / near-neutral / single-hue icons as tintable monochrome so they stay legible in Light & Dark modes.
-        val multiColor = hasHighSat &&
-            colorfulCount > visibleCount * 0.12f &&
-            ((maxHue - minHue) > 28f && (360f - (maxHue - minHue)) > 28f)
-        return ActionIconAnalysis(hasVisiblePixels = true, isMonochrome = !multiColor)
+        // Preserve any icon with intentional color (single-hue brand/semantic colors or multi-color) untinted.
+        val hasColor = coloredCount >= (visibleCount * 0.04f).toInt().coerceAtLeast(3)
+        if (hasColor) {
+            return ActionIconAnalysis(hasVisiblePixels = true, isMonochrome = false)
+        }
+
+        // Also preserve two-tone / shaded grayscale icons (e.g., white glyph inside a dark circle)
+        // so SRC_ATOP tinting does not flatten them into a solid blob.
+        var isFlatSingleShade = true
+        if (opaqueCount >= 8) {
+            val trim = (opaqueCount * 0.02f).toInt().coerceAtLeast(1)
+            var acc = 0
+            var loBin = 0
+            for (bIdx in 0..15) {
+                acc += lumBins[bIdx]
+                if (acc >= trim) {
+                    loBin = bIdx
+                    break
+                }
+            }
+            acc = 0
+            var hiBin = 15
+            for (bIdx in 15 downTo 0) {
+                acc += lumBins[bIdx]
+                if (acc >= trim) {
+                    hiBin = bIdx
+                    break
+                }
+            }
+            isFlatSingleShade = (hiBin - loBin) <= 3
+        }
+
+        return ActionIconAnalysis(hasVisiblePixels = true, isMonochrome = isFlatSingleShade)
     }
 
     fun drawableToSquareBitmap(drawable: Drawable, sizePx: Int): Bitmap {
@@ -635,28 +672,35 @@ internal object NotificationContentExtractor {
         maxDimPx: Int,
         allowRgb565: Boolean = false
     ): Bitmap? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val type = runCatching { icon.type }.getOrDefault(-1)
-            if (type == Icon.TYPE_URI || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && type == Icon.TYPE_URI_ADAPTIVE_BITMAP)) {
-                runCatching { icon.uri }.getOrNull()?.let { uri ->
-                    decodeSafeUriBitmap(context, uri, maxDimPx, allowRgb565)?.let { return it }
-                }
-            }
-            if (type == Icon.TYPE_RESOURCE) {
-                val resId = runCatching { icon.resId }.getOrDefault(0)
-                val resPkg = runCatching { icon.resPackage }.getOrNull().orEmpty().ifBlank { sourcePkg }
-                if (resId != 0 && resPkg.isNotBlank()) {
-                    runCatching {
-                        context.packageManager.getResourcesForApplication(resPkg)
-                            .getDrawable(resId, null)
-                            ?.let { drawableToBitmapPreservingAspect(it, maxDimPx, allowRgb565) }
-                    }.getOrNull()?.let { return it }
-                }
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { icon.type }.getOrDefault(-1)
+        } else {
+            -1
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            (type == Icon.TYPE_URI || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && type == Icon.TYPE_URI_ADAPTIVE_BITMAP))
+        ) {
+            runCatching { icon.uri }.getOrNull()?.let { uri ->
+                decodeSafeUriBitmap(context, uri, maxDimPx, allowRgb565)?.let { return it }
             }
         }
-        return runCatching {
+        // Prefer icon.loadDrawable(context) first so any explicit Icon.setTint(...) set by the source app is preserved.
+        runCatching {
             icon.loadDrawable(context)?.let { drawableToBitmapPreservingAspect(it, maxDimPx, allowRgb565) }
-        }.getOrNull()
+        }.getOrNull()?.let { return it }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && type == Icon.TYPE_RESOURCE) {
+            val resId = runCatching { icon.resId }.getOrDefault(0)
+            val resPkg = runCatching { icon.resPackage }.getOrNull().orEmpty().ifBlank { sourcePkg }
+            if (resId != 0 && resPkg.isNotBlank()) {
+                runCatching {
+                    context.packageManager.getResourcesForApplication(resPkg)
+                        .getDrawable(resId, null)
+                        ?.let { drawableToBitmapPreservingAspect(it, maxDimPx, allowRgb565) }
+                }.getOrNull()?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun decodeSafeUriBitmap(

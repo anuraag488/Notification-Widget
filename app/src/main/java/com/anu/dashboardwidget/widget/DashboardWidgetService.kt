@@ -263,7 +263,7 @@ internal object WidgetRowBuilder {
 
         val appIcon = if (budget != null) budget.tryTake(item.appIconBitmap) else item.appIconBitmap
         if (appIcon != null) {
-            rv.setInt(R.id.row_app_icon, "setColorFilter", Color.TRANSPARENT)
+            WidgetThemeColor.clearColorFilter(rv, R.id.row_app_icon)
             rv.setImageViewBitmap(R.id.row_app_icon, appIcon)
         } else {
             rv.setImageViewResource(R.id.row_app_icon, R.drawable.ic_notifications)
@@ -512,7 +512,7 @@ internal object WidgetRowBuilder {
                         if (act.iconIsMonochrome) {
                             WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
                         } else {
-                            rv.setInt(extraSlots[slot], "setColorFilter", Color.TRANSPARENT)
+                            WidgetThemeColor.clearColorFilter(rv, extraSlots[slot])
                         }
                     } else {
                         rv.setImageViewResource(extraSlots[slot], resolveFallbackMediaIconRes(act.title))
@@ -618,10 +618,10 @@ internal object WidgetRowBuilder {
                         rv.setViewVisibility(iconIds[slot], View.VISIBLE)
                         rv.setImageViewBitmap(iconIds[slot], actBmp)
                         WidgetScaleHelper.setSquareDp(rv, iconIds[slot], actionIconDp)
-                        if (actItem?.iconIsMonochrome != false) {
+                        if (actItem?.iconIsMonochrome == true) {
                             WidgetThemeColor.setColorFilter(rv, iconIds[slot], mode, isLight, lAction, dAction)
                         } else {
-                            rv.setInt(iconIds[slot], "setColorFilter", Color.TRANSPARENT)
+                            WidgetThemeColor.clearColorFilter(rv, iconIds[slot])
                         }
                     } else {
                         rv.setViewVisibility(iconIds[slot], View.GONE)
