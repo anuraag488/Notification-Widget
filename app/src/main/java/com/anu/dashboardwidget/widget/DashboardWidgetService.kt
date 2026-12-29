@@ -24,6 +24,7 @@ import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import com.anu.dashboardwidget.model.WeatherSnapshot
 import com.anu.dashboardwidget.model.WeatherUiState
 import com.anu.dashboardwidget.model.WidgetThemeMode
+import com.anu.dashboardwidget.service.NotificationContentExtractor
 import com.anu.dashboardwidget.service.NotificationHub
 import java.util.IdentityHashMap
 
@@ -84,7 +85,7 @@ internal class CollectionBitmapBudget(private val maxBytes: Int) {
 }
 
 internal object WidgetRowBuilder {
-    private const val MAX_COLLECTION_BITMAP_BYTES = 460_000
+    private const val MAX_COLLECTION_BITMAP_BYTES = 600_000
 
     fun loadSnapshot(context: Context): WidgetListSnapshot {
         val settings = SettingsStore.ensureLoaded(context).settings
@@ -381,7 +382,7 @@ internal object WidgetRowBuilder {
             rv.setTextViewText(R.id.row_text, formattedBody)
             WidgetThemeColor.setTextColor(rv, R.id.row_text, mode, isLight, lBody, dBody)
             WidgetScaleHelper.setTextSp(rv, R.id.row_text, bodySp)
-            rv.setInt(R.id.row_text, "setMaxLines", if (fullText) 40 else 2)
+            rv.setInt(R.id.row_text, "setMaxLines", if (fullText) 40 else if (item.messages.size > 1) 4 else 2)
         } else {
             rv.setViewVisibility(R.id.row_text, View.GONE)
         }
@@ -642,14 +643,12 @@ internal object WidgetRowBuilder {
 
     private fun formatBodyText(item: ActiveNotificationItem, fullText: Boolean): String {
         if (item.messages.isNotEmpty()) {
-            val slice = if (fullText) item.messages.takeLast(8) else item.messages.takeLast(2)
-            return slice.joinToString("\n") { msg ->
-                if (msg.sender.isNotBlank() && (item.isGroupConversation || msg.isFromSelf || !msg.sender.equals(item.title, true))) {
-                    "${msg.sender}: ${msg.text}"
-                } else {
-                    msg.text
-                }
-            }
+            return NotificationContentExtractor.formatConversationMessages(
+                messages = item.messages,
+                title = item.title,
+                isGroupConversation = item.isGroupConversation,
+                maxMessages = if (fullText) 8 else 2
+            )
         }
         return item.text
     }

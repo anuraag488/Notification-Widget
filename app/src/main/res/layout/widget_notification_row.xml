@@ -194,6 +194,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:ellipsize="end"
+                    android:lineSpacingExtra="1.5dp"
                     android:maxLines="2"
                     android:textColor="#FFCBD5E1"
                     android:textSize="11sp" />

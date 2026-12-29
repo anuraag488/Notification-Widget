@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +68,7 @@ import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import com.anu.dashboardwidget.model.WeatherProviderOption
 import com.anu.dashboardwidget.model.WeatherUiState
 import com.anu.dashboardwidget.model.WidgetThemeMode
+import com.anu.dashboardwidget.service.NotificationContentExtractor
 import com.anu.dashboardwidget.widget.WeatherCalendarBinder
 import com.anu.dashboardwidget.widget.WeatherIconRenderer
 import java.time.LocalDate
@@ -481,13 +483,39 @@ fun OverviewTabContent(
                                     maxLines = if (settings.showFullNotificationText) 6 else 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (item.text.isNotBlank()) {
+                                val previewBody = remember(item.messages, item.text, item.title, item.isGroupConversation, settings.showFullNotificationText) {
+                                    if (item.messages.isNotEmpty()) {
+                                        NotificationContentExtractor.formatConversationMessages(
+                                            messages = item.messages,
+                                            title = item.title,
+                                            isGroupConversation = item.isGroupConversation,
+                                            maxMessages = if (settings.showFullNotificationText) 8 else 2
+                                        )
+                                    } else {
+                                        item.text
+                                    }
+                                }
+                                if (previewBody.isNotBlank()) {
                                     Text(
-                                        text = item.text,
+                                        text = previewBody,
                                         fontSize = settings.notifBodyTextSp.sp,
                                         color = notifBodyColor,
-                                        maxLines = if (settings.showFullNotificationText) 20 else 2,
+                                        maxLines = if (settings.showFullNotificationText) 24 else if (item.messages.size > 1) 4 else 2,
                                         overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                val previewPhoto = item.bigPictureBitmap
+                                if (previewPhoto != null && !previewPhoto.isRecycled) {
+                                    val photoImg = remember(previewPhoto) { previewPhoto.asImageBitmap() }
+                                    Image(
+                                        bitmap = photoImg,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 4.dp)
+                                            .height(settings.notifBigPictureHeightDp.dp)
+                                            .clip(RoundedCornerShape(8.dp))
                                     )
                                 }
                                 val mp = item.mediaProgress

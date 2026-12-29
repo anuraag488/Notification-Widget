@@ -642,6 +642,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             }
         }
 
+        // Clear any orphaned clearable group summaries left behind after their last child disappeared
         if (removedChildGroups.isNotEmpty()) {
             if (cancelOrphanedSummaries(removedChildGroups).isNotEmpty()) changed = true
         }
@@ -656,6 +657,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                         unregisterMediaSession(k)
                     }
             } else {
+                // Only non-clearable/ongoing summaries remain here (clearable orphans were cancelled above)
                 retainedSbnByKey.values.filter { sbn ->
                     !pendingCancelKeys.containsKey(sbn.key) &&
                         NotificationContentExtractor.isGroupSummary(sbn) &&
@@ -752,7 +754,13 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         val subText = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
             .ifEmpty { extras?.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString()?.trim().orEmpty() }
 
-        val conversation = NotificationContentExtractor.extractMessagingConversation(extras)
+        val styleBigPic = NotificationContentExtractor.extractBigPictureBitmap(applicationContext, extras, sbn.packageName)
+        val conversation = NotificationContentExtractor.extractMessagingConversation(
+            context = applicationContext,
+            extras = extras,
+            decodeLatestPhoto = styleBigPic == null
+        )
+        val bigPictureBmp = styleBigPic ?: conversation.latestPhotoBitmap
         val (callInfo, callPersonIcon) = NotificationContentExtractor.extractCallInfo(notif, extras)
         val progress = if (!isMedia) NotificationContentExtractor.extractNotificationProgress(extras) else null
         val chronometer = NotificationContentExtractor.extractChronometerInfo(notif, extras)
@@ -775,22 +783,19 @@ class DashboardNotificationListenerService : NotificationListenerService() {
 
         val body = when {
             conversation.messages.isNotEmpty() -> {
-                conversation.messages.joinToString("\n") { msg ->
-                    if (msg.sender.isNotBlank() && (conversation.isGroup || msg.isFromSelf || !msg.sender.equals(resolvedTitle, true))) {
-                        "${msg.sender}: ${msg.text}"
-                    } else {
-                        msg.text
-                    }
-                }
+                NotificationContentExtractor.formatConversationMessages(
+                    messages = conversation.messages,
+                    title = resolvedTitle,
+                    isGroupConversation = conversation.isGroup
+                )
             }
+            conversation.latestPhotoBitmap != null -> ""
             bigText.isNotBlank() -> bigText
             textLines.isNotEmpty() -> textLines.joinToString("\n")
             plainText.isNotBlank() -> plainText
             callInfo != null -> if (callInfo.isVideo) "Video call" else "Voice call"
             else -> ""
         }
-
-        val bigPictureBmp = NotificationContentExtractor.extractBigPictureBitmap(applicationContext, extras, sbn.packageName)
         if (rawTitle.isBlank() && body.isBlank() && bigPictureBmp == null && !isMedia && callInfo == null && progress == null) {
             return ParseOutcome.Ignore
         }
