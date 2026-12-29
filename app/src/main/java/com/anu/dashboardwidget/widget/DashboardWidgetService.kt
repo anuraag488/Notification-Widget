@@ -508,16 +508,22 @@ private class DashboardUnifiedListFactory(
             }
         )
 
-        // Bottom standard action buttons: Divider Line + Backgroundless Text Buttons
+        // Bottom standard action buttons: Divider Line + Equal-Width Backgroundless Buttons Separated by Dots
         val showStandardActions = settings.showNotificationActions && !item.isMedia && !hasCallButtons
-        val replyIdx = if (showStandardActions) item.actions.indexOfFirst { it.hasRemoteInput } else -1
-        val nonReplyIndices = if (showStandardActions) {
-            item.actions.indices.filter { !item.actions[it].hasRemoteInput && item.actions[it].title.isNotBlank() }.take(3)
+        val resolvedActions: List<Pair<Int, String>> = if (showStandardActions) {
+            buildList {
+                val replyIdx = item.actions.indexOfFirst { it.hasRemoteInput }
+                if (replyIdx >= 0) add(replyIdx to "Reply")
+                item.actions.indices
+                    .filter { !item.actions[it].hasRemoteInput && item.actions[it].title.isNotBlank() }
+                    .take(4 - size)
+                    .forEach { idx -> add(idx to item.actions[idx].title) }
+            }
         } else {
             emptyList()
         }
 
-        if (replyIdx < 0 && nonReplyIndices.isEmpty()) {
+        if (resolvedActions.isEmpty()) {
             rv.setViewVisibility(R.id.row_actions_divider, View.GONE)
             rv.setViewVisibility(R.id.row_actions_bar, View.GONE)
         } else {
@@ -525,33 +531,20 @@ private class DashboardUnifiedListFactory(
             rv.setInt(R.id.row_actions_divider, "setBackgroundColor", actionDividerColor)
             rv.setViewVisibility(R.id.row_actions_bar, View.VISIBLE)
 
-            if (replyIdx >= 0) {
-                rv.setViewVisibility(R.id.row_btn_reply, View.VISIBLE)
-                rv.setTextColor(R.id.row_btn_reply, actionTextColor)
-                WidgetScaleHelper.setTextSp(rv, R.id.row_btn_reply, actionSp)
-                rv.setOnClickFillInIntent(
-                    R.id.row_btn_reply,
-                    Intent().apply {
-                        action = DashboardWidgetProvider.ACTION_TRIGGER_NOTIF_ACTION
-                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-                        putExtra(DashboardWidgetProvider.EXTRA_ACTION_INDEX, replyIdx)
-                    }
-                )
-            } else {
-                rv.setViewVisibility(R.id.row_btn_reply, View.GONE)
-            }
+            val slotIds = intArrayOf(R.id.row_action_0, R.id.row_action_1, R.id.row_action_2, R.id.row_action_3)
+            val dotIds = intArrayOf(R.id.row_action_dot_0, R.id.row_action_dot_1, R.id.row_action_dot_2)
+            val dotColor = (metaColor and 0x00FFFFFF) or (0x99 shl 24)
 
-            val actionViewIds = intArrayOf(R.id.row_btn_action1, R.id.row_btn_action2, R.id.row_btn_action3)
-            for (slot in actionViewIds.indices) {
-                val actIdx = nonReplyIndices.getOrNull(slot)
-                if (actIdx != null) {
-                    val act = item.actions[actIdx]
-                    rv.setViewVisibility(actionViewIds[slot], View.VISIBLE)
-                    rv.setTextViewText(actionViewIds[slot], act.title)
-                    rv.setTextColor(actionViewIds[slot], actionTextColor)
-                    WidgetScaleHelper.setTextSp(rv, actionViewIds[slot], actionSp)
+            for (slot in slotIds.indices) {
+                val entry = resolvedActions.getOrNull(slot)
+                if (entry != null) {
+                    val (actIdx, label) = entry
+                    rv.setViewVisibility(slotIds[slot], View.VISIBLE)
+                    rv.setTextViewText(slotIds[slot], label)
+                    rv.setTextColor(slotIds[slot], actionTextColor)
+                    WidgetScaleHelper.setTextSp(rv, slotIds[slot], actionSp)
                     rv.setOnClickFillInIntent(
-                        actionViewIds[slot],
+                        slotIds[slot],
                         Intent().apply {
                             action = DashboardWidgetProvider.ACTION_TRIGGER_NOTIF_ACTION
                             putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
@@ -559,7 +552,16 @@ private class DashboardUnifiedListFactory(
                         }
                     )
                 } else {
-                    rv.setViewVisibility(actionViewIds[slot], View.GONE)
+                    rv.setViewVisibility(slotIds[slot], View.GONE)
+                }
+            }
+            for (d in dotIds.indices) {
+                if (d + 1 < resolvedActions.size) {
+                    rv.setViewVisibility(dotIds[d], View.VISIBLE)
+                    rv.setTextColor(dotIds[d], dotColor)
+                    WidgetScaleHelper.setTextSp(rv, dotIds[d], actionSp)
+                } else {
+                    rv.setViewVisibility(dotIds[d], View.GONE)
                 }
             }
         }

@@ -10,7 +10,7 @@
         android:layout_height="match_parent"
         android:contentDescription="@null"
         android:scaleType="fitXY"
-        android:src="@drawable/widget_wc_card_dark_r12" />
+        android:src="@drawable/widget_card_solid_r12" />
 
     <LinearLayout
         android:layout_width="match_parent"

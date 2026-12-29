@@ -175,6 +175,7 @@ object WeatherRepository {
     private const val KEY_LAT = "lat"
     private const val KEY_LON = "lon"
     private const val KEY_NAME = "name"
+    private const val KEY_QUERY = "query"
     private const val MAX_HTTP_BYTES = 1024 * 1024
 
     fun hasLocationPermission(context: Context): Boolean =
@@ -450,12 +451,14 @@ object WeatherRepository {
     private fun resolveCoordinates(context: Context, manualLocation: String): ResolvedCoords? {
         val query = manualLocation.trim()
         if (query.isNotEmpty()) {
+            // Avoid redundant geocoding network calls on every 30-min refresh for the same manual city
+            loadCachedCoordsForQuery(context, query)?.let { return it }
             forwardGeocodeOpenMeteo(query)?.let {
-                saveCachedCoords(context, it)
+                saveCachedCoords(context, it, query)
                 return it
             }
             forwardGeocodeAndroid(context, query)?.let {
-                saveCachedCoords(context, it)
+                saveCachedCoords(context, it, query)
                 return it
             }
         }
@@ -464,7 +467,7 @@ object WeatherRepository {
                 val label = reverseGeocodeAndroid(context, loc.latitude, loc.longitude)
                     ?: "%.2f, %.2f".format(Locale.US, loc.latitude, loc.longitude)
                 val resolved = ResolvedCoords(loc.latitude, loc.longitude, label)
-                saveCachedCoords(context, resolved)
+                saveCachedCoords(context, resolved, "")
                 return resolved
             }
         }
@@ -515,12 +518,20 @@ object WeatherRepository {
         }.maxByOrNull { it.time }
     }
 
-    private fun saveCachedCoords(context: Context, coords: ResolvedCoords) {
+    private fun saveCachedCoords(context: Context, coords: ResolvedCoords, query: String) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
             .putString(KEY_LAT, coords.latitude.toString())
             .putString(KEY_LON, coords.longitude.toString())
             .putString(KEY_NAME, coords.label)
+            .putString(KEY_QUERY, query.lowercase(Locale.ROOT))
             .apply()
+    }
+
+    private fun loadCachedCoordsForQuery(context: Context, query: String): ResolvedCoords? {
+        val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val savedQuery = p.getString(KEY_QUERY, null) ?: return null
+        if (!savedQuery.equals(query, ignoreCase = true)) return null
+        return loadCachedCoords(context)
     }
 
     private fun loadCachedCoords(context: Context): ResolvedCoords? {

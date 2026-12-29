@@ -173,4 +173,18 @@ object NotificationHistoryStore {
             diskWriter.enqueue(appCtx to emptyList())
         }
     }
+
+    fun replaceAll(context: Context, entries: List<NotificationHistoryEntry>) {
+        val appCtx = context.applicationContext
+        val clean = entries
+            .filter { it.packageName.isNotBlank() }
+            .distinctBy { it.id }
+            .sortedByDescending { it.postTime }
+            .take(DashboardDefaults.MAX_HISTORY_LIMIT)
+        synchronized(lock) {
+            loaded = true
+            _entries.value = clean
+            diskWriter.enqueue(appCtx to clean, debounceMs = 0L)
+        }
+    }
 }

@@ -115,4 +115,25 @@ object SettingsStore {
             writer.enqueue(appCtx to next, debounceMs = 100L)
         }
     }
+
+    fun replaceAll(context: Context, state: DashboardPersistedState) {
+        val appCtx = context.applicationContext
+        val clean = DashboardPersistedState(
+            settings = state.settings.sanitized(),
+            notificationRules = state.notificationRules
+                .map { r ->
+                    r.copy(
+                        id = r.id.ifBlank { UUID.randomUUID().toString() },
+                        name = r.name.trim().ifBlank { "Rule" }
+                    )
+                }
+                .distinctBy { it.id }
+                .take(200)
+        )
+        synchronized(lock) {
+            loaded = true
+            _state.value = clean
+            writer.enqueue(appCtx to clean, debounceMs = 0L)
+        }
+    }
 }

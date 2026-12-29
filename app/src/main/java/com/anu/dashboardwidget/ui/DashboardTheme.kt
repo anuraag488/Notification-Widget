@@ -1,11 +1,15 @@
 package com.anu.dashboardwidget.ui
 
+import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.anu.dashboardwidget.model.WidgetAccentOption
 import com.anu.dashboardwidget.model.WidgetThemeMode
 
@@ -23,6 +27,16 @@ fun DashboardAppTheme(
     }
     val isAmoled = isDark && themeMode == WidgetThemeMode.AMOLED
     val primary = Color(accent.colorArgb)
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val insets = WindowCompat.getInsetsController(window, view)
+            insets.isAppearanceLightStatusBars = !isDark
+            insets.isAppearanceLightNavigationBars = !isDark
+        }
+    }
 
     val scheme = if (isDark) {
         darkColorScheme(

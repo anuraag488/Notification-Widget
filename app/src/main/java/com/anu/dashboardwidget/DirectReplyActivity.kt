@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.service.NotificationHub
@@ -49,24 +51,35 @@ import com.anu.dashboardwidget.ui.DashboardAppTheme
 
 class DirectReplyActivity : ComponentActivity() {
 
+    private var targetKey by mutableStateOf("")
+    private var targetActionIndex by mutableIntStateOf(-1)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val notifKey = intent?.getStringExtra(EXTRA_NOTIF_KEY).orEmpty()
-        val actionIdx = intent?.getIntExtra(EXTRA_ACTION_INDEX, -1) ?: -1
-        val item = NotificationHub.findNotificationByKey(notifKey)
-        val action = item?.actions?.getOrNull(actionIdx)
-        if (item == null || action == null || !action.hasRemoteInput) {
-            finish()
-            return
-        }
-        val settings = SettingsStore.ensureLoaded(this).settings
+        readTargetFromIntent(intent)
 
         setContent {
+            val persisted by SettingsStore.stateFlow.collectAsStateWithLifecycle()
+            val settings = persisted.settings
+            val notifications by NotificationHub.notifications.collectAsStateWithLifecycle()
+
+            val item = remember(notifications, targetKey) {
+                notifications.firstOrNull { it.key == targetKey }
+            }
+            val action = remember(item, targetActionIndex) {
+                item?.actions?.getOrNull(targetActionIndex)
+            }
+
+            if (item == null || action == null || !action.hasRemoteInput) {
+                LaunchedEffect(targetKey, targetActionIndex) { finish() }
+                return@setContent
+            }
+
             DashboardAppTheme(themeMode = settings.themeMode, accent = settings.accentOption) {
-                var draft by remember { mutableStateOf("") }
+                var draft by remember(targetKey, targetActionIndex) { mutableStateOf("") }
                 val focusRequester = remember { FocusRequester() }
 
-                LaunchedEffect(Unit) {
+                LaunchedEffect(targetKey, targetActionIndex) {
                     runQuietly { focusRequester.requestFocus() }
                 }
 
@@ -155,6 +168,17 @@ class DirectReplyActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readTargetFromIntent(intent)
+    }
+
+    private fun readTargetFromIntent(intent: Intent?) {
+        targetKey = intent?.getStringExtra(EXTRA_NOTIF_KEY).orEmpty()
+        targetActionIndex = intent?.getIntExtra(EXTRA_ACTION_INDEX, -1) ?: -1
     }
 
     companion object {

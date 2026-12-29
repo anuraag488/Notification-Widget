@@ -63,12 +63,6 @@
             android:theme="@style/Theme.DashboardWidget.Dialog"
             android:windowSoftInputMode="adjustResize|stateVisible" />
 
-        <activity
-            android:name=".ForecastActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:theme="@style/Theme.DashboardWidget.Dialog" />
-
         <receiver
             android:name=".widget.DashboardWidgetProvider"
             android:exported="true"

@@ -2,7 +2,9 @@ package com.anu.dashboardwidget.data
 
 import android.content.Context
 import com.anu.dashboardwidget.core.AppJson
+import com.anu.dashboardwidget.core.AppLogger
 import com.anu.dashboardwidget.core.AtomicJsonFileStore
+import com.anu.dashboardwidget.core.CoalescingDiskWriter
 import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import com.anu.dashboardwidget.model.WeatherSnapshot
 import com.anu.dashboardwidget.model.WeatherUiState
@@ -21,6 +23,7 @@ private data class CachedDashboardSnapshot(
 )
 
 object DashboardSnapshotStore {
+    private const val TAG = "DashboardSnapshotStore"
     private const val FILE_NAME = "dashboard_snapshot.json"
     private const val TEMP_NAME = "dashboard_snapshot.json.tmp"
 
@@ -33,6 +36,17 @@ object DashboardSnapshotStore {
 
     private val _events = MutableStateFlow<List<UpcomingCalendarEvent>>(emptyList())
     val events: StateFlow<List<UpcomingCalendarEvent>> = _events.asStateFlow()
+
+    private val diskWriter = CoalescingDiskWriter<Pair<Context, CachedDashboardSnapshot>>(
+        onWrite = { (appCtx, snap) ->
+            AtomicJsonFileStore.writeAtomicUtf8(
+                targetFile = File(appCtx.filesDir, FILE_NAME),
+                tempFile = File(appCtx.filesDir, TEMP_NAME),
+                payload = AppJson.encodeToString(snap)
+            )
+        },
+        onError = { err -> AppLogger.w(TAG, "Failed to persist dashboard snapshot", err) }
+    )
 
     fun currentWeatherSnapshot(): WeatherSnapshot? = when (val ws = _weatherState.value) {
         is WeatherUiState.Loaded -> ws.snapshot
@@ -67,31 +81,18 @@ object DashboardSnapshotStore {
     fun setWeatherState(context: Context, state: WeatherUiState) {
         _weatherState.value = state
         if (state is WeatherUiState.Loaded) {
-            persist(context.applicationContext, state.snapshot, _events.value)
+            diskWriter.enqueue(
+                context.applicationContext to CachedDashboardSnapshot(weather = state.snapshot, events = _events.value),
+                debounceMs = 200L
+            )
         }
     }
 
     fun setEvents(context: Context, events: List<UpcomingCalendarEvent>) {
         _events.value = events
-        persist(context.applicationContext, currentWeatherSnapshot(), events)
-    }
-
-    private fun persist(
-        appCtx: Context,
-        weather: WeatherSnapshot?,
-        events: List<UpcomingCalendarEvent>
-    ) {
-        val payload = runCatching {
-            AppJson.encodeToString(CachedDashboardSnapshot(weather = weather, events = events))
-        }.getOrNull() ?: return
-        synchronized(lock) {
-            runCatching {
-                AtomicJsonFileStore.writeAtomicUtf8(
-                    targetFile = File(appCtx.filesDir, FILE_NAME),
-                    tempFile = File(appCtx.filesDir, TEMP_NAME),
-                    payload = payload
-                )
-            }
-        }
+        diskWriter.enqueue(
+            context.applicationContext to CachedDashboardSnapshot(weather = currentWeatherSnapshot(), events = events),
+            debounceMs = 200L
+        )
     }
 }

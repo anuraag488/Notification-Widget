@@ -22,6 +22,8 @@ object DashboardWidgetUpdater {
 
     @Volatile
     private var appCtxForDebounce: Context? = null
+    @Volatile
+    private var lastScheduledIntervalMs: Long = -1L
 
     private val debouncedNotifRefresh = Runnable {
         val ctx = appCtxForDebounce ?: return@Runnable
@@ -53,28 +55,31 @@ object DashboardWidgetUpdater {
         }
     }
 
+    suspend fun refreshWeatherAndCalendarSuspended(context: Context, forceWeather: Boolean = false) {
+        val appCtx = context.applicationContext
+        val settings = SettingsStore.ensureLoaded(appCtx).settings
+        DashboardSnapshotStore.ensureLoaded(appCtx)
+
+        if (settings.showCalendarSection) {
+            val events = CalendarRepository.loadUpcomingEvents(appCtx, limit = settings.calendarEventCount)
+            DashboardSnapshotStore.setEvents(appCtx, events)
+        }
+
+        if (settings.showWeatherSection) {
+            val prev = DashboardSnapshotStore.currentWeatherSnapshot()
+            val staleMs = settings.weatherUpdateIntervalMinutes.toLong() * 60_000L
+            val isStale = prev == null || (System.currentTimeMillis() - prev.fetchedAtMillis) >= staleMs
+            if (forceWeather || isStale) {
+                WeatherRepository.fetchCurrentWeather(appCtx, settings)
+            }
+        }
+        updateAllWidgets(appCtx, notifyListDataChanged = true)
+    }
+
     fun refreshWeatherAndCalendarAsync(context: Context, forceWeather: Boolean = false) {
         val appCtx = context.applicationContext
         AppCoroutineScopes.io.launch {
-            val state = SettingsStore.ensureLoaded(appCtx)
-            val settings = state.settings
-            DashboardSnapshotStore.ensureLoaded(appCtx)
-
-            if (settings.showCalendarSection) {
-                val events = CalendarRepository.loadUpcomingEvents(appCtx, limit = settings.calendarEventCount)
-                DashboardSnapshotStore.setEvents(appCtx, events)
-            }
-
-            if (settings.showWeatherSection) {
-                val prev = DashboardSnapshotStore.currentWeatherSnapshot()
-                val staleMs = settings.weatherUpdateIntervalMinutes.toLong() * 60_000L
-                val isStale = prev == null || (System.currentTimeMillis() - prev.fetchedAtMillis) >= staleMs
-                if (forceWeather || isStale) {
-                    WeatherRepository.fetchCurrentWeather(appCtx, settings)
-                }
-            }
-            // Weather & Calendar live inside the unified scrolling ListView, so notify list data changed.
-            updateAllWidgets(appCtx, notifyListDataChanged = true)
+            refreshWeatherAndCalendarSuspended(appCtx, forceWeather)
         }
     }
 
@@ -82,25 +87,41 @@ object DashboardWidgetUpdater {
         val appCtx = context.applicationContext
         val ids = getWidgetIds(appCtx)
         val scheduler = appCtx.getSystemService(JobScheduler::class.java) ?: return
-        if (ids.isEmpty()) {
-            scheduler.cancel(WEATHER_JOB_ID)
+        val settings = SettingsStore.ensureLoaded(appCtx).settings
+
+        // Cancel background job if no widgets are placed or neither weather nor calendar is enabled
+        if (ids.isEmpty() || (!settings.showWeatherSection && !settings.showCalendarSection)) {
+            if (scheduler.getPendingJob(WEATHER_JOB_ID) != null) {
+                scheduler.cancel(WEATHER_JOB_ID)
+            }
+            lastScheduledIntervalMs = -1L
             return
         }
-        val settings = SettingsStore.ensureLoaded(appCtx).settings
+
         val intervalMs = (settings.weatherUpdateIntervalMinutes.coerceAtLeast(15).toLong()) * 60_000L
-        val info = JobInfo.Builder(
+        val existing = scheduler.getPendingJob(WEATHER_JOB_ID)
+        if (existing != null && lastScheduledIntervalMs == intervalMs && existing.intervalMillis == intervalMs) {
+            return
+        }
+
+        val builder = JobInfo.Builder(
             WEATHER_JOB_ID,
             ComponentName(appCtx, WeatherRefreshJobService::class.java)
         )
             .setPeriodic(intervalMs)
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setPersisted(true)
-            .build()
-        val result = scheduler.schedule(info)
+        if (settings.showWeatherSection) {
+            builder.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+        }
+        val result = scheduler.schedule(builder.build())
+        if (result == JobScheduler.RESULT_SUCCESS) {
+            lastScheduledIntervalMs = intervalMs
+        }
         AppLogger.d(TAG, "Scheduled periodic widget refresh (${settings.weatherUpdateIntervalMinutes}m): result=$result")
     }
 
     fun cancelPeriodicRefresh(context: Context) {
+        lastScheduledIntervalMs = -1L
         context.applicationContext.getSystemService(JobScheduler::class.java)?.cancel(WEATHER_JOB_ID)
     }
 }

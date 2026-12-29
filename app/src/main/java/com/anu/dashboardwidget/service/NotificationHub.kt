@@ -78,14 +78,45 @@ object NotificationHub {
         val hasClearable: Boolean
     )
 
+    private data class CachedBatchKey(
+        val rawIdentity: List<ActiveNotificationItem>,
+        val hideOngoing: Boolean,
+        val maxVisible: Int,
+        val excluded: List<String>,
+        val rules: List<com.anu.dashboardwidget.model.NotificationRule>,
+        val minuteBucket: Long
+    )
+
+    private val batchLock = Any()
+    private var cachedBatchKey: CachedBatchKey? = null
+    private var cachedBatchValue: WidgetNotificationBatch? = null
+
     fun widgetNotificationBatch(context: Context): WidgetNotificationBatch {
         val persisted = SettingsStore.ensureLoaded(context)
         val settings = persisted.settings
         val rules = persisted.notificationRules
-        val excluded = settings.excludedPackages.toSet()
-        val nowMs = System.currentTimeMillis()
         val raw = _notifications.value
+        val nowMs = System.currentTimeMillis()
+        val hasTimedRule = rules.any { it.enabled && it.timeWindowEnabled }
+        val minuteBucket = if (hasTimedRule) nowMs / 60_000L else 0L
 
+        synchronized(batchLock) {
+            val prevKey = cachedBatchKey
+            val prevVal = cachedBatchValue
+            if (prevKey != null &&
+                prevVal != null &&
+                prevKey.rawIdentity === raw &&
+                prevKey.hideOngoing == settings.hideOngoingNotifications &&
+                prevKey.maxVisible == settings.maxVisibleNotifications &&
+                prevKey.excluded == settings.excludedPackages &&
+                prevKey.rules == rules &&
+                prevKey.minuteBucket == minuteBucket
+            ) {
+                return prevVal
+            }
+        }
+
+        val excluded = settings.excludedPackages.toSet()
         val allMatching = raw
             .asSequence()
             .filterNot { it.packageName in excluded }
@@ -120,12 +151,24 @@ object NotificationHub {
             .toList()
 
         val visible = allMatching.take(settings.maxVisibleNotifications)
-        return WidgetNotificationBatch(
+        val computed = WidgetNotificationBatch(
             visible = visible,
             totalCount = allMatching.size,
             hiddenCount = (allMatching.size - visible.size).coerceAtLeast(0),
             hasClearable = allMatching.any { it.isClearable && !it.isOngoing && !it.isMedia }
         )
+        synchronized(batchLock) {
+            cachedBatchKey = CachedBatchKey(
+                rawIdentity = raw,
+                hideOngoing = settings.hideOngoingNotifications,
+                maxVisible = settings.maxVisibleNotifications,
+                excluded = settings.excludedPackages,
+                rules = rules,
+                minuteBucket = minuteBucket
+            )
+            cachedBatchValue = computed
+        }
+        return computed
     }
 
     fun visibleNotificationsForWidget(context: Context): List<ActiveNotificationItem> =

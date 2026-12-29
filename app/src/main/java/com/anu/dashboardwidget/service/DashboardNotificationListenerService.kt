@@ -1,27 +1,17 @@
 package com.anu.dashboardwidget.service
 
 import android.app.Notification
-import android.app.PendingIntent
-import android.app.Person
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
-import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.Parcelable
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -38,29 +28,25 @@ import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.MediaProgressInfo
-import com.anu.dashboardwidget.model.NotificationActionItem
-import com.anu.dashboardwidget.model.NotificationCallInfo
-import com.anu.dashboardwidget.model.NotificationChronometerInfo
-import com.anu.dashboardwidget.model.NotificationMessageItem
-import com.anu.dashboardwidget.model.NotificationProgressInfo
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.widget.DashboardWidgetProvider
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
-import kotlinx.coroutines.CancellationException
 import java.util.Collections
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 private sealed interface PendingDelta {
     data class Posted(val sbn: StatusBarNotification) : PendingDelta
     data class Removed(val groupId: Pair<String, String>? = null) : PendingDelta
 }
+
+private data class GroupEntryMeta(
+    val key: String,
+    val groupId: Pair<String, String>?,
+    val isGroupSummary: Boolean
+)
 
 private data class ParsedRecord(
     val item: ActiveNotificationItem,
@@ -89,12 +75,6 @@ private data class ActiveMediaSessionHandle(
     val callback: MediaController.Callback
 )
 
-private data class ParsedConversation(
-    val messages: List<NotificationMessageItem>,
-    val isGroup: Boolean,
-    val conversationTitle: String
-)
-
 private class CachedColorBox(val colorArgb: Int?)
 
 class DashboardNotificationListenerService : NotificationListenerService() {
@@ -105,7 +85,10 @@ class DashboardNotificationListenerService : NotificationListenerService() {
     private val appIconCache = LruCache<String, Bitmap>(64)
     private val iconColorCache = LruCache<String, CachedColorBox>(96)
 
-    private val rawActiveByKey = LinkedHashMap<String, StatusBarNotification>()
+    // Lightweight metadata for all active notifications (avoids pinning full StatusBarNotification bitmaps in RAM)
+    private val activeMetaByKey = LinkedHashMap<String, GroupEntryMeta>()
+    // Full SBNs retained ONLY for group summaries (to re-parse if last child dismissed) and active media notifs
+    private val retainedSbnByKey = LinkedHashMap<String, StatusBarNotification>()
     private val parsedByKey = LinkedHashMap<String, ParsedRecord>()
     private val pendingDeltas = ConcurrentHashMap<String, PendingDelta>()
     private val pendingMediaKeys: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
@@ -277,7 +260,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         pendingCancelKeys.remove(sbn.key)
         pendingMediaKeys.remove(sbn.key)
         unregisterMediaSession(sbn.key)
-        val gid = if (!isGroupSummary(sbn)) groupIdOf(sbn) else null
+        val gid = if (!NotificationContentExtractor.isGroupSummary(sbn)) NotificationContentExtractor.groupIdOf(sbn) else null
         pendingDeltas[sbn.key] = PendingDelta.Removed(gid)
         scheduleIncrementalFlush(45L)
     }
@@ -285,11 +268,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
-            synchronized(cacheLock) {
-                appLabelCache.evictAll()
-                appIconCache.evictAll()
-                iconColorCache.evictAll()
-            }
+            evictCaches()
         }
     }
 
@@ -298,6 +277,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         isConnected = false
         connectionEpoch.incrementAndGet()
         clearAllMediaSessions()
+        evictCaches()
         SharedMainHandler.removeCallbacks(syncTrigger)
         SharedMainHandler.removeCallbacks(flushTrigger)
         if (NotificationHub.activeService === this) {
@@ -309,10 +289,19 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         pendingCancelKeys.clear()
         processedFingerprints.clear()
         syncQueue.execute {
-            rawActiveByKey.clear()
+            activeMetaByKey.clear()
+            retainedSbnByKey.clear()
             parsedByKey.clear()
         }
         super.onDestroy()
+    }
+
+    private fun evictCaches() {
+        synchronized(cacheLock) {
+            appLabelCache.evictAll()
+            appIconCache.evictAll()
+            iconColorCache.evictAll()
+        }
     }
 
     internal fun performMediaTransport(key: String, command: MediaTransportCommand): Boolean {
@@ -344,21 +333,21 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             val rawList = runCatching { activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
             val target = rawList.firstOrNull { it.key == key }
             val keysToCancel = linkedSetOf(key)
-            if (target != null && !isGroupSummary(target) && !target.groupKey.isNullOrEmpty()) {
+            if (target != null && !NotificationContentExtractor.isGroupSummary(target) && !target.groupKey.isNullOrEmpty()) {
                 val hasRemaining = rawList.any { sbn ->
                     !pendingCancelKeys.containsKey(sbn.key) &&
                         sbn.packageName == target.packageName &&
                         sbn.groupKey == target.groupKey &&
-                        !isGroupSummary(sbn)
+                        !NotificationContentExtractor.isGroupSummary(sbn)
                 }
                 if (!hasRemaining) {
                     rawList.filter { sbn ->
                         !pendingCancelKeys.containsKey(sbn.key) &&
                             sbn.packageName == target.packageName &&
                             sbn.groupKey == target.groupKey &&
-                            isGroupSummary(sbn) &&
+                            NotificationContentExtractor.isGroupSummary(sbn) &&
                             sbn.isClearable &&
-                            !isOngoingNotification(sbn)
+                            !NotificationContentExtractor.isOngoingNotification(sbn)
                     }.forEach { summary ->
                         pendingCancelKeys[summary.key] = System.currentTimeMillis()
                         keysToCancel.add(summary.key)
@@ -367,7 +356,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             }
             keysToCancel.forEach { k ->
                 runQuietly { cancelNotification(k) }
-                rawActiveByKey.remove(k)
+                activeMetaByKey.remove(k)
+                retainedSbnByKey.remove(k)
                 parsedByKey.remove(k)
                 unregisterMediaSession(k)
             }
@@ -391,7 +381,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 scheduleSync(150L)
             }.getOrDefault(false)
             if (ok) {
-                rawActiveByKey.remove(key)
+                activeMetaByKey.remove(key)
+                retainedSbnByKey.remove(key)
                 parsedByKey.remove(key)
                 unregisterMediaSession(key)
             }
@@ -413,19 +404,38 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             val rawList = runCatching { activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
             val keysToCancel = linkedSetOf<String>()
             rawList.forEach { sbn ->
-                if (sbn.isClearable && !isMediaNotification(sbn) && !isOngoingNotification(sbn)) {
+                if (sbn.isClearable &&
+                    !NotificationContentExtractor.isMediaNotification(sbn) &&
+                    !NotificationContentExtractor.isOngoingNotification(sbn)
+                ) {
                     keysToCancel.add(sbn.key)
                     pendingCancelKeys[sbn.key] = now
                 }
             }
             keysToCancel.forEach { k ->
                 runQuietly { cancelNotification(k) }
-                rawActiveByKey.remove(k)
+                activeMetaByKey.remove(k)
+                retainedSbnByKey.remove(k)
                 parsedByKey.remove(k)
                 unregisterMediaSession(k)
             }
             NotificationHub.removeKeys(keysToCancel)
             DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
+        }
+    }
+
+    private fun trackSbn(sbn: StatusBarNotification) {
+        val isSummary = NotificationContentExtractor.isGroupSummary(sbn)
+        val isMedia = NotificationContentExtractor.isMediaNotification(sbn)
+        activeMetaByKey[sbn.key] = GroupEntryMeta(
+            key = sbn.key,
+            groupId = NotificationContentExtractor.groupIdOf(sbn),
+            isGroupSummary = isSummary
+        )
+        if (isSummary || isMedia) {
+            retainedSbnByKey[sbn.key] = sbn
+        } else {
+            retainedSbnByKey.remove(sbn.key)
         }
     }
 
@@ -444,14 +454,15 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         }
 
         val filtered = rawList.filterNot { pendingCancelKeys.containsKey(it.key) }
-        rawActiveByKey.clear()
+        activeMetaByKey.clear()
+        retainedSbnByKey.clear()
         parsedByKey.clear()
-        filtered.forEach { rawActiveByKey[it.key] = it }
+        filtered.forEach { trackSbn(it) }
 
         val groupsWithChildren = filtered
             .asSequence()
-            .filter { !isGroupSummary(it) }
-            .mapNotNull { groupIdOf(it) }
+            .filter { !NotificationContentExtractor.isGroupSummary(it) }
+            .mapNotNull { NotificationContentExtractor.groupIdOf(it) }
             .toSet()
 
         val persisted = SettingsStore.ensureLoaded(applicationContext)
@@ -462,8 +473,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         val ruleMatchesByKey = HashMap<String, Pair<String, String>>()
 
         filtered.forEach { sbn ->
-            val gid = groupIdOf(sbn)
-            if (isGroupSummary(sbn) && gid != null && gid in groupsWithChildren) return@forEach
+            val gid = NotificationContentExtractor.groupIdOf(sbn)
+            if (NotificationContentExtractor.isGroupSummary(sbn) && gid != null && gid in groupsWithChildren) return@forEach
             when (val outcome = parseSingle(sbn, settings.hideOngoingNotifications, rules)) {
                 is ParseOutcome.Published -> {
                     parsedByKey[sbn.key] = outcome.record
@@ -471,7 +482,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     outcome.record.ruleMatch?.let { ruleMatchesByKey[sbn.key] = it }
                 }
                 is ParseOutcome.RuleHandled -> {
-                    rawActiveByKey.remove(sbn.key)
+                    activeMetaByKey.remove(sbn.key)
+                    retainedSbnByKey.remove(sbn.key)
                     outcome.ruleMatch?.let { ruleMatchesByKey[sbn.key] = it }
                     outcome.historyItem?.let { ruleHandledHistory.add(it) }
                 }
@@ -541,25 +553,28 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         var changed = false
 
         removed.forEach { (key, gid) ->
-            val oldRaw = rawActiveByKey.remove(key)
+            val oldMeta = activeMetaByKey.remove(key)
+            retainedSbnByKey.remove(key)
             val oldParsed = parsedByKey.remove(key)
             unregisterMediaSession(key)
-            if (oldRaw != null || oldParsed != null) changed = true
-            val resolvedGid = gid ?: oldRaw?.takeIf { !isGroupSummary(it) }?.let { groupIdOf(it) }
+            if (oldMeta != null || oldParsed != null) changed = true
+            val resolvedGid = gid ?: oldMeta?.takeIf { !it.isGroupSummary }?.groupId
             if (resolvedGid != null) affectedGroups.add(resolvedGid)
         }
 
         posted.values.forEach { sbn ->
-            val prev = rawActiveByKey.put(sbn.key, sbn)
-            if (prev != null && !isGroupSummary(prev)) {
-                groupIdOf(prev)?.takeIf { it != groupIdOf(sbn) }?.let { affectedGroups.add(it) }
+            val prevMeta = activeMetaByKey[sbn.key]
+            trackSbn(sbn)
+            val curGid = NotificationContentExtractor.groupIdOf(sbn)
+            if (prevMeta != null && !prevMeta.isGroupSummary) {
+                prevMeta.groupId?.takeIf { it != curGid }?.let { affectedGroups.add(it) }
             }
-            if (!isGroupSummary(sbn)) groupIdOf(sbn)?.let { affectedGroups.add(it) }
+            if (!NotificationContentExtractor.isGroupSummary(sbn)) curGid?.let { affectedGroups.add(it) }
         }
 
         posted.values.forEach { sbn ->
-            val gid = groupIdOf(sbn)
-            if (isGroupSummary(sbn) && gid != null && hasActiveChild(gid)) {
+            val gid = NotificationContentExtractor.groupIdOf(sbn)
+            if (NotificationContentExtractor.isGroupSummary(sbn) && gid != null && hasActiveChild(gid)) {
                 if (parsedByKey.remove(sbn.key) != null) changed = true
                 unregisterMediaSession(sbn.key)
                 return@forEach
@@ -576,7 +591,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     changed = true
                 }
                 is ParseOutcome.RuleHandled -> {
-                    rawActiveByKey.remove(sbn.key)
+                    activeMetaByKey.remove(sbn.key)
+                    retainedSbnByKey.remove(sbn.key)
                     if (parsedByKey.remove(sbn.key) != null) changed = true
                     unregisterMediaSession(sbn.key)
                     outcome.ruleMatch?.let { ruleMatchesByKey[sbn.key] = it }
@@ -599,10 +615,10 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                         unregisterMediaSession(k)
                     }
             } else {
-                rawActiveByKey.values.filter { sbn ->
+                retainedSbnByKey.values.filter { sbn ->
                     !pendingCancelKeys.containsKey(sbn.key) &&
-                        isGroupSummary(sbn) &&
-                        groupIdOf(sbn) == gid &&
+                        NotificationContentExtractor.isGroupSummary(sbn) &&
+                        NotificationContentExtractor.groupIdOf(sbn) == gid &&
                         sbn.key !in parsedByKey
                 }.forEach { summarySbn ->
                     when (val outcome = parseSingle(summarySbn, settings.hideOngoingNotifications, rules)) {
@@ -611,7 +627,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                             changed = true
                         }
                         is ParseOutcome.RuleHandled -> {
-                            rawActiveByKey.remove(summarySbn.key)
+                            activeMetaByKey.remove(summarySbn.key)
+                            retainedSbnByKey.remove(summarySbn.key)
                             outcome.historyItem?.let { ruleHandledHistory.add(it) }
                         }
                         ParseOutcome.Ignore -> Unit
@@ -620,11 +637,10 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             }
         }
 
-        // Refresh MediaProgressInfo & metadata for live media updates
         drainedMedia.forEach { key ->
             if (key in posted || key in removed) return@forEach
             val existing = parsedByKey[key] ?: return@forEach
-            val rawSbn = rawActiveByKey[key] ?: return@forEach
+            val rawSbn = retainedSbnByKey[key] ?: return@forEach
             if (!existing.item.isMedia) return@forEach
             val updatedProgress = extractMediaProgress(key, rawSbn.notification?.extras)
             val controllerMeta = mediaSessions[key]?.controller?.metadata
@@ -677,15 +693,15 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         val extras = notif.extras
 
         val appName = getCachedAppLabel(sbn.packageName)
-        val isOngoing = isOngoingNotification(sbn)
-        val isMedia = isMediaNotification(sbn)
+        val isOngoing = NotificationContentExtractor.isOngoingNotification(sbn)
+        val isMedia = NotificationContentExtractor.isMediaNotification(sbn)
         val subText = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
             .ifEmpty { extras?.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString()?.trim().orEmpty() }
 
-        val conversation = extractMessagingConversation(extras)
-        val (callInfo, callPersonIcon) = extractCallInfo(notif, extras)
-        val progress = if (!isMedia) extractNotificationProgress(extras) else null
-        val chronometer = extractChronometerInfo(notif, extras)
+        val conversation = NotificationContentExtractor.extractMessagingConversation(extras)
+        val (callInfo, callPersonIcon) = NotificationContentExtractor.extractCallInfo(notif, extras)
+        val progress = if (!isMedia) NotificationContentExtractor.extractNotificationProgress(extras) else null
+        val chronometer = NotificationContentExtractor.extractChronometerInfo(notif, extras)
         val mediaProgress = if (isMedia) extractMediaProgress(sbn.key, extras) else null
 
         val rawTitle = extras?.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString()?.trim().orEmpty()
@@ -720,18 +736,24 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             else -> ""
         }
 
-        val bigPictureBmp = extractBigPictureBitmap(extras, sbn.packageName, MAX_BIG_PICTURE_PX)
-        val largeIconBmp = extractLargeIconBitmap(notif, extras, callPersonIcon, sbn.packageName, isMedia, sbn.key)
-            ?.takeIf { bigPictureBmp == null }
+        val bigPictureBmp = NotificationContentExtractor.extractBigPictureBitmap(applicationContext, extras, sbn.packageName)
+        val mediaMeta = if (isMedia) mediaSessions[sbn.key]?.controller?.metadata else null
+        val largeIconBmp = NotificationContentExtractor.extractLargeIconBitmap(
+            context = applicationContext,
+            notif = notif,
+            extras = extras,
+            callPersonIcon = callPersonIcon,
+            sourcePkg = sbn.packageName,
+            mediaMetadata = mediaMeta
+        )?.takeIf { bigPictureBmp == null }
 
         if (rawTitle.isBlank() && body.isBlank() && bigPictureBmp == null && !isMedia && callInfo == null && progress == null) {
             return ParseOutcome.Ignore
         }
 
-        val actions = extractActions(notif, sbn.packageName, isMedia)
+        val actions = NotificationContentExtractor.extractActions(applicationContext, notif, sbn.packageName, isMedia)
         val iconBmp = getCachedAppIconBitmap(sbn.packageName)
 
-        // Resolve notification color; fall back to media album art or app icon dominant color
         val rawNotifColor = notif.color
         val accentColorArgb: Int? = if (
             rawNotifColor != Notification.COLOR_DEFAULT &&
@@ -739,7 +761,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         ) {
             0xFF000000.toInt() or (rawNotifColor and 0x00FFFFFF)
         } else {
-            val mediaColor = if (isMedia) largeIconBmp?.let { extractDominantColorFromBitmap(it) } else null
+            val mediaColor = if (isMedia) largeIconBmp?.let { NotificationContentExtractor.extractDominantColorFromBitmap(it) } else null
             mediaColor ?: getCachedIconColor(sbn.packageName, iconBmp)
         }
 
@@ -857,157 +879,16 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         return ParseOutcome.Published(
             ParsedRecord(
                 item = decorated,
-                isGroupSummary = isGroupSummary(sbn),
-                groupId = groupIdOf(sbn),
+                isGroupSummary = NotificationContentExtractor.isGroupSummary(sbn),
+                groupId = NotificationContentExtractor.groupIdOf(sbn),
                 skipHistory = skipHistory,
                 ruleMatch = ruleSummary
             )
         )
     }
 
-    private fun extractMessagingConversation(extras: Bundle?): ParsedConversation {
-        if (extras == null) return ParsedConversation(emptyList(), false, "")
-        val primary = getParcelableArrayCompat(extras, Notification.EXTRA_MESSAGES)
-        val raw = if (!primary.isNullOrEmpty()) {
-            primary
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            getParcelableArrayCompat(extras, Notification.EXTRA_HISTORIC_MESSAGES)
-        } else {
-            null
-        }
-        if (raw.isNullOrEmpty()) return ParsedConversation(emptyList(), false, "")
-
-        val selfPerson = getPersonFromBundle(extras, Notification.EXTRA_MESSAGING_PERSON)
-        val selfName = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            selfPerson?.name?.toString()?.trim().orEmpty()
-        } else {
-            ""
-        }).ifEmpty {
-            @Suppress("DEPRECATION")
-            extras.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME)?.toString()?.trim().orEmpty()
-        }
-
-        val convTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim().orEmpty()
-        val isGroup = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, convTitle.isNotEmpty())
-        } else {
-            convTitle.isNotEmpty()
-        }
-
-        val messages = raw
-            .mapNotNull { it as? Bundle }
-            .takeLast(MAX_PARSED_MESSAGES)
-            .mapNotNull { b ->
-                val text = b.getCharSequence("text")?.toString()?.trim().orEmpty()
-                val mime = b.getString("type")?.trim().orEmpty()
-                val uri = getUriFromBundle(b, "uri")
-                val attachLabel = formatAttachmentLabel(mime, uri)
-                val body = when {
-                    text.isNotEmpty() && attachLabel != null -> "$text $attachLabel"
-                    text.isNotEmpty() -> text
-                    attachLabel != null -> attachLabel
-                    else -> return@mapNotNull null
-                }
-                val msgPerson = getPersonFromBundle(b, "sender_person")
-                val rawSender = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    msgPerson?.name?.toString()?.trim()
-                        ?: b.getCharSequence("sender")?.toString()?.trim()
-                } else {
-                    b.getCharSequence("sender")?.toString()?.trim()
-                }.orEmpty()
-
-                val isFromSelf = when {
-                    msgPerson == null && rawSender.isEmpty() -> true
-                    selfPerson != null && msgPerson != null && isSamePerson(selfPerson, msgPerson) -> true
-                    selfName.isNotEmpty() && rawSender.equals(selfName, ignoreCase = true) -> true
-                    else -> false
-                }
-                NotificationMessageItem(
-                    sender = if (isFromSelf) "You" else rawSender,
-                    text = body,
-                    timestampMillis = b.getLong("time", 0L).coerceAtLeast(0L),
-                    isFromSelf = isFromSelf
-                )
-            }
-        return ParsedConversation(messages = messages, isGroup = isGroup, conversationTitle = convTitle)
-    }
-
-    private fun formatAttachmentLabel(mime: String, uri: Uri?): String? {
-        if (mime.isEmpty() && uri == null) return null
-        val lower = mime.lowercase(Locale.ROOT)
-        return when {
-            lower.startsWith("image/") -> "[Photo]"
-            lower.startsWith("video/") -> "[Video]"
-            lower.startsWith("audio/") -> "[Audio]"
-            mime.isNotEmpty() || uri != null -> "[Attachment]"
-            else -> null
-        }
-    }
-
-    private fun isSamePerson(a: Person, b: Person): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
-        val kA = a.key?.trim().orEmpty()
-        val kB = b.key?.trim().orEmpty()
-        if (kA.isNotEmpty() && kB.isNotEmpty()) return kA == kB
-        val uA = a.uri?.trim().orEmpty()
-        val uB = b.uri?.trim().orEmpty()
-        if (uA.isNotEmpty() && uB.isNotEmpty()) return uA == uB
-        val nA = a.name?.toString()?.trim().orEmpty()
-        val nB = b.name?.toString()?.trim().orEmpty()
-        return nA.isNotEmpty() && nA.equals(nB, ignoreCase = true)
-    }
-
-    private fun extractNotificationProgress(extras: Bundle?): NotificationProgressInfo? {
-        if (extras == null) return null
-        val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
-        val maxVal = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
-        val progVal = extras.getInt(Notification.EXTRA_PROGRESS, 0)
-        if (indeterminate) {
-            return NotificationProgressInfo(progress = 0, max = 100, indeterminate = true)
-        }
-        if (maxVal > 0 && progVal >= 0) {
-            return NotificationProgressInfo(progress = progVal.coerceIn(0, maxVal), max = maxVal, indeterminate = false)
-        }
-        return null
-    }
-
-    private fun extractChronometerInfo(notification: Notification, extras: Bundle?): NotificationChronometerInfo? {
-        if (extras == null) return null
-        if (!extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return null
-        val baseWhen = notification.`when`
-        if (baseWhen <= 0L) return null
-        val isCountDown = extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
-        return NotificationChronometerInfo(baseWhenMillis = baseWhen, isCountDown = isCountDown)
-    }
-
-    private fun extractCallInfo(notification: Notification, extras: Bundle?): Pair<NotificationCallInfo?, Icon?> {
-        if (extras == null) return null to null
-        val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
-        val isCallStyle = template.contains("CallStyle", ignoreCase = true)
-        val isCallCat = notification.category == Notification.CATEGORY_CALL
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val answer = getPendingIntentFromBundle(extras, Notification.EXTRA_ANSWER_INTENT)
-            val decline = getPendingIntentFromBundle(extras, Notification.EXTRA_DECLINE_INTENT)
-            val hangUp = getPendingIntentFromBundle(extras, Notification.EXTRA_HANG_UP_INTENT)
-            val person = getPersonFromBundle(extras, Notification.EXTRA_CALL_PERSON)
-            val isVideo = extras.getBoolean(Notification.EXTRA_CALL_IS_VIDEO, false)
-            if (isCallStyle || isCallCat || answer != null || decline != null || hangUp != null) {
-                return NotificationCallInfo(
-                    isVideo = isVideo,
-                    callerName = person?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() },
-                    answerIntent = answer,
-                    declineIntent = decline,
-                    hangUpIntent = hangUp
-                ) to person?.icon
-            }
-        } else if (isCallStyle || isCallCat) {
-            return NotificationCallInfo() to null
-        }
-        return null to null
-    }
-
     private fun extractMediaProgress(sbnKey: String, extras: Bundle?): MediaProgressInfo? {
-        val token = getMediaTokenFromBundle(extras)
+        val token = NotificationContentExtractor.getMediaTokenFromBundle(extras)
         if (token != null) {
             val handle = ensureMediaSessionHandle(sbnKey, token)
             if (handle != null) {
@@ -1111,236 +992,6 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         mediaSessions.keys.toList().forEach { unregisterMediaSession(it) }
     }
 
-    private fun extractLargeIconBitmap(
-        notif: Notification,
-        extras: Bundle?,
-        callPersonIcon: Icon?,
-        sourcePkg: String,
-        isMedia: Boolean,
-        sbnKey: String
-    ): Bitmap? {
-        if (callPersonIcon != null) {
-            loadIconBitmapScaled(callPersonIcon, sourcePkg, MAX_LARGE_ICON_PX)?.let { return it }
-        }
-        notif.getLargeIcon()?.let { icon ->
-            loadIconBitmapScaled(icon, sourcePkg, MAX_LARGE_ICON_PX)?.let { return it }
-        }
-        if (isMedia) {
-            val meta = mediaSessions[sbnKey]?.controller?.metadata
-            val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-            if (art != null && !art.isRecycled) {
-                return scaleBitmapPreservingAspect(art, MAX_LARGE_ICON_PX)
-            }
-        }
-        if (extras != null) {
-            @Suppress("DEPRECATION")
-            val legacy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                extras.getParcelable(Notification.EXTRA_LARGE_ICON, Bitmap::class.java)
-            } else {
-                extras.getParcelable(Notification.EXTRA_LARGE_ICON) as? Bitmap
-            }
-            if (legacy != null && !legacy.isRecycled) {
-                return scaleBitmapPreservingAspect(legacy, MAX_LARGE_ICON_PX)
-            }
-        }
-        return null
-    }
-
-    private fun extractBigPictureBitmap(extras: Bundle?, sourcePkg: String, maxDimPx: Int): Bitmap? {
-        if (extras == null) return null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val picIcon: Icon? = runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    extras.getParcelable(Notification.EXTRA_PICTURE_ICON, Icon::class.java)
-                } else {
-                    @Suppress("DEPRECATION")
-                    extras.getParcelable(Notification.EXTRA_PICTURE_ICON) as? Icon
-                }
-            }.getOrNull()
-            if (picIcon != null) {
-                loadIconBitmapScaled(picIcon, sourcePkg, maxDimPx)?.let { return it }
-            }
-        }
-        val rawPic: Any? = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                extras.getParcelable(Notification.EXTRA_PICTURE, Bitmap::class.java)
-                    ?: extras.getParcelable(Notification.EXTRA_PICTURE, Icon::class.java)
-                    ?: extras.getParcelable(Notification.EXTRA_PICTURE, Uri::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                extras.get(Notification.EXTRA_PICTURE)
-            }
-        }.getOrNull()
-        return when (rawPic) {
-            is Bitmap -> if (!rawPic.isRecycled) scaleBitmapPreservingAspect(rawPic, maxDimPx) else null
-            is Icon -> loadIconBitmapScaled(rawPic, sourcePkg, maxDimPx)
-            is Uri -> decodeSafeUriBitmap(rawPic, maxDimPx)
-            else -> null
-        }
-    }
-
-    private fun loadIconBitmapScaled(icon: Icon, sourcePkg: String, maxDimPx: Int): Bitmap? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val type = runCatching { icon.type }.getOrDefault(-1)
-            if (type == Icon.TYPE_URI || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && type == Icon.TYPE_URI_ADAPTIVE_BITMAP)) {
-                val uri = runCatching { icon.uri }.getOrNull()
-                if (uri != null) {
-                    decodeSafeUriBitmap(uri, maxDimPx)?.let { return it }
-                }
-            }
-            if (type == Icon.TYPE_RESOURCE) {
-                val resId = runCatching { icon.resId }.getOrDefault(0)
-                val resPkg = runCatching { icon.resPackage }.getOrNull().orEmpty().ifBlank { sourcePkg }
-                if (resId != 0 && resPkg.isNotBlank()) {
-                    val bmp = runCatching {
-                        val res = packageManager.getResourcesForApplication(resPkg)
-                        res.getDrawable(resId, null)?.let { drawableToBitmapPreservingAspect(it, maxDimPx) }
-                    }.getOrNull()
-                    if (bmp != null) return bmp
-                }
-            }
-        }
-        return runCatching {
-            icon.loadDrawable(applicationContext)?.let { drawableToBitmapPreservingAspect(it, maxDimPx) }
-        }.getOrNull()
-    }
-
-    private fun decodeSafeUriBitmap(uri: Uri, maxDimPx: Int): Bitmap? = runCatching {
-        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-        if (opts.outWidth <= 0 || opts.outHeight <= 0) return@runCatching null
-        var sample = 1
-        while ((opts.outWidth / sample) > maxDimPx * 2 || (opts.outHeight / sample) > maxDimPx * 2) {
-            sample *= 2
-        }
-        val decOpts = BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        val decoded = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decOpts) }
-            ?: return@runCatching null
-        val scaled = scaleBitmapPreservingAspect(decoded, maxDimPx)
-        if (scaled !== decoded && !decoded.isRecycled) decoded.recycle()
-        scaled
-    }.getOrNull()
-
-    private fun drawableToBitmapPreservingAspect(drawable: Drawable, maxDimPx: Int): Bitmap? {
-        if (drawable is BitmapDrawable && drawable.bitmap != null && !drawable.bitmap.isRecycled) {
-            return scaleBitmapPreservingAspect(drawable.bitmap, maxDimPx)
-        }
-        val intrW = drawable.intrinsicWidth.takeIf { it > 0 } ?: maxDimPx
-        val intrH = drawable.intrinsicHeight.takeIf { it > 0 } ?: maxDimPx
-        val scale = (maxDimPx.toFloat() / max(intrW, intrH).toFloat()).coerceAtMost(1f)
-        val outW = (intrW * scale).roundToInt().coerceAtLeast(1)
-        val outH = (intrH * scale).roundToInt().coerceAtLeast(1)
-        val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        drawable.setBounds(0, 0, outW, outH)
-        drawable.draw(canvas)
-        return bmp
-    }
-
-    private fun scaleBitmapPreservingAspect(src: Bitmap, maxDimPx: Int): Bitmap? {
-        val safeSrc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && src.config == Bitmap.Config.HARDWARE) {
-            src.copy(Bitmap.Config.ARGB_8888, false) ?: return null
-        } else {
-            src
-        }
-        val w = safeSrc.width
-        val h = safeSrc.height
-        if (w <= 0 || h <= 0) return null
-        val longest = max(w, h)
-        if (longest <= maxDimPx) {
-            return if (safeSrc === src) safeSrc.copy(Bitmap.Config.ARGB_8888, false) else safeSrc
-        }
-        val scale = maxDimPx.toFloat() / longest.toFloat()
-        val targetW = (w * scale).roundToInt().coerceAtLeast(1)
-        val targetH = (h * scale).roundToInt().coerceAtLeast(1)
-        val scaled = Bitmap.createScaledBitmap(safeSrc, targetW, targetH, true)
-        if (safeSrc !== src && safeSrc !== scaled && !safeSrc.isRecycled) safeSrc.recycle()
-        return scaled
-    }
-
-    private fun getParcelableArrayCompat(extras: Bundle, key: String): Array<out Parcelable>? = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            extras.getParcelableArray(key, Parcelable::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            extras.getParcelableArray(key)
-        }
-    }.getOrNull()
-
-    private fun getPersonFromBundle(bundle: Bundle, key: String): Person? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
-        return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                bundle.getParcelable(key, Person::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                bundle.getParcelable(key) as? Person
-            }
-        }.getOrNull()
-    }
-
-    private fun getUriFromBundle(bundle: Bundle, key: String): Uri? = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            bundle.getParcelable(key, Uri::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            bundle.getParcelable(key) as? Uri
-        }
-    }.getOrNull()
-
-    private fun getPendingIntentFromBundle(extras: Bundle, key: String): PendingIntent? = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            extras.getParcelable(key, PendingIntent::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            extras.getParcelable(key) as? PendingIntent
-        }
-    }.getOrNull()
-
-    private fun getMediaTokenFromBundle(extras: Bundle?): MediaSession.Token? {
-        if (extras == null) return null
-        return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                extras.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
-            } else {
-                @Suppress("DEPRECATION")
-                extras.getParcelable(Notification.EXTRA_MEDIA_SESSION) as? MediaSession.Token
-            }
-        }.getOrNull()
-    }
-
-    private fun extractActions(
-        notif: Notification,
-        sourcePkg: String,
-        isMedia: Boolean
-    ): List<NotificationActionItem> {
-        val raw = notif.actions ?: return emptyList()
-        return raw.mapNotNull { act ->
-            val pi = act.actionIntent ?: return@mapNotNull null
-            val title = act.title?.toString()?.trim().orEmpty()
-            val remoteInputs = act.remoteInputs?.toList().orEmpty()
-            val actIcon = act.getIcon()
-            val iconBmp = if (isMedia && actIcon != null) {
-                loadIconBitmapScaled(actIcon, sourcePkg, 64)
-            } else {
-                null
-            }
-            if (title.isEmpty() && remoteInputs.isEmpty() && iconBmp == null) return@mapNotNull null
-            val placeholder = remoteInputs.firstOrNull()?.label?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-            NotificationActionItem(
-                title = title.ifEmpty { if (remoteInputs.isNotEmpty()) "Reply" else "" },
-                actionIntent = pi,
-                remoteInputs = remoteInputs,
-                replyPlaceholder = placeholder,
-                iconBitmap = iconBmp
-            )
-        }.take(6)
-    }
-
     private fun publishSnapshot(): List<ActiveNotificationItem> {
         val sorted = parsedByKey.values
             .asSequence()
@@ -1371,26 +1022,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         pendingCancelKeys.entries.removeIf { now - it.value > 3_000L }
     }
 
-    private fun isGroupSummary(sbn: StatusBarNotification): Boolean =
-        (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
-
-    private fun isOngoingNotification(sbn: StatusBarNotification): Boolean =
-        sbn.isOngoing || (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
-
-    private fun isMediaNotification(sbn: StatusBarNotification): Boolean {
-        val n = sbn.notification ?: return false
-        val extras = n.extras
-        val template = extras?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
-        return (extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true) ||
-            n.category == Notification.CATEGORY_TRANSPORT ||
-            template.contains("MediaStyle", ignoreCase = true)
-    }
-
-    private fun groupIdOf(sbn: StatusBarNotification): Pair<String, String>? =
-        sbn.groupKey?.let { sbn.packageName to it }
-
     private fun hasActiveChild(gid: Pair<String, String>): Boolean =
-        rawActiveByKey.values.any { !pendingCancelKeys.containsKey(it.key) && !isGroupSummary(it) && groupIdOf(it) == gid }
+        activeMetaByKey.values.any { !pendingCancelKeys.containsKey(it.key) && !it.isGroupSummary && it.groupId == gid }
 
     private fun getCachedAppLabel(pkg: String): String {
         synchronized(cacheLock) { appLabelCache.get(pkg)?.let { return it } }
@@ -1406,7 +1039,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         synchronized(cacheLock) { appIconCache.get(pkg)?.let { return it } }
         val bmp = runCatching {
             val d = packageManager.getApplicationIcon(pkg)
-            drawableToBitmap(d, 96)
+            NotificationContentExtractor.drawableToSquareBitmap(d, 96)
         }.getOrNull() ?: return null
         synchronized(cacheLock) { appIconCache.put(pkg, bmp) }
         return bmp
@@ -1414,105 +1047,13 @@ class DashboardNotificationListenerService : NotificationListenerService() {
 
     private fun getCachedIconColor(pkg: String, iconBmp: Bitmap?): Int? {
         synchronized(cacheLock) { iconColorCache.get(pkg)?.let { return it.colorArgb } }
-        val extracted = iconBmp?.let { extractDominantColorFromBitmap(it) }
+        val extracted = iconBmp?.let { NotificationContentExtractor.extractDominantColorFromBitmap(it) }
         synchronized(cacheLock) { iconColorCache.put(pkg, CachedColorBox(extracted)) }
         return extracted
-    }
-
-    private fun extractDominantColorFromBitmap(bitmap: Bitmap): Int? {
-        val w = bitmap.width
-        val h = bitmap.height
-        if (w <= 0 || h <= 0) return null
-
-        val pixels = IntArray(w * h)
-        try {
-            bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
-        } catch (t: Throwable) {
-            if (t is CancellationException) throw t
-            return null
-        }
-
-        val bucketCount = 24
-        val bucketWeight = FloatArray(bucketCount)
-        val bucketR = FloatArray(bucketCount)
-        val bucketG = FloatArray(bucketCount)
-        val bucketB = FloatArray(bucketCount)
-
-        var fallbackCount = 0
-        var fallbackR = 0L
-        var fallbackG = 0L
-        var fallbackB = 0L
-
-        val hsv = FloatArray(3)
-        val step = if (pixels.size > 4096) 2 else 1
-
-        var i = 0
-        while (i < pixels.size) {
-            val px = pixels[i]
-            i += step
-            if (Color.alpha(px) < 128) continue
-
-            val r = Color.red(px)
-            val g = Color.green(px)
-            val b = Color.blue(px)
-
-            Color.RGBToHSV(r, g, b, hsv)
-            val sat = hsv[1]
-            val value = hsv[2]
-
-            if (sat >= 0.22f && value in 0.14f..0.96f) {
-                val bucket = ((hsv[0] / 360f) * bucketCount).toInt().coerceIn(0, bucketCount - 1)
-                val weight = (sat * sat) * (1f - abs(value - 0.58f) * 0.7f)
-                bucketWeight[bucket] += weight
-                bucketR[bucket] += r * weight
-                bucketG[bucket] += g * weight
-                bucketB[bucket] += b * weight
-            } else if (value in 0.12f..0.90f) {
-                fallbackCount++
-                fallbackR += r
-                fallbackG += g
-                fallbackB += b
-            }
-        }
-
-        var bestBucket = -1
-        var bestWeight = 0f
-        for (bIdx in 0 until bucketCount) {
-            if (bucketWeight[bIdx] > bestWeight) {
-                bestWeight = bucketWeight[bIdx]
-                bestBucket = bIdx
-            }
-        }
-
-        if (bestBucket >= 0 && bestWeight > 0.05f) {
-            val r = (bucketR[bestBucket] / bestWeight).toInt().coerceIn(0, 255)
-            val g = (bucketG[bestBucket] / bestWeight).toInt().coerceIn(0, 255)
-            val b = (bucketB[bestBucket] / bestWeight).toInt().coerceIn(0, 255)
-            return Color.rgb(r, g, b)
-        }
-
-        if (fallbackCount > 0) {
-            val r = (fallbackR / fallbackCount).toInt().coerceIn(0, 255)
-            val g = (fallbackG / fallbackCount).toInt().coerceIn(0, 255)
-            val b = (fallbackB / fallbackCount).toInt().coerceIn(0, 255)
-            return Color.rgb(r, g, b)
-        }
-        return null
-    }
-
-    private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        drawable.setBounds(0, 0, sizePx, sizePx)
-        drawable.draw(canvas)
-        return bmp
     }
 
     companion object {
         private const val TAG = "DashboardNotifService"
         private const val MIN_SYNC_INTERVAL_MS = 120L
-        private const val MAX_PARSED_MESSAGES = 12
-        private const val MAX_LARGE_ICON_PX = 96
-        private const val MAX_BIG_PICTURE_PX = 360
     }
 }

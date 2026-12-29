@@ -6,8 +6,17 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.util.LruCache
 
 object WeatherIconRenderer {
+
+    private val bgCache = LruCache<String, Bitmap>(6)
+    private val iconCache = LruCache<String, Bitmap>(24)
+
+    fun clearCache() {
+        bgCache.evictAll()
+        iconCache.evictAll()
+    }
 
     fun renderWidgetBackgroundFill(
         widthPx: Int,
@@ -18,6 +27,9 @@ object WeatherIconRenderer {
     ): Bitmap {
         val w = widthPx.coerceIn(64, 480)
         val h = heightPx.coerceIn(64, 480)
+        val key = "fill:$w:$h:$fillColorArgb:${(cornerRadiusPx * 10).toInt()}:${(insetPx * 10).toInt()}"
+        bgCache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val safeInset = insetPx.coerceIn(0f, minOf(w, h) * 0.1f)
@@ -30,6 +42,7 @@ object WeatherIconRenderer {
             }
             canvas.drawRoundRect(rect, radius, radius, fillPaint)
         }
+        bgCache.put(key, bmp)
         return bmp
     }
 
@@ -42,6 +55,9 @@ object WeatherIconRenderer {
     ): Bitmap {
         val w = widthPx.coerceIn(64, 480)
         val h = heightPx.coerceIn(64, 480)
+        val key = "border:$w:$h:$borderColorArgb:${(cornerRadiusPx * 10).toInt()}:${(borderWidthPx * 10).toInt()}"
+        bgCache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         if (Color.alpha(borderColorArgb) > 0 && borderWidthPx > 0f) {
@@ -55,6 +71,7 @@ object WeatherIconRenderer {
             }
             canvas.drawRoundRect(rect, radius, radius, strokePaint)
         }
+        bgCache.put(key, bmp)
         return bmp
     }
 
@@ -64,11 +81,14 @@ object WeatherIconRenderer {
         isLightSurface: Boolean,
         sizePx: Int = 96
     ): Bitmap {
+        val type = conditionType?.uppercase().orEmpty()
+        val key = "$type:$isDaytime:$isLightSurface:$sizePx"
+        iconCache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val s = sizePx.toFloat()
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        val type = conditionType?.uppercase().orEmpty()
 
         val sunColor = if (isLightSurface) 0xFFD97706.toInt() else 0xFFFBBF24.toInt()
         val moonColor = if (isLightSurface) 0xFF4338CA.toInt() else 0xFFFDE68A.toInt()
@@ -169,6 +189,7 @@ object WeatherIconRenderer {
                 if (isDaytime) drawSun(s * 0.50f, s * 0.50f, s * 0.23f) else drawMoon(s * 0.50f, s * 0.50f, s * 0.25f)
             }
         }
+        iconCache.put(key, bmp)
         return bmp
     }
 }

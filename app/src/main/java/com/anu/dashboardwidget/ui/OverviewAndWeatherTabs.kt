@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -454,15 +455,29 @@ fun OverviewTabContent(
                                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                                     modifier = Modifier.padding(top = 3.dp, bottom = 1.dp)
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    item.actions.take(3).forEach { act ->
+                                val previewActs = item.actions.take(4)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    previewActs.forEachIndexed { idx, act ->
+                                        if (idx > 0) {
+                                            Text(
+                                                text = "•",
+                                                fontSize = settings.notifActionTextSp.sp,
+                                                color = notifMetaColor.copy(alpha = 0.65f),
+                                                modifier = Modifier.padding(horizontal = 4.dp)
+                                            )
+                                        }
                                         Text(
                                             text = if (act.hasRemoteInput) "Reply" else act.title,
                                             fontSize = settings.notifActionTextSp.sp,
                                             color = actionTextColor,
                                             fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
                                         )
                                     }
                                 }

@@ -37,7 +37,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anu.dashboardwidget.core.AppCoroutineScopes
 import com.anu.dashboardwidget.core.runQuietly
+import com.anu.dashboardwidget.data.BackupManager
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
 import com.anu.dashboardwidget.data.NotificationHistoryStore
@@ -58,6 +60,7 @@ import com.anu.dashboardwidget.ui.WidgetSettingsTabContent
 import com.anu.dashboardwidget.widget.DashboardWidgetProvider
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -85,6 +88,38 @@ class MainActivity : ComponentActivity() {
             DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(this, forceWeather = true)
         } else {
             showToast("Location permission denied — you can set a manual city")
+        }
+    }
+
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        AppCoroutineScopes.io.launch {
+            val result = BackupManager.exportToUri(applicationContext, uri)
+            withContext(Dispatchers.Main) {
+                result.onSuccess { summary ->
+                    showToast("Backup saved (${summary.rulesCount} rules, ${summary.historyCount} history)")
+                }.onFailure { err ->
+                    showToast("Backup failed: ${err.message ?: "unknown error"}")
+                }
+            }
+        }
+    }
+
+    private val restoreBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        AppCoroutineScopes.io.launch {
+            val result = BackupManager.restoreFromUri(applicationContext, uri)
+            withContext(Dispatchers.Main) {
+                result.onSuccess { summary ->
+                    showToast("Restored settings, ${summary.rulesCount} rules & ${summary.historyCount} history")
+                }.onFailure { err ->
+                    showToast("Restore failed: ${err.message ?: "invalid backup file"}")
+                }
+            }
         }
     }
 
@@ -234,7 +269,14 @@ class MainActivity : ComponentActivity() {
                                 settings = settings,
                                 onUpdateSettings = { block ->
                                     SettingsStore.updateSettings(this@MainActivity, block)
+                                    DashboardWidgetUpdater.schedulePeriodicRefresh(this@MainActivity)
                                     DashboardWidgetUpdater.requestNotificationsRefresh(this@MainActivity)
+                                },
+                                onExportBackup = {
+                                    exportBackupLauncher.launch(BackupManager.suggestedFileName())
+                                },
+                                onRestoreBackup = {
+                                    restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                                 }
                             )
 

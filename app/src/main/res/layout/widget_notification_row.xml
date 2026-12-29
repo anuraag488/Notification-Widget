@@ -11,7 +11,7 @@
         android:layout_height="match_parent"
         android:contentDescription="@null"
         android:scaleType="fitXY"
-        android:src="@drawable/widget_card_fill_dark_r12" />
+        android:src="@drawable/widget_card_solid_r12" />
 
     <!-- Layer 2: Notification Content -->
     <LinearLayout
@@ -385,7 +385,7 @@
             android:contentDescription="@null"
             android:visibility="gone" />
 
-        <!-- Bottom Action Bar (Reply + Up to 3 Backgroundless Text Action Buttons) -->
+        <!-- Bottom Action Bar (Equal-Width Backgroundless Buttons Separated by Centered Dots) -->
         <LinearLayout
             android:id="@+id/row_actions_bar"
             android:layout_width="match_parent"
@@ -395,28 +395,14 @@
             android:visibility="gone">
 
             <TextView
-                android:id="@+id/row_btn_reply"
-                android:layout_width="wrap_content"
+                android:id="@+id/row_action_0"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="14dp"
-                android:background="@android:color/transparent"
-                android:paddingHorizontal="2dp"
-                android:paddingVertical="3dp"
-                android:text="Reply"
-                android:textColor="#FFF8FAFC"
-                android:textSize="10sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/row_btn_action1"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="14dp"
+                android:layout_weight="1"
                 android:background="@android:color/transparent"
                 android:ellipsize="end"
+                android:gravity="center"
                 android:maxLines="1"
-                android:maxWidth="120dp"
                 android:paddingHorizontal="2dp"
                 android:paddingVertical="3dp"
                 android:textColor="#FFF8FAFC"
@@ -425,14 +411,25 @@
                 android:visibility="gone" />
 
             <TextView
-                android:id="@+id/row_btn_action2"
+                android:id="@+id/row_action_dot_0"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="14dp"
+                android:gravity="center"
+                android:paddingHorizontal="3dp"
+                android:text="•"
+                android:textColor="#FF94A3B8"
+                android:textSize="10sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/row_action_1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:background="@android:color/transparent"
                 android:ellipsize="end"
+                android:gravity="center"
                 android:maxLines="1"
-                android:maxWidth="120dp"
                 android:paddingHorizontal="2dp"
                 android:paddingVertical="3dp"
                 android:textColor="#FFF8FAFC"
@@ -441,13 +438,52 @@
                 android:visibility="gone" />
 
             <TextView
-                android:id="@+id/row_btn_action3"
+                android:id="@+id/row_action_dot_1"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:gravity="center"
+                android:paddingHorizontal="3dp"
+                android:text="•"
+                android:textColor="#FF94A3B8"
+                android:textSize="10sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/row_action_2"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:background="@android:color/transparent"
                 android:ellipsize="end"
+                android:gravity="center"
                 android:maxLines="1"
-                android:maxWidth="110dp"
+                android:paddingHorizontal="2dp"
+                android:paddingVertical="3dp"
+                android:textColor="#FFF8FAFC"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/row_action_dot_2"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:paddingHorizontal="3dp"
+                android:text="•"
+                android:textColor="#FF94A3B8"
+                android:textSize="10sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/row_action_3"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
                 android:paddingHorizontal="2dp"
                 android:paddingVertical="3dp"
                 android:textColor="#FFF8FAFC"
