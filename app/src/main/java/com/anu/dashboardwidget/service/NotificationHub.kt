@@ -20,6 +20,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+enum class MediaTransportCommand {
+    PREVIOUS,
+    PLAY_PAUSE,
+    NEXT
+}
+
+enum class CallActionKind {
+    ANSWER,
+    DECLINE,
+    HANGUP
+}
+
 object NotificationHub {
     private const val TAG = "NotificationHub"
 
@@ -86,11 +98,15 @@ object NotificationHub {
                 if (!settings.hideOngoingNotifications) {
                     true
                 } else {
-                    notif.isMedia || (notif.isClearable && !notif.isOngoing) || notif.isRuleForceIncluded
+                    notif.isMedia ||
+                        notif.callInfo != null ||
+                        (notif.isClearable && !notif.isOngoing) ||
+                        notif.isRuleForceIncluded
                 }
             }
             .sortedWith(
-                compareByDescending<ActiveNotificationItem> { it.isRulePinned }
+                compareByDescending<ActiveNotificationItem> { it.callInfo != null }
+                    .thenByDescending { it.isRulePinned }
                     .thenByDescending { it.isMedia }
                     .thenByDescending { it.postTime }
             )
@@ -126,6 +142,47 @@ object NotificationHub {
 
     fun clearAllClearable() {
         activeService?.clearAllClearableWithGroupCleanup()
+    }
+
+    fun sendMediaTransport(context: Context, key: String, command: MediaTransportCommand) {
+        val svc = activeService
+        if (svc != null && svc.performMediaTransport(key, command)) {
+            return
+        }
+        // Fallback: match notification action by title keywords
+        val item = findNotificationByKey(key) ?: return
+        val keywords = when (command) {
+            MediaTransportCommand.PREVIOUS -> listOf("prev", "back", "rewind")
+            MediaTransportCommand.PLAY_PAUSE -> listOf("pause", "play")
+            MediaTransportCommand.NEXT -> listOf("next", "skip", "forward")
+        }
+        val idx = item.actions.indexOfFirst { act ->
+            !act.hasRemoteInput && keywords.any { kw -> act.title.contains(kw, ignoreCase = true) }
+        }
+        if (idx >= 0) {
+            triggerAction(context, key, idx)
+        } else {
+            openNotification(context, key)
+        }
+    }
+
+    fun triggerCallAction(context: Context, key: String, kind: CallActionKind) {
+        val item = findNotificationByKey(key) ?: return
+        val call = item.callInfo
+        val pi = when (kind) {
+            CallActionKind.ANSWER -> call?.answerIntent
+            CallActionKind.DECLINE -> call?.declineIntent
+            CallActionKind.HANGUP -> call?.hangUpIntent ?: call?.declineIntent
+        }
+        if (pi != null) {
+            try {
+                PendingIntentCompat.send(pi, context)
+                return
+            } catch (err: Throwable) {
+                AppLogger.w(TAG, "Call action $kind failed", err)
+            }
+        }
+        openNotification(context, key)
     }
 
     fun openNotification(context: Context, key: String) {

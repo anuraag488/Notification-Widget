@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +19,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,62 +113,122 @@ fun WidgetSettingsTabContent(
                 }
             }
 
-            Text(
-                text = "Text Size: ${settings.widgetTextScalePercent}%",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Slider(
-                value = settings.widgetTextScalePercent.toFloat(),
+            ToggleSettingRow(
+                title = "Show widget background",
+                subtitle = "Disable for transparent floating cards directly on wallpaper",
+                checked = settings.showWidgetBackground
+            ) {
+                onUpdateSettings { copy(showWidgetBackground = it) }
+            }
+
+            if (settings.showWidgetBackground) {
+                SizeSliderRow(
+                    label = "Background Opacity",
+                    valueText = "${settings.backgroundOpacityPercent}%",
+                    value = settings.backgroundOpacityPercent.toFloat(),
+                    range = 0f..100f,
+                    onValueChange = { v -> onUpdateSettings { copy(backgroundOpacityPercent = v.roundToInt()) } }
+                )
+
+                SizeSliderRow(
+                    label = "Widget Corner Radius",
+                    valueText = "${settings.cornerRadiusDp}dp",
+                    value = settings.cornerRadiusDp.toFloat(),
+                    range = 0f..32f,
+                    onValueChange = { v -> onUpdateSettings { copy(cornerRadiusDp = v.roundToInt()) } }
+                )
+
+                ToggleSettingRow("Show Subtle Border", settings.showWidgetBorder) {
+                    onUpdateSettings { copy(showWidgetBorder = it) }
+                }
+            }
+
+            SizeSliderRow(
+                label = "Card Corner Radius",
+                valueText = "${settings.cardCornerRadiusDp}dp",
+                value = settings.cardCornerRadiusDp.toFloat(),
+                range = DashboardDefaults.MIN_CARD_CORNER_DP.toFloat()..DashboardDefaults.MAX_CARD_CORNER_DP.toFloat(),
+                steps = ((DashboardDefaults.MAX_CARD_CORNER_DP - DashboardDefaults.MIN_CARD_CORNER_DP) / 4) - 1,
                 onValueChange = { v ->
-                    val snapped = ((v / 5f).roundToInt() * 5).coerceIn(
-                        DashboardDefaults.MIN_TEXT_SCALE_PERCENT,
-                        DashboardDefaults.MAX_TEXT_SCALE_PERCENT
+                    val snapped = ((v / 4f).roundToInt() * 4).coerceIn(
+                        DashboardDefaults.MIN_CARD_CORNER_DP,
+                        DashboardDefaults.MAX_CARD_CORNER_DP
                     )
-                    onUpdateSettings { copy(widgetTextScalePercent = snapped) }
-                },
-                valueRange = DashboardDefaults.MIN_TEXT_SCALE_PERCENT.toFloat()..DashboardDefaults.MAX_TEXT_SCALE_PERCENT.toFloat(),
-                steps = ((DashboardDefaults.MAX_TEXT_SCALE_PERCENT - DashboardDefaults.MIN_TEXT_SCALE_PERCENT) / 5) - 1
+                    onUpdateSettings { copy(cardCornerRadiusDp = snapped) }
+                }
             )
+        }
 
+        SectionCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Individual Text Sizes",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                TextButton(onClick = { onUpdateSettings { resetSizesToDefaults() } }) {
+                    Text("Reset All")
+                }
+            }
+
+            SizeSliderRow("Weather Temperature", "${settings.weatherTempTextSp}sp", settings.weatherTempTextSp.toFloat(), 14f..32f) {
+                onUpdateSettings { copy(weatherTempTextSp = it.roundToInt()) }
+            }
+            SizeSliderRow("Weather Location & Details", "${settings.weatherInfoTextSp}sp", settings.weatherInfoTextSp.toFloat(), 8f..18f) {
+                onUpdateSettings { copy(weatherInfoTextSp = it.roundToInt()) }
+            }
+            SizeSliderRow("Calendar Date Header", "${settings.calendarDateTextSp}sp", settings.calendarDateTextSp.toFloat(), 9f..20f) {
+                onUpdateSettings { copy(calendarDateTextSp = it.roundToInt()) }
+            }
+            SizeSliderRow("Calendar Events", "${settings.calendarEventTextSp}sp", settings.calendarEventTextSp.toFloat(), 8f..18f) {
+                onUpdateSettings { copy(calendarEventTextSp = it.roundToInt()) }
+            }
+            SizeSliderRow("Notification Title", "${settings.notifTitleTextSp}sp", settings.notifTitleTextSp.toFloat(), 9f..20f) {
+                onUpdateSettings { copy(notifTitleTextSp = it.roundToInt()) }
+            }
+            SizeSliderRow("Notification Body", "${settings.notifBodyTextSp}sp", settings.notifBodyTextSp.toFloat(), 8f..18f) {
+                onUpdateSettings { copy(notifBodyTextSp = it.roundToInt()) }
+            }
+            SizeSliderRow("App Name, Time & Chips", "${settings.notifMetaTextSp}sp", settings.notifMetaTextSp.toFloat(), 8f..16f) {
+                onUpdateSettings { copy(notifMetaTextSp = it.roundToInt()) }
+            }
+            SizeSliderRow("Bottom Bar Labels", "${settings.bottomBarTextSp}sp", settings.bottomBarTextSp.toFloat(), 8f..16f) {
+                onUpdateSettings { copy(bottomBarTextSp = it.roundToInt()) }
+            }
+        }
+
+        SectionCard {
             Text(
-                text = "Image & Icon Size: ${settings.widgetImageScalePercent}%",
-                style = MaterialTheme.typography.bodyMedium
+                text = "Individual Image & Icon Sizes",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
             )
-            Slider(
-                value = settings.widgetImageScalePercent.toFloat(),
-                onValueChange = { v ->
-                    val snapped = ((v / 5f).roundToInt() * 5).coerceIn(
-                        DashboardDefaults.MIN_IMAGE_SCALE_PERCENT,
-                        DashboardDefaults.MAX_IMAGE_SCALE_PERCENT
-                    )
-                    onUpdateSettings { copy(widgetImageScalePercent = snapped) }
-                },
-                valueRange = DashboardDefaults.MIN_IMAGE_SCALE_PERCENT.toFloat()..DashboardDefaults.MAX_IMAGE_SCALE_PERCENT.toFloat(),
-                steps = ((DashboardDefaults.MAX_IMAGE_SCALE_PERCENT - DashboardDefaults.MIN_IMAGE_SCALE_PERCENT) / 5) - 1
-            )
-
-            Text(
-                text = "Background Opacity: ${settings.backgroundOpacityPercent}%",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Slider(
-                value = settings.backgroundOpacityPercent.toFloat(),
-                onValueChange = { v -> onUpdateSettings { copy(backgroundOpacityPercent = v.roundToInt()) } },
-                valueRange = 0f..100f
-            )
-
-            Text(
-                text = "Corner Radius: ${settings.cornerRadiusDp}dp",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Slider(
-                value = settings.cornerRadiusDp.toFloat(),
-                onValueChange = { v -> onUpdateSettings { copy(cornerRadiusDp = v.roundToInt()) } },
-                valueRange = 0f..32f
-            )
-
-            ToggleSettingRow("Show Subtle Border", settings.showWidgetBorder) {
-                onUpdateSettings { copy(showWidgetBorder = it) }
+            SizeSliderRow("Weather Condition Icon", "${settings.weatherIconSizeDp}dp", settings.weatherIconSizeDp.toFloat(), 18f..52f) {
+                onUpdateSettings { copy(weatherIconSizeDp = it.roundToInt()) }
+            }
+            SizeSliderRow("Calendar Icon", "${settings.calendarIconSizeDp}dp", settings.calendarIconSizeDp.toFloat(), 10f..26f) {
+                onUpdateSettings { copy(calendarIconSizeDp = it.roundToInt()) }
+            }
+            SizeSliderRow("Notification App Icon", "${settings.notifAppIconSizeDp}dp", settings.notifAppIconSizeDp.toFloat(), 14f..40f) {
+                onUpdateSettings { copy(notifAppIconSizeDp = it.roundToInt()) }
+            }
+            SizeSliderRow("Snooze / Dismiss & Media Icons", "${settings.notifQuickPillIconSizeDp}dp", settings.notifQuickPillIconSizeDp.toFloat(), 14f..32f) {
+                onUpdateSettings { copy(notifQuickPillIconSizeDp = it.roundToInt()) }
+            }
+            SizeSliderRow("Album Art / Avatar Thumbnail", "${settings.notifLargeIconSizeDp}dp", settings.notifLargeIconSizeDp.toFloat(), 24f..64f) {
+                onUpdateSettings { copy(notifLargeIconSizeDp = it.roundToInt()) }
+            }
+            SizeSliderRow("Big Picture Preview Height", "${settings.notifBigPictureHeightDp}dp", settings.notifBigPictureHeightDp.toFloat(), 64f..220f) {
+                onUpdateSettings { copy(notifBigPictureHeightDp = it.roundToInt()) }
+            }
+            SizeSliderRow("Bottom Bar Icons", "${settings.bottomBarIconSizeDp}dp", settings.bottomBarIconSizeDp.toFloat(), 12f..28f) {
+                onUpdateSettings { copy(bottomBarIconSizeDp = it.roundToInt()) }
             }
         }
 
@@ -178,12 +240,18 @@ fun WidgetSettingsTabContent(
                 color = MaterialTheme.colorScheme.primary
             )
             ToggleSettingRow(
+                title = "Show complete notification text",
+                subtitle = "Expand full multi-line body & chat messages instead of 2-line preview",
+                checked = settings.showFullNotificationText
+            ) { onUpdateSettings { copy(showFullNotificationText = it) } }
+
+            ToggleSettingRow(
                 title = "Hide ongoing / persistent notifications",
-                subtitle = "Rules with 'Force show' can override this",
+                subtitle = "Media, calls & rules with 'Force show' still appear",
                 checked = settings.hideOngoingNotifications
             ) { onUpdateSettings { copy(hideOngoingNotifications = it) } }
 
-            ToggleSettingRow("Show Reply & Action buttons", settings.showNotificationActions) {
+            ToggleSettingRow("Show Reply, Media & Action buttons", settings.showNotificationActions) {
                 onUpdateSettings { copy(showNotificationActions = it) }
             }
             ToggleSettingRow("Show Snooze button", settings.showSnoozeButton) {
@@ -257,5 +325,37 @@ fun WidgetSettingsTabContent(
                 }
             )
         }
+    }
+}
+
+@Composable
+private fun SizeSliderRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int = 0,
+    onValueChange: (Float) -> Unit
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = label, style = MaterialTheme.typography.bodySmall)
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = range,
+            steps = steps
+        )
     }
 }

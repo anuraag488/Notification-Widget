@@ -21,6 +21,8 @@ import com.anu.dashboardwidget.data.DashboardSnapshotStore
 import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.WidgetThemeMode
+import com.anu.dashboardwidget.service.CallActionKind
+import com.anu.dashboardwidget.service.MediaTransportCommand
 import com.anu.dashboardwidget.service.NotificationHub
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -125,6 +127,30 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                     }
                 }
             }
+            ACTION_MEDIA_PREV -> {
+                val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
+                if (!key.isNullOrBlank()) NotificationHub.sendMediaTransport(context, key, MediaTransportCommand.PREVIOUS)
+            }
+            ACTION_MEDIA_PLAY_PAUSE -> {
+                val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
+                if (!key.isNullOrBlank()) NotificationHub.sendMediaTransport(context, key, MediaTransportCommand.PLAY_PAUSE)
+            }
+            ACTION_MEDIA_NEXT -> {
+                val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
+                if (!key.isNullOrBlank()) NotificationHub.sendMediaTransport(context, key, MediaTransportCommand.NEXT)
+            }
+            ACTION_CALL_ANSWER -> {
+                val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
+                if (!key.isNullOrBlank()) NotificationHub.triggerCallAction(context, key, CallActionKind.ANSWER)
+            }
+            ACTION_CALL_DECLINE -> {
+                val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
+                if (!key.isNullOrBlank()) NotificationHub.triggerCallAction(context, key, CallActionKind.DECLINE)
+            }
+            ACTION_CALL_HANGUP -> {
+                val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
+                if (!key.isNullOrBlank()) NotificationHub.triggerCallAction(context, key, CallActionKind.HANGUP)
+            }
             ACTION_OPEN_EVENT -> {
                 val eventId = intent.getLongExtra(EXTRA_EVENT_ID, -1L)
                 val begin = intent.getLongExtra(EXTRA_EVENT_BEGIN, 0L)
@@ -155,6 +181,12 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         const val ACTION_OPEN_SETTINGS = "com.anu.dashboardwidget.ACTION_OPEN_SETTINGS"
         const val ACTION_OPEN_HISTORY = "com.anu.dashboardwidget.ACTION_OPEN_HISTORY"
         const val ACTION_OPEN_OVERVIEW = "com.anu.dashboardwidget.ACTION_OPEN_OVERVIEW"
+        const val ACTION_MEDIA_PREV = "com.anu.dashboardwidget.ACTION_MEDIA_PREV"
+        const val ACTION_MEDIA_PLAY_PAUSE = "com.anu.dashboardwidget.ACTION_MEDIA_PLAY_PAUSE"
+        const val ACTION_MEDIA_NEXT = "com.anu.dashboardwidget.ACTION_MEDIA_NEXT"
+        const val ACTION_CALL_ANSWER = "com.anu.dashboardwidget.ACTION_CALL_ANSWER"
+        const val ACTION_CALL_DECLINE = "com.anu.dashboardwidget.ACTION_CALL_DECLINE"
+        const val ACTION_CALL_HANGUP = "com.anu.dashboardwidget.ACTION_CALL_HANGUP"
 
         const val EXTRA_NOTIF_KEY = "extra_notif_key"
         const val EXTRA_ACTION_INDEX = "extra_action_index"
@@ -162,12 +194,24 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         const val EXTRA_EVENT_BEGIN = "extra_event_begin"
         const val EXTRA_EVENT_END = "extra_event_end"
 
+        @Volatile
+        private var observedSystemNightMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
+
+        fun updateObservedSystemNightMode(nightMode: Int) {
+            observedSystemNightMode = nightMode
+        }
+
         fun resolveIsLight(context: Context, mode: WidgetThemeMode): Boolean = when (mode) {
             WidgetThemeMode.LIGHT -> true
             WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> false
             WidgetThemeMode.SYSTEM -> {
-                val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-                night != Configuration.UI_MODE_NIGHT_YES
+                val resNight = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                val effective = if (resNight != Configuration.UI_MODE_NIGHT_UNDEFINED) {
+                    resNight
+                } else {
+                    observedSystemNightMode
+                }
+                effective != Configuration.UI_MODE_NIGHT_YES
             }
         }
 
@@ -185,61 +229,65 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val isLight = resolveIsLight(context, settings.themeMode)
             val density = context.resources.displayMetrics.density
 
-            // Determine widget aspect ratio from AppWidgetOptions so rounded corners & border stroke stay crisp
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
             val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280).coerceIn(140, 800)
             val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220).coerceIn(100, 1000)
 
-            // Keep combined bitmap IPC payload well below Android's 1 MB Binder transaction limit
-            val aspect = widthDp.toFloat() / heightDp.toFloat()
-            val maxPixels = 56_000f
-            val bmpH = sqrt(maxPixels / aspect).roundToInt().coerceIn(80, 420)
-            val bmpW = (bmpH * aspect).roundToInt().coerceIn(80, 420)
-            val pxPerDp = bmpW.toFloat() / widthDp.toFloat()
-
-            val baseBgRgb = when {
-                isLight -> 0xF4F7FC
-                settings.themeMode == WidgetThemeMode.AMOLED -> 0x000000
-                else -> 0x141822
-            }
-            val bgAlpha = ((settings.backgroundOpacityPercent.coerceIn(0, 100) / 100f) * 255f).toInt()
-            val bgColor = (bgAlpha shl 24) or baseBgRgb
-            val borderColor = if (isLight) 0x3A0F172A else 0x33FFFFFF
-            val cornerRadiusPx = settings.cornerRadiusDp * pxPerDp
-            val borderWidthPx = (1.25f * pxPerDp).coerceAtLeast(1.0f)
             val dividerColor = if (isLight) 0x220F172A else 0x28FFFFFF
             val mutedText = if (isLight) 0xFF475569.toInt() else 0xFFB8C4D8.toInt()
 
-            // Layer 1: Background fill (no border)
-            val fillBmp = WeatherIconRenderer.renderWidgetBackgroundFill(
-                widthPx = bmpW,
-                heightPx = bmpH,
-                fillColorArgb = bgColor,
-                cornerRadiusPx = cornerRadiusPx,
-                insetPx = if (settings.showWidgetBorder) borderWidthPx * 0.5f else 0f
-            )
-            views.setImageViewBitmap(R.id.widget_bg_fill, fillBmp)
+            if (settings.showWidgetBackground) {
+                val aspect = widthDp.toFloat() / heightDp.toFloat()
+                val maxPixels = 56_000f
+                val bmpH = sqrt(maxPixels / aspect).roundToInt().coerceIn(80, 420)
+                val bmpW = (bmpH * aspect).roundToInt().coerceIn(80, 420)
+                val pxPerDp = bmpW.toFloat() / widthDp.toFloat()
 
-            // Layer 3: Subtle border overlay ALWAYS ON TOP of scrolling content
-            if (settings.showWidgetBorder) {
-                val borderBmp = WeatherIconRenderer.renderWidgetBorderOverlay(
+                val baseBgRgb = when {
+                    isLight -> 0xF4F7FC
+                    settings.themeMode == WidgetThemeMode.AMOLED -> 0x000000
+                    else -> 0x141822
+                }
+                val bgAlpha = ((settings.backgroundOpacityPercent.coerceIn(0, 100) / 100f) * 255f).toInt()
+                val bgColor = (bgAlpha shl 24) or baseBgRgb
+                val borderColor = if (isLight) 0x3A0F172A else 0x33FFFFFF
+                val cornerRadiusPx = settings.cornerRadiusDp * pxPerDp
+                val borderWidthPx = (1.25f * pxPerDp).coerceAtLeast(1.0f)
+
+                val fillBmp = WeatherIconRenderer.renderWidgetBackgroundFill(
                     widthPx = bmpW,
                     heightPx = bmpH,
-                    borderColorArgb = borderColor,
+                    fillColorArgb = bgColor,
                     cornerRadiusPx = cornerRadiusPx,
-                    borderWidthPx = borderWidthPx
+                    insetPx = if (settings.showWidgetBorder) borderWidthPx * 0.5f else 0f
                 )
-                views.setViewVisibility(R.id.widget_bg_border, View.VISIBLE)
-                views.setImageViewBitmap(R.id.widget_bg_border, borderBmp)
-            } else {
-                views.setViewVisibility(R.id.widget_bg_border, View.GONE)
-            }
+                views.setViewVisibility(R.id.widget_bg_fill, View.VISIBLE)
+                views.setImageViewBitmap(R.id.widget_bg_fill, fillBmp)
 
-            // Layer 2 padding strictly clears the rounded border stroke and corners
-            val hPadPx = ((settings.cornerRadiusDp * 0.30f).coerceIn(8f, 12f) * density).roundToInt()
-            val topPadPx = ((settings.cornerRadiusDp * 0.32f).coerceIn(8f, 12f) * density).roundToInt()
-            val botPadPx = ((settings.cornerRadiusDp * 0.25f).coerceIn(6f, 10f) * density).roundToInt()
-            views.setViewPadding(R.id.widget_content_container, hPadPx, topPadPx, hPadPx, botPadPx)
+                if (settings.showWidgetBorder) {
+                    val borderBmp = WeatherIconRenderer.renderWidgetBorderOverlay(
+                        widthPx = bmpW,
+                        heightPx = bmpH,
+                        borderColorArgb = borderColor,
+                        cornerRadiusPx = cornerRadiusPx,
+                        borderWidthPx = borderWidthPx
+                    )
+                    views.setViewVisibility(R.id.widget_bg_border, View.VISIBLE)
+                    views.setImageViewBitmap(R.id.widget_bg_border, borderBmp)
+                } else {
+                    views.setViewVisibility(R.id.widget_bg_border, View.GONE)
+                }
+
+                val hPadPx = ((settings.cornerRadiusDp * 0.30f).coerceIn(8f, 12f) * density).roundToInt()
+                val topPadPx = ((settings.cornerRadiusDp * 0.32f).coerceIn(8f, 12f) * density).roundToInt()
+                val botPadPx = ((settings.cornerRadiusDp * 0.25f).coerceIn(6f, 10f) * density).roundToInt()
+                views.setViewPadding(R.id.widget_content_container, hPadPx, topPadPx, hPadPx, botPadPx)
+            } else {
+                views.setViewVisibility(R.id.widget_bg_fill, View.GONE)
+                views.setViewVisibility(R.id.widget_bg_border, View.GONE)
+                val padPx = (4f * density).roundToInt()
+                views.setViewPadding(R.id.widget_content_container, padPx, padPx, padPx, padPx)
+            }
 
             // Optional Pinned Weather & Calendar Card at top
             val showTopCard = settings.showWeatherSection || settings.showCalendarSection
@@ -300,9 +348,9 @@ class DashboardWidgetProvider : AppWidgetProvider() {
 
             // Bottom Bar (Clear All | History | Settings)
             views.setInt(R.id.widget_bottom_divider, "setBackgroundColor", dividerColor)
-            val textScale = settings.widgetTextScalePercent / 100f
-            val imageScale = settings.widgetImageScalePercent / 100f
             val showLabels = widthDp >= 230
+            val bbIconDp = settings.bottomBarIconSizeDp.toFloat()
+            val bbTextSp = settings.bottomBarTextSp.toFloat()
 
             val visibleNotifs = if (settings.showNotificationsSection) {
                 NotificationHub.visibleNotificationsForWidget(context)
@@ -332,12 +380,12 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_bb_history_label, labelVis)
             views.setViewVisibility(R.id.widget_bb_settings_label, labelVis)
 
-            WidgetScaleHelper.applyImageSquareSize(views, R.id.widget_bb_clear_icon, 17f, imageScale)
-            WidgetScaleHelper.applyImageSquareSize(views, R.id.widget_bb_history_icon, 17f, imageScale)
-            WidgetScaleHelper.applyImageSquareSize(views, R.id.widget_bb_settings_icon, 17f, imageScale)
-            WidgetScaleHelper.applyTextSize(views, R.id.widget_bb_clear_label, 10.5f, textScale)
-            WidgetScaleHelper.applyTextSize(views, R.id.widget_bb_history_label, 10.5f, textScale)
-            WidgetScaleHelper.applyTextSize(views, R.id.widget_bb_settings_label, 10.5f, textScale)
+            WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_clear_icon, bbIconDp)
+            WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_history_icon, bbIconDp)
+            WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_settings_icon, bbIconDp)
+            WidgetScaleHelper.setTextSp(views, R.id.widget_bb_clear_label, bbTextSp)
+            WidgetScaleHelper.setTextSp(views, R.id.widget_bb_history_label, bbTextSp)
+            WidgetScaleHelper.setTextSp(views, R.id.widget_bb_settings_label, bbTextSp)
 
             views.setOnClickPendingIntent(
                 R.id.widget_bb_clear_all,

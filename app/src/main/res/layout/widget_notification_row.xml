@@ -11,9 +11,9 @@
         android:layout_height="match_parent"
         android:contentDescription="@null"
         android:scaleType="fitXY"
-        android:src="@drawable/widget_card_fill_dark" />
+        android:src="@drawable/widget_card_fill_dark_r12" />
 
-    <!-- Layer 2: Notification Content + Configurable Left/Right Snooze/Dismiss Pill -->
+    <!-- Layer 2: Notification Content -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -21,13 +21,13 @@
         android:paddingHorizontal="10dp"
         android:paddingVertical="8dp">
 
+        <!-- Header Row: Optional Left Pill + App icon + App name + SubText + Live Chronometer / Time + Optional Right Pill -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <!-- Top-left Dismiss + Snooze Pill -->
             <LinearLayout
                 android:id="@+id/row_quick_pill_left"
                 android:layout_width="wrap_content"
@@ -81,6 +81,17 @@
                 android:textSize="10sp"
                 android:textStyle="bold" />
 
+            <Chronometer
+                android:id="@+id/row_chronometer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:maxLines="1"
+                android:textColor="#FF93C5FD"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/row_time"
                 android:layout_width="wrap_content"
@@ -90,7 +101,6 @@
                 android:textColor="#FF94A3B8"
                 android:textSize="10sp" />
 
-            <!-- Top-right Snooze + Dismiss Pill -->
             <LinearLayout
                 android:id="@+id/row_quick_pill_right"
                 android:layout_width="wrap_content"
@@ -126,28 +136,236 @@
             </LinearLayout>
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/row_title"
+        <!-- Main Body Row: Text Column + Optional Large Icon / Album Art / Contact Avatar -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#FFF8FAFC"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:gravity="top"
+            android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/row_text"
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/row_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="#FFF8FAFC"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/row_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textColor="#FFCBD5E1"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:id="@+id/row_large_icon"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Optional BigPictureStyle Preview Image -->
+        <ImageView
+            android:id="@+id/row_big_picture"
+            android:layout_width="match_parent"
+            android:layout_height="120dp"
+            android:layout_marginTop="6dp"
+            android:adjustViewBounds="true"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop"
+            android:visibility="gone" />
+
+        <!-- Optional Progress Bar (Downloads / Transfers / Media Playback Progress) -->
+        <LinearLayout
+            android:id="@+id/row_progress_section"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:textColor="#FFCBD5E1"
-            android:textSize="11sp" />
+            android:layout_marginTop="6dp"
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <!-- Bottom Action Bar (Reply + Notification Actions only) -->
+            <ProgressBar
+                android:id="@+id/row_progress_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="5dp"
+                android:max="100"
+                android:progress="0"
+                android:progressDrawable="@drawable/widget_progress_drawable" />
+
+            <LinearLayout
+                android:id="@+id/row_progress_labels"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/row_progress_start_label"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:textColor="#FF94A3B8"
+                    android:textSize="9.5sp" />
+
+                <TextView
+                    android:id="@+id/row_progress_end_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:textColor="#FF94A3B8"
+                    android:textSize="9.5sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Optional Media Playback Controls Bar -->
+        <LinearLayout
+            android:id="@+id/row_media_controls_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/row_media_prev"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/widget_pill_bg_dark"
+                android:contentDescription="Previous"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_media_prev" />
+
+            <ImageView
+                android:id="@+id/row_media_play_pause"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/widget_pill_bg_dark"
+                android:contentDescription="Play or pause"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_media_play" />
+
+            <ImageView
+                android:id="@+id/row_media_next"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/widget_pill_bg_dark"
+                android:contentDescription="Next"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_media_next" />
+
+            <TextView
+                android:id="@+id/row_media_extra_action"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_chip_bg"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:maxWidth="105dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp"
+                android:textColor="#FFF8FAFC"
+                android:textSize="10sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Optional CallStyle Actions Bar (Answer / Decline / Hang Up) -->
+        <LinearLayout
+            android:id="@+id/row_call_actions_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/row_call_answer"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/widget_call_answer_bg"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="5dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_call_answer" />
+
+                <TextView
+                    android:id="@+id/row_call_answer_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:text="Answer"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/row_call_decline"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/widget_call_decline_bg"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="5dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_call_end" />
+
+                <TextView
+                    android:id="@+id/row_call_decline_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:text="Decline"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Bottom Action Bar (Reply + Up to 3 Standard Notification Actions) -->
         <LinearLayout
             android:id="@+id/row_actions_bar"
             android:layout_width="match_parent"
@@ -179,7 +397,7 @@
                 android:background="@drawable/widget_chip_bg"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:maxWidth="120dp"
+                android:maxWidth="115dp"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="3dp"
                 android:textColor="#FFF8FAFC"
@@ -190,10 +408,25 @@
                 android:id="@+id/row_btn_action2"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
                 android:background="@drawable/widget_chip_bg"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:maxWidth="120dp"
+                android:maxWidth="115dp"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="3dp"
+                android:textColor="#FFF8FAFC"
+                android:textSize="10sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/row_btn_action3"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_chip_bg"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:maxWidth="105dp"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="3dp"
                 android:textColor="#FFF8FAFC"
@@ -211,5 +444,5 @@
         android:contentDescription="@null"
         android:focusable="false"
         android:scaleType="fitXY"
-        android:src="@drawable/widget_card_border" />
+        android:src="@drawable/widget_card_border_r12" />
 </FrameLayout>

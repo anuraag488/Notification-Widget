@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -169,8 +170,7 @@ fun OverviewTabContent(
                 }
             }
 
-            val textScale = settings.widgetTextScalePercent / 100f
-            val imageScale = settings.widgetImageScalePercent / 100f
+            val cardCorner = settings.cardCornerRadiusDp.dp
 
             if (settings.showWeatherSection || settings.showCalendarSection) {
                 val isLightPreview = DashboardWidgetProvider.resolveIsLight(context, settings.themeMode)
@@ -178,9 +178,9 @@ fun OverviewTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(cardCorner))
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                        .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                        .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(cardCorner))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -193,7 +193,7 @@ fun OverviewTabContent(
                         ) {
                             Text(
                                 text = snap?.locationName?.ifBlank { "Weather" } ?: "Weather",
-                                fontSize = (11f * textScale).sp,
+                                fontSize = settings.weatherInfoTextSp.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -208,11 +208,11 @@ fun OverviewTabContent(
                                         90
                                     ).asImageBitmap()
                                 }
-                                Image(bitmap = iconBmp, contentDescription = null, modifier = Modifier.size((28f * imageScale).dp))
+                                Image(bitmap = iconBmp, contentDescription = null, modifier = Modifier.size(settings.weatherIconSizeDp.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = snap?.temperatureDisplay ?: "--°",
-                                    fontSize = (20f * textScale).sp,
+                                    fontSize = settings.weatherTempTextSp.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -223,7 +223,7 @@ fun OverviewTabContent(
                                     weatherState is WeatherUiState.Loading -> "Updating…"
                                     else -> "Configure Weather"
                                 },
-                                fontSize = (11f * textScale).sp,
+                                fontSize = settings.weatherInfoTextSp.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -251,12 +251,12 @@ fun OverviewTabContent(
                                     painterResource(R.drawable.ic_calendar),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size((13f * imageScale).dp)
+                                    modifier = Modifier.size(settings.calendarIconSizeDp.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = CalendarRepository.formatDayMonthDay(LocalDate.now()),
-                                    fontSize = (12f * textScale).sp,
+                                    fontSize = settings.calendarDateTextSp.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -265,7 +265,7 @@ fun OverviewTabContent(
                             if (events.isEmpty()) {
                                 Text(
                                     text = if (hasCalendarPermission) "No upcoming events" else "Allow Calendar",
-                                    fontSize = (10f * textScale).sp,
+                                    fontSize = settings.calendarEventTextSp.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             } else {
@@ -274,14 +274,14 @@ fun OverviewTabContent(
                                         Box(
                                             modifier = Modifier
                                                 .width(3.dp)
-                                                .height((12f * textScale).dp)
+                                                .height((settings.calendarEventTextSp + 2).dp)
                                                 .clip(RoundedCornerShape(99.dp))
                                                 .background(Color(ev.displayColor or (0xFF shl 24)))
                                         )
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
                                             text = ev.title,
-                                            fontSize = (10.5f * textScale).sp,
+                                            fontSize = settings.calendarEventTextSp.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
@@ -289,7 +289,7 @@ fun OverviewTabContent(
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
                                             text = CalendarRepository.formatCompactEventSchedule(ev, is24h),
-                                            fontSize = (10f * textScale).sp,
+                                            fontSize = (settings.calendarEventTextSp - 1).coerceAtLeast(8).sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
@@ -304,13 +304,13 @@ fun OverviewTabContent(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                 Text(
                     text = "Active Notifications (${notifications.size})",
-                    fontSize = (11f * textScale).sp,
+                    fontSize = (settings.notifMetaTextSp + 1).sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (notifications.isEmpty()) {
                     Text(
                         text = if (hasNotificationAccess) "All caught up" else "Enable Notification access above",
-                        fontSize = (12f * textScale).sp,
+                        fontSize = settings.notifBodyTextSp.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
@@ -329,23 +329,25 @@ fun OverviewTabContent(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
+                                    val pillBtnDp = settings.notifQuickPillIconSizeDp.dp
+                                    val innerDp = (settings.notifQuickPillIconSizeDp * 0.65f).dp
                                     if (isLeftPill) {
-                                        IconButton(onClick = { onDismissNotification(item.key) }, modifier = Modifier.size((20f * imageScale).dp)) {
-                                            Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size((13f * imageScale).dp))
+                                        IconButton(onClick = { onDismissNotification(item.key) }, modifier = Modifier.size(pillBtnDp)) {
+                                            Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(innerDp))
                                         }
                                         if (settings.showSnoozeButton) {
-                                            IconButton(onClick = { onSnoozeNotification(item.key) }, modifier = Modifier.size((20f * imageScale).dp)) {
-                                                Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", modifier = Modifier.size((13f * imageScale).dp))
+                                            IconButton(onClick = { onSnoozeNotification(item.key) }, modifier = Modifier.size(pillBtnDp)) {
+                                                Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", modifier = Modifier.size(innerDp))
                                             }
                                         }
                                     } else {
                                         if (settings.showSnoozeButton) {
-                                            IconButton(onClick = { onSnoozeNotification(item.key) }, modifier = Modifier.size((20f * imageScale).dp)) {
-                                                Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", modifier = Modifier.size((13f * imageScale).dp))
+                                            IconButton(onClick = { onSnoozeNotification(item.key) }, modifier = Modifier.size(pillBtnDp)) {
+                                                Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", modifier = Modifier.size(innerDp))
                                             }
                                         }
-                                        IconButton(onClick = { onDismissNotification(item.key) }, modifier = Modifier.size((20f * imageScale).dp)) {
-                                            Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size((13f * imageScale).dp))
+                                        IconButton(onClick = { onDismissNotification(item.key) }, modifier = Modifier.size(pillBtnDp)) {
+                                            Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(innerDp))
                                         }
                                     }
                                 }
@@ -355,11 +357,11 @@ fun OverviewTabContent(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(cardCorner))
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                .border(1.5.dp, borderColor.copy(alpha = 0.85f), RoundedCornerShape(12.dp))
+                                .border(1.5.dp, borderColor.copy(alpha = 0.85f), RoundedCornerShape(cardCorner))
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -371,7 +373,7 @@ fun OverviewTabContent(
                                 }
                                 Text(
                                     text = "${if (item.isRulePinned) "★ " else ""}${item.appName}",
-                                    fontSize = (10f * textScale).sp,
+                                    fontSize = settings.notifMetaTextSp.sp,
                                     color = if (item.isRulePinned) borderColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -385,18 +387,35 @@ fun OverviewTabContent(
                             }
                             Text(
                                 text = item.title,
-                                fontSize = (12f * textScale).sp,
+                                fontSize = settings.notifTitleTextSp.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
+                                maxLines = if (settings.showFullNotificationText) 6 else 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             if (item.text.isNotBlank()) {
                                 Text(
                                     text = item.text,
-                                    fontSize = (11f * textScale).sp,
+                                    fontSize = settings.notifBodyTextSp.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
+                                    maxLines = if (settings.showFullNotificationText) 20 else 2,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            val mp = item.mediaProgress
+                            val sp = item.progress
+                            if (item.isMedia && mp != null && mp.durationMs > 0L) {
+                                val frac = (mp.positionMs.toFloat() / mp.durationMs.toFloat()).coerceIn(0f, 1f)
+                                LinearProgressIndicator(
+                                    progress = { frac },
+                                    color = borderColor,
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp))
+                                )
+                            } else if (sp != null && !sp.indeterminate && sp.max > 0) {
+                                val frac = (sp.progress.toFloat() / sp.max.toFloat()).coerceIn(0f, 1f)
+                                LinearProgressIndicator(
+                                    progress = { frac },
+                                    color = borderColor,
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp))
                                 )
                             }
                         }
@@ -404,7 +423,6 @@ fun OverviewTabContent(
                 }
             }
 
-            // Bottom bar preview (Clear all | History | Settings)
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
@@ -413,20 +431,20 @@ fun OverviewTabContent(
             ) {
                 if (settings.showNotificationsSection) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_clear_all), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size((15f * imageScale).dp))
+                        Icon(painterResource(R.drawable.ic_clear_all), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(settings.bottomBarIconSizeDp.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Clear all", fontSize = (10.5f * textScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                        Text("Clear all", fontSize = settings.bottomBarTextSp.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_history), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size((15f * imageScale).dp))
+                    Icon(painterResource(R.drawable.ic_history), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(settings.bottomBarIconSizeDp.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("History", fontSize = (10.5f * textScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                    Text("History", fontSize = settings.bottomBarTextSp.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_settings), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size((15f * imageScale).dp))
+                    Icon(painterResource(R.drawable.ic_settings), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(settings.bottomBarIconSizeDp.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Settings", fontSize = (10.5f * textScale).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                    Text("Settings", fontSize = settings.bottomBarTextSp.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

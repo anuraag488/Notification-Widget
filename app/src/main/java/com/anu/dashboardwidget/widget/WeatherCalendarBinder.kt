@@ -16,24 +16,59 @@ import com.anu.dashboardwidget.model.WeatherUiState
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
-internal object WidgetScaleHelper {
-    fun applyTextSize(rv: RemoteViews, viewId: Int, baseSp: Float, scale: Float) {
-        val scaled = (baseSp * scale).coerceIn(8f, 36f)
-        rv.setTextViewTextSize(viewId, TypedValue.COMPLEX_UNIT_SP, scaled)
+internal object WidgetCardDrawables {
+    private fun snapRadius(dp: Int): Int = ((dp.coerceIn(0, 28) + 2) / 4) * 4
+
+    fun notifFill(isLight: Boolean, radiusDp: Int): Int = when (snapRadius(radiusDp)) {
+        0 -> if (isLight) R.drawable.widget_card_fill_light_r0 else R.drawable.widget_card_fill_dark_r0
+        4 -> if (isLight) R.drawable.widget_card_fill_light_r4 else R.drawable.widget_card_fill_dark_r4
+        8 -> if (isLight) R.drawable.widget_card_fill_light_r8 else R.drawable.widget_card_fill_dark_r8
+        12 -> if (isLight) R.drawable.widget_card_fill_light_r12 else R.drawable.widget_card_fill_dark_r12
+        16 -> if (isLight) R.drawable.widget_card_fill_light_r16 else R.drawable.widget_card_fill_dark_r16
+        20 -> if (isLight) R.drawable.widget_card_fill_light_r20 else R.drawable.widget_card_fill_dark_r20
+        24 -> if (isLight) R.drawable.widget_card_fill_light_r24 else R.drawable.widget_card_fill_dark_r24
+        else -> if (isLight) R.drawable.widget_card_fill_light_r28 else R.drawable.widget_card_fill_dark_r28
     }
 
-    fun applyImageSquareSize(rv: RemoteViews, viewId: Int, baseDp: Float, scale: Float) {
+    fun notifBorder(radiusDp: Int): Int = when (snapRadius(radiusDp)) {
+        0 -> R.drawable.widget_card_border_r0
+        4 -> R.drawable.widget_card_border_r4
+        8 -> R.drawable.widget_card_border_r8
+        12 -> R.drawable.widget_card_border_r12
+        16 -> R.drawable.widget_card_border_r16
+        20 -> R.drawable.widget_card_border_r20
+        24 -> R.drawable.widget_card_border_r24
+        else -> R.drawable.widget_card_border_r28
+    }
+
+    fun weatherCalendarFill(isLight: Boolean, radiusDp: Int): Int = when (snapRadius(radiusDp)) {
+        0 -> if (isLight) R.drawable.widget_wc_card_light_r0 else R.drawable.widget_wc_card_dark_r0
+        4 -> if (isLight) R.drawable.widget_wc_card_light_r4 else R.drawable.widget_wc_card_dark_r4
+        8 -> if (isLight) R.drawable.widget_wc_card_light_r8 else R.drawable.widget_wc_card_dark_r8
+        12 -> if (isLight) R.drawable.widget_wc_card_light_r12 else R.drawable.widget_wc_card_dark_r12
+        16 -> if (isLight) R.drawable.widget_wc_card_light_r16 else R.drawable.widget_wc_card_dark_r16
+        20 -> if (isLight) R.drawable.widget_wc_card_light_r20 else R.drawable.widget_wc_card_dark_r20
+        24 -> if (isLight) R.drawable.widget_wc_card_light_r24 else R.drawable.widget_wc_card_dark_r24
+        else -> if (isLight) R.drawable.widget_wc_card_light_r28 else R.drawable.widget_wc_card_dark_r28
+    }
+}
+
+internal object WidgetScaleHelper {
+    fun setTextSp(rv: RemoteViews, viewId: Int, sp: Float) {
+        rv.setTextViewTextSize(viewId, TypedValue.COMPLEX_UNIT_SP, sp.coerceIn(7f, 36f))
+    }
+
+    fun setSquareDp(rv: RemoteViews, viewId: Int, dp: Float) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val dp = (baseDp * scale).coerceIn(10f, 64f)
-            rv.setViewLayoutWidth(viewId, dp, TypedValue.COMPLEX_UNIT_DIP)
-            rv.setViewLayoutHeight(viewId, dp, TypedValue.COMPLEX_UNIT_DIP)
+            val safe = dp.coerceIn(10f, 80f)
+            rv.setViewLayoutWidth(viewId, safe, TypedValue.COMPLEX_UNIT_DIP)
+            rv.setViewLayoutHeight(viewId, safe, TypedValue.COMPLEX_UNIT_DIP)
         }
     }
 
-    fun applyImageHeightOnly(rv: RemoteViews, viewId: Int, baseDp: Float, scale: Float) {
+    fun setHeightDp(rv: RemoteViews, viewId: Int, dp: Float) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val dp = (baseDp * scale).coerceIn(8f, 36f)
-            rv.setViewLayoutHeight(viewId, dp, TypedValue.COMPLEX_UNIT_DIP)
+            rv.setViewLayoutHeight(viewId, dp.coerceIn(8f, 260f), TypedValue.COMPLEX_UNIT_DIP)
         }
     }
 }
@@ -57,12 +92,9 @@ internal object WeatherCalendarBinder {
         val dividerColor = if (isLight) 0x220F172A else 0x28FFFFFF
         val accentColor = settings.accentOption.colorArgb
 
-        val textScale = settings.widgetTextScalePercent / 100f
-        val imageScale = settings.widgetImageScalePercent / 100f
-
         rv.setImageViewResource(
             R.id.wc_card_bg,
-            if (isLight) R.drawable.widget_wc_card_light else R.drawable.widget_wc_card_dark
+            WidgetCardDrawables.weatherCalendarFill(isLight, settings.cardCornerRadiusDp)
         )
 
         val showWeather = settings.showWeatherSection
@@ -74,6 +106,11 @@ internal object WeatherCalendarBinder {
 
         // Left Pane: Weather
         if (showWeather) {
+            val infoSp = settings.weatherInfoTextSp.toFloat()
+            val subInfoSp = (infoSp - 1f).coerceAtLeast(8f)
+            val tempSp = settings.weatherTempTextSp.toFloat()
+            val iconDp = settings.weatherIconSizeDp.toFloat()
+
             rv.setTextColor(R.id.wc_weather_location, mutedText)
             rv.setTextColor(R.id.wc_weather_temp, primaryText)
             rv.setTextColor(R.id.wc_weather_condition, primaryText)
@@ -81,13 +118,13 @@ internal object WeatherCalendarBinder {
             rv.setTextColor(R.id.wc_weather_line2, mutedText)
             rv.setInt(R.id.wc_btn_refresh, "setColorFilter", mutedText)
 
-            WidgetScaleHelper.applyTextSize(rv, R.id.wc_weather_location, 11f, textScale)
-            WidgetScaleHelper.applyTextSize(rv, R.id.wc_weather_temp, 21f, textScale)
-            WidgetScaleHelper.applyTextSize(rv, R.id.wc_weather_condition, 11f, textScale)
-            WidgetScaleHelper.applyTextSize(rv, R.id.wc_weather_line1, 10f, textScale)
-            WidgetScaleHelper.applyTextSize(rv, R.id.wc_weather_line2, 10f, textScale)
-            WidgetScaleHelper.applyImageSquareSize(rv, R.id.wc_weather_icon, 30f, imageScale)
-            WidgetScaleHelper.applyImageSquareSize(rv, R.id.wc_btn_refresh, 24f, imageScale)
+            WidgetScaleHelper.setTextSp(rv, R.id.wc_weather_location, infoSp)
+            WidgetScaleHelper.setTextSp(rv, R.id.wc_weather_temp, tempSp)
+            WidgetScaleHelper.setTextSp(rv, R.id.wc_weather_condition, infoSp)
+            WidgetScaleHelper.setTextSp(rv, R.id.wc_weather_line1, subInfoSp)
+            WidgetScaleHelper.setTextSp(rv, R.id.wc_weather_line2, subInfoSp)
+            WidgetScaleHelper.setSquareDp(rv, R.id.wc_weather_icon, iconDp)
+            WidgetScaleHelper.setSquareDp(rv, R.id.wc_btn_refresh, (iconDp * 0.78f).coerceIn(18f, 34f))
 
             bindClick(
                 R.id.wc_btn_refresh,
@@ -96,7 +133,7 @@ internal object WeatherCalendarBinder {
                 false
             )
 
-            val iconSizePx = (90f * imageScale).roundToInt().coerceIn(56, 168)
+            val iconSizePx = (iconDp * context.resources.displayMetrics.density).roundToInt().coerceIn(56, 180)
             val snap = weatherSnapshot
             if (snap != null) {
                 rv.setTextViewText(R.id.wc_weather_location, snap.locationName.ifBlank { "Weather" })
@@ -175,19 +212,23 @@ internal object WeatherCalendarBinder {
 
         // Right Pane: Calendar
         if (showCalendar) {
+            val calDateSp = settings.calendarDateTextSp.toFloat()
+            val calEventSp = settings.calendarEventTextSp.toFloat()
+            val calTimeSp = (calEventSp - 1f).coerceAtLeast(8f)
+            val calIconDp = settings.calendarIconSizeDp.toFloat()
+
             rv.setInt(R.id.wc_cal_icon, "setColorFilter", accentColor)
             rv.setTextViewText(R.id.wc_cal_date, CalendarRepository.formatDayMonthDay(LocalDate.now()))
             rv.setTextColor(R.id.wc_cal_date, primaryText)
 
-            WidgetScaleHelper.applyImageSquareSize(rv, R.id.wc_cal_icon, 14f, imageScale)
-            WidgetScaleHelper.applyTextSize(rv, R.id.wc_cal_date, 12f, textScale)
-            WidgetScaleHelper.applyTextSize(rv, R.id.wc_cal_empty, 10f, textScale)
+            WidgetScaleHelper.setSquareDp(rv, R.id.wc_cal_icon, calIconDp)
+            WidgetScaleHelper.setTextSp(rv, R.id.wc_cal_date, calDateSp)
+            WidgetScaleHelper.setTextSp(rv, R.id.wc_cal_empty, calTimeSp)
 
-            // Show refresh button on calendar header only when weather pane is hidden
             rv.setViewVisibility(R.id.wc_cal_refresh, if (!showWeather) View.VISIBLE else View.GONE)
             if (!showWeather) {
                 rv.setInt(R.id.wc_cal_refresh, "setColorFilter", mutedText)
-                WidgetScaleHelper.applyImageSquareSize(rv, R.id.wc_cal_refresh, 22f, imageScale)
+                WidgetScaleHelper.setSquareDp(rv, R.id.wc_cal_refresh, (calIconDp * 1.4f).coerceIn(18f, 32f))
                 bindClick(
                     R.id.wc_cal_refresh,
                     Intent().apply { action = DashboardWidgetProvider.ACTION_REFRESH },
@@ -229,9 +270,9 @@ internal object WeatherCalendarBinder {
                     rv.setTextViewText(timeIds[i], sched)
                     rv.setTextColor(timeIds[i], mutedText)
 
-                    WidgetScaleHelper.applyImageHeightOnly(rv, barIds[i], 13f, textScale)
-                    WidgetScaleHelper.applyTextSize(rv, titleIds[i], 11f, textScale)
-                    WidgetScaleHelper.applyTextSize(rv, timeIds[i], 10f, textScale)
+                    WidgetScaleHelper.setHeightDp(rv, barIds[i], (calEventSp + 2f).coerceIn(10f, 24f))
+                    WidgetScaleHelper.setTextSp(rv, titleIds[i], calEventSp)
+                    WidgetScaleHelper.setTextSp(rv, timeIds[i], calTimeSp)
 
                     bindClick(
                         rowIds[i],

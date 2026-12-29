@@ -84,6 +84,12 @@
                 <action android:name="com.anu.dashboardwidget.ACTION_OPEN_SETTINGS" />
                 <action android:name="com.anu.dashboardwidget.ACTION_OPEN_HISTORY" />
                 <action android:name="com.anu.dashboardwidget.ACTION_OPEN_OVERVIEW" />
+                <action android:name="com.anu.dashboardwidget.ACTION_MEDIA_PREV" />
+                <action android:name="com.anu.dashboardwidget.ACTION_MEDIA_PLAY_PAUSE" />
+                <action android:name="com.anu.dashboardwidget.ACTION_MEDIA_NEXT" />
+                <action android:name="com.anu.dashboardwidget.ACTION_CALL_ANSWER" />
+                <action android:name="com.anu.dashboardwidget.ACTION_CALL_DECLINE" />
+                <action android:name="com.anu.dashboardwidget.ACTION_CALL_HANGUP" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

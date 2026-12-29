@@ -88,13 +88,29 @@ object DashboardDefaults {
     const val MIN_HISTORY_LIMIT = 20
     const val MAX_HISTORY_LIMIT = 500
     const val DEFAULT_HISTORY_LIMIT = 150
-    const val MIN_TEXT_SCALE_PERCENT = 75
-    const val MAX_TEXT_SCALE_PERCENT = 150
-    const val DEFAULT_TEXT_SCALE_PERCENT = 100
-    const val MIN_IMAGE_SCALE_PERCENT = 70
-    const val MAX_IMAGE_SCALE_PERCENT = 150
-    const val DEFAULT_IMAGE_SCALE_PERCENT = 100
+    const val MIN_CARD_CORNER_DP = 0
+    const val MAX_CARD_CORNER_DP = 28
+    const val DEFAULT_CARD_CORNER_DP = 12
     const val DEFAULT_HIGHLIGHT_COLOR_ARGB: Int = 0xFF5B9BFF.toInt()
+
+    // Individual text size defaults (sp)
+    const val DEFAULT_WEATHER_TEMP_SP = 21
+    const val DEFAULT_WEATHER_INFO_SP = 11
+    const val DEFAULT_CALENDAR_DATE_SP = 12
+    const val DEFAULT_CALENDAR_EVENT_SP = 11
+    const val DEFAULT_NOTIF_TITLE_SP = 12
+    const val DEFAULT_NOTIF_BODY_SP = 11
+    const val DEFAULT_NOTIF_META_SP = 10
+    const val DEFAULT_BOTTOM_BAR_SP = 10
+
+    // Individual image/icon size defaults (dp)
+    const val DEFAULT_WEATHER_ICON_DP = 30
+    const val DEFAULT_CALENDAR_ICON_DP = 14
+    const val DEFAULT_NOTIF_APP_ICON_DP = 20
+    const val DEFAULT_NOTIF_PILL_ICON_DP = 20
+    const val DEFAULT_NOTIF_LARGE_ICON_DP = 40
+    const val DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP = 120
+    const val DEFAULT_BOTTOM_BAR_ICON_DP = 17
 
     val HIGHLIGHT_PRESET_COLORS: List<Int> = listOf(
         0xFF5B9BFF.toInt(),
@@ -114,6 +130,14 @@ object DashboardDefaults {
     fun formatMinuteOfDay(minuteOfDay: Int): String {
         val m = minuteOfDay.coerceIn(0, 1439)
         return "%02d:%02d".format(m / 60, m % 60)
+    }
+
+    fun formatDurationMs(ms: Long): String {
+        val totalSec = (ms.coerceAtLeast(0L) / 1000L).toInt()
+        val hrs = totalSec / 3600
+        val mins = (totalSec % 3600) / 60
+        val secs = totalSec % 60
+        return if (hrs > 0) "%d:%02d:%02d".format(hrs, mins, secs) else "%d:%02d".format(mins, secs)
     }
 }
 
@@ -194,6 +218,7 @@ data class DashboardSettings(
     val showSunriseSunset: Boolean = false,
     val calendarEventCount: Int = DashboardDefaults.DEFAULT_CALENDAR_EVENTS,
     val hideOngoingNotifications: Boolean = true,
+    val showFullNotificationText: Boolean = false,
     val maxVisibleNotifications: Int = DashboardDefaults.DEFAULT_NOTIF_COUNT,
     val showNotificationActions: Boolean = true,
     val showSnoozeButton: Boolean = true,
@@ -201,15 +226,32 @@ data class DashboardSettings(
     val notificationHistoryEnabled: Boolean = true,
     val notificationHistoryLimit: Int = DashboardDefaults.DEFAULT_HISTORY_LIMIT,
     val excludedPackages: List<String> = emptyList(),
-    val themeMode: WidgetThemeMode = WidgetThemeMode.DARK,
+    val themeMode: WidgetThemeMode = WidgetThemeMode.SYSTEM,
     val accentOption: WidgetAccentOption = WidgetAccentOption.COBALT,
     val pinWeatherCalendarToTop: Boolean = false,
     val quickPillPosition: QuickPillPosition = QuickPillPosition.RIGHT,
-    val widgetTextScalePercent: Int = DashboardDefaults.DEFAULT_TEXT_SCALE_PERCENT,
-    val widgetImageScalePercent: Int = DashboardDefaults.DEFAULT_IMAGE_SCALE_PERCENT,
+    val showWidgetBackground: Boolean = true,
     val backgroundOpacityPercent: Int = 82,
     val cornerRadiusDp: Int = 20,
-    val showWidgetBorder: Boolean = true
+    val cardCornerRadiusDp: Int = DashboardDefaults.DEFAULT_CARD_CORNER_DP,
+    val showWidgetBorder: Boolean = true,
+    // Individual text sizes (sp)
+    val weatherTempTextSp: Int = DashboardDefaults.DEFAULT_WEATHER_TEMP_SP,
+    val weatherInfoTextSp: Int = DashboardDefaults.DEFAULT_WEATHER_INFO_SP,
+    val calendarDateTextSp: Int = DashboardDefaults.DEFAULT_CALENDAR_DATE_SP,
+    val calendarEventTextSp: Int = DashboardDefaults.DEFAULT_CALENDAR_EVENT_SP,
+    val notifTitleTextSp: Int = DashboardDefaults.DEFAULT_NOTIF_TITLE_SP,
+    val notifBodyTextSp: Int = DashboardDefaults.DEFAULT_NOTIF_BODY_SP,
+    val notifMetaTextSp: Int = DashboardDefaults.DEFAULT_NOTIF_META_SP,
+    val bottomBarTextSp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_SP,
+    // Individual image/icon sizes (dp)
+    val weatherIconSizeDp: Int = DashboardDefaults.DEFAULT_WEATHER_ICON_DP,
+    val calendarIconSizeDp: Int = DashboardDefaults.DEFAULT_CALENDAR_ICON_DP,
+    val notifAppIconSizeDp: Int = DashboardDefaults.DEFAULT_NOTIF_APP_ICON_DP,
+    val notifQuickPillIconSizeDp: Int = DashboardDefaults.DEFAULT_NOTIF_PILL_ICON_DP,
+    val notifLargeIconSizeDp: Int = DashboardDefaults.DEFAULT_NOTIF_LARGE_ICON_DP,
+    val notifBigPictureHeightDp: Int = DashboardDefaults.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP,
+    val bottomBarIconSizeDp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP
 ) {
     val activeApiKey: String
         get() = when (weatherProvider) {
@@ -239,17 +281,46 @@ data class DashboardSettings(
             DashboardDefaults.MIN_HISTORY_LIMIT,
             DashboardDefaults.MAX_HISTORY_LIMIT
         ),
-        widgetTextScalePercent = widgetTextScalePercent.coerceIn(
-            DashboardDefaults.MIN_TEXT_SCALE_PERCENT,
-            DashboardDefaults.MAX_TEXT_SCALE_PERCENT
-        ),
-        widgetImageScalePercent = widgetImageScalePercent.coerceIn(
-            DashboardDefaults.MIN_IMAGE_SCALE_PERCENT,
-            DashboardDefaults.MAX_IMAGE_SCALE_PERCENT
-        ),
         backgroundOpacityPercent = backgroundOpacityPercent.coerceIn(0, 100),
         cornerRadiusDp = cornerRadiusDp.coerceIn(0, 32),
+        cardCornerRadiusDp = cardCornerRadiusDp.coerceIn(
+            DashboardDefaults.MIN_CARD_CORNER_DP,
+            DashboardDefaults.MAX_CARD_CORNER_DP
+        ),
+        weatherTempTextSp = weatherTempTextSp.coerceIn(14, 32),
+        weatherInfoTextSp = weatherInfoTextSp.coerceIn(8, 18),
+        calendarDateTextSp = calendarDateTextSp.coerceIn(9, 20),
+        calendarEventTextSp = calendarEventTextSp.coerceIn(8, 18),
+        notifTitleTextSp = notifTitleTextSp.coerceIn(9, 20),
+        notifBodyTextSp = notifBodyTextSp.coerceIn(8, 18),
+        notifMetaTextSp = notifMetaTextSp.coerceIn(8, 16),
+        bottomBarTextSp = bottomBarTextSp.coerceIn(8, 16),
+        weatherIconSizeDp = weatherIconSizeDp.coerceIn(18, 52),
+        calendarIconSizeDp = calendarIconSizeDp.coerceIn(10, 26),
+        notifAppIconSizeDp = notifAppIconSizeDp.coerceIn(14, 40),
+        notifQuickPillIconSizeDp = notifQuickPillIconSizeDp.coerceIn(14, 32),
+        notifLargeIconSizeDp = notifLargeIconSizeDp.coerceIn(24, 64),
+        notifBigPictureHeightDp = notifBigPictureHeightDp.coerceIn(64, 220),
+        bottomBarIconSizeDp = bottomBarIconSizeDp.coerceIn(12, 28),
         excludedPackages = excludedPackages.filter { it.isNotBlank() }.distinct()
+    )
+
+    fun resetSizesToDefaults(): DashboardSettings = copy(
+        weatherTempTextSp = DashboardDefaults.DEFAULT_WEATHER_TEMP_SP,
+        weatherInfoTextSp = DashboardDefaults.DEFAULT_WEATHER_INFO_SP,
+        calendarDateTextSp = DashboardDefaults.DEFAULT_CALENDAR_DATE_SP,
+        calendarEventTextSp = DashboardDefaults.DEFAULT_CALENDAR_EVENT_SP,
+        notifTitleTextSp = DashboardDefaults.DEFAULT_NOTIF_TITLE_SP,
+        notifBodyTextSp = DashboardDefaults.DEFAULT_NOTIF_BODY_SP,
+        notifMetaTextSp = DashboardDefaults.DEFAULT_NOTIF_META_SP,
+        bottomBarTextSp = DashboardDefaults.DEFAULT_BOTTOM_BAR_SP,
+        weatherIconSizeDp = DashboardDefaults.DEFAULT_WEATHER_ICON_DP,
+        calendarIconSizeDp = DashboardDefaults.DEFAULT_CALENDAR_ICON_DP,
+        notifAppIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_APP_ICON_DP,
+        notifQuickPillIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_PILL_ICON_DP,
+        notifLargeIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_LARGE_ICON_DP,
+        notifBigPictureHeightDp = DashboardDefaults.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP,
+        bottomBarIconSizeDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP
     )
 }
 
@@ -338,10 +409,59 @@ data class NotificationActionItem(
 }
 
 @Immutable
+data class NotificationMessageItem(
+    val sender: String,
+    val text: String,
+    val timestampMillis: Long = 0L,
+    val isFromSelf: Boolean = false
+)
+
+@Immutable
+data class NotificationProgressInfo(
+    val progress: Int,
+    val max: Int,
+    val indeterminate: Boolean = false
+)
+
+@Immutable
+data class NotificationChronometerInfo(
+    val baseWhenMillis: Long,
+    val isCountDown: Boolean = false
+)
+
+@Immutable
+data class MediaProgressInfo(
+    val positionMs: Long,
+    val durationMs: Long,
+    val playbackSpeed: Float = 0f,
+    val updateTimeElapsedMs: Long = 0L,
+    val isPlaying: Boolean = false,
+    val isTimeBased: Boolean = true,
+    val hasMediaController: Boolean = false
+) {
+    fun currentPositionMs(nowElapsedMs: Long): Long {
+        if (!isTimeBased || durationMs <= 0L) return positionMs.coerceAtLeast(0L)
+        if (!isPlaying || playbackSpeed <= 0f) return positionMs.coerceIn(0L, durationMs)
+        val delta = ((nowElapsedMs - updateTimeElapsedMs).coerceAtLeast(0L) * playbackSpeed).toLong()
+        return (positionMs + delta).coerceIn(0L, durationMs)
+    }
+}
+
+@Immutable
+data class NotificationCallInfo(
+    val isVideo: Boolean = false,
+    val callerName: String? = null,
+    val answerIntent: PendingIntent? = null,
+    val declineIntent: PendingIntent? = null,
+    val hangUpIntent: PendingIntent? = null
+)
+
+@Immutable
 data class ActiveNotificationItem(
     val key: String,
     val packageName: String,
     val appName: String,
+    val subText: String = "",
     val title: String,
     val text: String,
     val postTime: Long,
@@ -351,7 +471,15 @@ data class ActiveNotificationItem(
     val category: String? = null,
     val contentIntent: PendingIntent? = null,
     val appIconBitmap: Bitmap? = null,
+    val largeIconBitmap: Bitmap? = null,
+    val bigPictureBitmap: Bitmap? = null,
     val accentColorArgb: Int? = null,
+    val messages: List<NotificationMessageItem> = emptyList(),
+    val isGroupConversation: Boolean = false,
+    val progress: NotificationProgressInfo? = null,
+    val chronometer: NotificationChronometerInfo? = null,
+    val mediaProgress: MediaProgressInfo? = null,
+    val callInfo: NotificationCallInfo? = null,
     val actions: List<NotificationActionItem> = emptyList(),
     val isRulePinned: Boolean = false,
     val ruleHighlightColorArgb: Int? = null,

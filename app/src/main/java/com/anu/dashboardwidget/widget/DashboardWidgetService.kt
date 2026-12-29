@@ -2,7 +2,10 @@ package com.anu.dashboardwidget.widget
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.os.Build
+import android.os.SystemClock
 import android.text.format.DateFormat
 import android.view.View
 import android.widget.RemoteViews
@@ -13,6 +16,7 @@ import com.anu.dashboardwidget.data.DashboardSnapshotStore
 import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.ActiveNotificationItem
+import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.QuickPillPosition
 import com.anu.dashboardwidget.model.UpcomingCalendarEvent
@@ -126,8 +130,6 @@ private class DashboardUnifiedListFactory(
     private fun bindNotificationsHeaderRow(isLight: Boolean): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_item_notifications_header)
         val mutedText = if (isLight) 0xFF475569.toInt() else 0xFFB8C4D8.toInt()
-        val textScale = settings.widgetTextScalePercent / 100f
-        val imageScale = settings.widgetImageScalePercent / 100f
 
         val title = buildString {
             append("Notifications")
@@ -136,14 +138,13 @@ private class DashboardUnifiedListFactory(
         }
         rv.setTextViewText(R.id.nh_title, title)
         rv.setTextColor(R.id.nh_title, mutedText)
-        WidgetScaleHelper.applyTextSize(rv, R.id.nh_title, 11f, textScale)
+        WidgetScaleHelper.setTextSp(rv, R.id.nh_title, (settings.notifMetaTextSp + 1).toFloat())
 
-        // Show refresh only when both Weather and Calendar are hidden (otherwise Refresh lives on the top card)
         val showRefresh = !settings.showWeatherSection && !settings.showCalendarSection
         rv.setViewVisibility(R.id.nh_btn_refresh, if (showRefresh) View.VISIBLE else View.GONE)
         if (showRefresh) {
             rv.setInt(R.id.nh_btn_refresh, "setColorFilter", mutedText)
-            WidgetScaleHelper.applyImageSquareSize(rv, R.id.nh_btn_refresh, 24f, imageScale)
+            WidgetScaleHelper.setSquareDp(rv, R.id.nh_btn_refresh, (settings.notifQuickPillIconSizeDp + 4).toFloat())
             rv.setOnClickFillInIntent(
                 R.id.nh_btn_refresh,
                 Intent().apply { action = DashboardWidgetProvider.ACTION_REFRESH }
@@ -155,9 +156,8 @@ private class DashboardUnifiedListFactory(
     private fun bindNotificationsEmptyRow(isLight: Boolean): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_item_notifications_empty)
         val mutedText = if (isLight) 0xFF64748B.toInt() else 0xFF94A3B8.toInt()
-        val textScale = settings.widgetTextScalePercent / 100f
         rv.setTextColor(R.id.ne_text, mutedText)
-        WidgetScaleHelper.applyTextSize(rv, R.id.ne_text, 12f, textScale)
+        WidgetScaleHelper.setTextSp(rv, R.id.ne_text, settings.notifBodyTextSp.toFloat())
         rv.setTextViewText(
             R.id.ne_text,
             if (hasNotifPerm) "All caught up" else "Tap to enable Notification access"
@@ -178,13 +178,18 @@ private class DashboardUnifiedListFactory(
         val secondaryText = if (isLight) 0xFF475569.toInt() else 0xFFCBD5E1.toInt()
         val mutedText = if (isLight) 0xFF64748B.toInt() else 0xFF94A3B8.toInt()
         val accentColor = settings.accentOption.colorArgb
-        val textScale = settings.widgetTextScalePercent / 100f
-        val imageScale = settings.widgetImageScalePercent / 100f
 
-        rv.setImageViewResource(
-            R.id.row_card_bg,
-            if (isLight) R.drawable.widget_card_fill_light else R.drawable.widget_card_fill_dark
-        )
+        val titleSp = settings.notifTitleTextSp.toFloat()
+        val bodySp = settings.notifBodyTextSp.toFloat()
+        val metaSp = settings.notifMetaTextSp.toFloat()
+        val appIconDp = settings.notifAppIconSizeDp.toFloat()
+        val pillIconDp = settings.notifQuickPillIconSizeDp.toFloat()
+        val largeIconDp = settings.notifLargeIconSizeDp.toFloat()
+        val bigPicHeightDp = settings.notifBigPictureHeightDp.toFloat()
+
+        // Card fill + colored border using crisp corner-radius drawables
+        rv.setImageViewResource(R.id.row_card_bg, WidgetCardDrawables.notifFill(isLight, settings.cardCornerRadiusDp))
+        rv.setImageViewResource(R.id.row_card_border, WidgetCardDrawables.notifBorder(settings.cardCornerRadiusDp))
 
         val rawBorderColor = item.ruleHighlightColorArgb
             ?: item.accentColorArgb
@@ -197,17 +202,39 @@ private class DashboardUnifiedListFactory(
         } else {
             rv.setImageViewResource(R.id.row_app_icon, R.drawable.ic_notifications)
         }
-        WidgetScaleHelper.applyImageSquareSize(rv, R.id.row_app_icon, 20f, imageScale)
+        WidgetScaleHelper.setSquareDp(rv, R.id.row_app_icon, appIconDp)
 
-        val appHeader = if (item.isRulePinned) "★ ${item.appName}" else item.appName
+        val appHeader = buildString {
+            if (item.isRulePinned) append("★ ")
+            if (item.callInfo != null) append(if (item.callInfo.isVideo) "Video • " else "Call • ")
+            append(item.appName)
+            if (item.subText.isNotBlank() && !item.subText.equals(item.appName, ignoreCase = true)) {
+                append(" • ")
+                append(item.subText)
+            }
+        }
         rv.setTextViewText(R.id.row_app_name, appHeader)
-        rv.setTextColor(R.id.row_app_name, if (item.isRulePinned) visibleBorderColor else mutedText)
-        WidgetScaleHelper.applyTextSize(rv, R.id.row_app_name, 10f, textScale)
+        rv.setTextColor(R.id.row_app_name, if (item.isRulePinned || item.callInfo != null) visibleBorderColor else mutedText)
+        WidgetScaleHelper.setTextSp(rv, R.id.row_app_name, metaSp)
 
-        val is24h = DateFormat.is24HourFormat(context)
-        rv.setTextViewText(R.id.row_time, CalendarRepository.formatLocalTime(item.postTime, is24h))
-        rv.setTextColor(R.id.row_time, mutedText)
-        WidgetScaleHelper.applyTextSize(rv, R.id.row_time, 10f, textScale)
+        // Live Chronometer (timers / calls / recordings) or formatted timestamp
+        val chrono = item.chronometer
+        if (chrono != null) {
+            val baseElapsed = SystemClock.elapsedRealtime() + (chrono.baseWhenMillis - System.currentTimeMillis())
+            rv.setViewVisibility(R.id.row_chronometer, View.VISIBLE)
+            rv.setViewVisibility(R.id.row_time, View.GONE)
+            rv.setChronometer(R.id.row_chronometer, baseElapsed, null, true)
+            rv.setChronometerCountDown(R.id.row_chronometer, chrono.isCountDown)
+            rv.setTextColor(R.id.row_chronometer, visibleBorderColor)
+            WidgetScaleHelper.setTextSp(rv, R.id.row_chronometer, metaSp)
+        } else {
+            rv.setViewVisibility(R.id.row_chronometer, View.GONE)
+            rv.setViewVisibility(R.id.row_time, View.VISIBLE)
+            val is24h = DateFormat.is24HourFormat(context)
+            rv.setTextViewText(R.id.row_time, CalendarRepository.formatLocalTime(item.postTime, is24h))
+            rv.setTextColor(R.id.row_time, mutedText)
+            WidgetScaleHelper.setTextSp(rv, R.id.row_time, metaSp)
+        }
 
         // Configurable top-left or top-right Snooze + Dismiss pill
         val canDismiss = item.isClearable && !item.isOngoing
@@ -229,7 +256,7 @@ private class DashboardUnifiedListFactory(
             if (showSnooze) {
                 rv.setViewVisibility(activeSnooze, View.VISIBLE)
                 rv.setInt(activeSnooze, "setColorFilter", secondaryText)
-                WidgetScaleHelper.applyImageSquareSize(rv, activeSnooze, 20f, imageScale)
+                WidgetScaleHelper.setSquareDp(rv, activeSnooze, pillIconDp)
                 rv.setOnClickFillInIntent(
                     activeSnooze,
                     Intent().apply {
@@ -243,7 +270,7 @@ private class DashboardUnifiedListFactory(
 
             rv.setViewVisibility(activeDismiss, View.VISIBLE)
             rv.setInt(activeDismiss, "setColorFilter", dismissTint)
-            WidgetScaleHelper.applyImageSquareSize(rv, activeDismiss, 20f, imageScale)
+            WidgetScaleHelper.setSquareDp(rv, activeDismiss, pillIconDp)
             rv.setOnClickFillInIntent(
                 activeDismiss,
                 Intent().apply {
@@ -256,19 +283,208 @@ private class DashboardUnifiedListFactory(
             rv.setViewVisibility(R.id.row_quick_pill_right, View.GONE)
         }
 
+        // Title + Body (respecting showFullNotificationText + EXTRA_MESSAGES)
+        val fullText = settings.showFullNotificationText
         rv.setTextViewText(R.id.row_title, item.title)
         rv.setTextColor(R.id.row_title, primaryText)
-        WidgetScaleHelper.applyTextSize(rv, R.id.row_title, 12f, textScale)
+        WidgetScaleHelper.setTextSp(rv, R.id.row_title, titleSp)
+        rv.setInt(R.id.row_title, "setMaxLines", if (fullText) 6 else 1)
 
-        if (item.text.isNotBlank()) {
+        val formattedBody = formatBodyText(item, fullText)
+        if (formattedBody.isNotBlank()) {
             rv.setViewVisibility(R.id.row_text, View.VISIBLE)
-            rv.setTextViewText(R.id.row_text, item.text)
+            rv.setTextViewText(R.id.row_text, formattedBody)
             rv.setTextColor(R.id.row_text, secondaryText)
-            WidgetScaleHelper.applyTextSize(rv, R.id.row_text, 11f, textScale)
+            WidgetScaleHelper.setTextSp(rv, R.id.row_text, bodySp)
+            rv.setInt(R.id.row_text, "setMaxLines", if (fullText) 40 else 2)
         } else {
             rv.setViewVisibility(R.id.row_text, View.GONE)
         }
 
+        // Large icon / album art / contact avatar
+        if (item.largeIconBitmap != null) {
+            rv.setViewVisibility(R.id.row_large_icon, View.VISIBLE)
+            rv.setImageViewBitmap(R.id.row_large_icon, item.largeIconBitmap)
+            WidgetScaleHelper.setSquareDp(rv, R.id.row_large_icon, largeIconDp)
+        } else {
+            rv.setViewVisibility(R.id.row_large_icon, View.GONE)
+        }
+
+        // BigPictureStyle image preview
+        if (item.bigPictureBitmap != null) {
+            rv.setViewVisibility(R.id.row_big_picture, View.VISIBLE)
+            rv.setImageViewBitmap(R.id.row_big_picture, item.bigPictureBitmap)
+            WidgetScaleHelper.setHeightDp(rv, R.id.row_big_picture, bigPicHeightDp)
+        } else {
+            rv.setViewVisibility(R.id.row_big_picture, View.GONE)
+        }
+
+        // Progress Bar (Media playback progress OR standard notification progress)
+        val mediaProg = item.mediaProgress
+        val stdProg = item.progress
+        if (item.isMedia && mediaProg != null && mediaProg.durationMs > 0L) {
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val currentPos = mediaProg.currentPositionMs(nowElapsed)
+            val maxScaled = 1000
+            val curScaled = ((currentPos.toDouble() / mediaProg.durationMs.toDouble()) * maxScaled).toInt().coerceIn(0, maxScaled)
+            rv.setViewVisibility(R.id.row_progress_section, View.VISIBLE)
+            rv.setProgressBar(R.id.row_progress_bar, maxScaled, curScaled, false)
+            tintProgressBar(rv, visibleBorderColor)
+
+            rv.setViewVisibility(R.id.row_progress_labels, View.VISIBLE)
+            rv.setTextColor(R.id.row_progress_start_label, mutedText)
+            rv.setTextColor(R.id.row_progress_end_label, mutedText)
+            WidgetScaleHelper.setTextSp(rv, R.id.row_progress_start_label, (metaSp - 0.5f).coerceAtLeast(8f))
+            WidgetScaleHelper.setTextSp(rv, R.id.row_progress_end_label, (metaSp - 0.5f).coerceAtLeast(8f))
+            if (mediaProg.isTimeBased) {
+                val stateTag = if (mediaProg.isPlaying) "Playing • " else "Paused • "
+                rv.setTextViewText(R.id.row_progress_start_label, "$stateTag${DashboardDefaults.formatDurationMs(currentPos)}")
+                rv.setTextViewText(R.id.row_progress_end_label, DashboardDefaults.formatDurationMs(mediaProg.durationMs))
+            } else {
+                val pct = ((currentPos * 100L) / mediaProg.durationMs).toInt().coerceIn(0, 100)
+                rv.setTextViewText(R.id.row_progress_start_label, "$pct%")
+                rv.setTextViewText(R.id.row_progress_end_label, "")
+            }
+        } else if (stdProg != null) {
+            rv.setViewVisibility(R.id.row_progress_section, View.VISIBLE)
+            rv.setProgressBar(R.id.row_progress_bar, stdProg.max.coerceAtLeast(1), stdProg.progress, stdProg.indeterminate)
+            tintProgressBar(rv, visibleBorderColor)
+
+            rv.setViewVisibility(R.id.row_progress_labels, View.VISIBLE)
+            rv.setTextColor(R.id.row_progress_start_label, mutedText)
+            rv.setTextColor(R.id.row_progress_end_label, mutedText)
+            WidgetScaleHelper.setTextSp(rv, R.id.row_progress_start_label, (metaSp - 0.5f).coerceAtLeast(8f))
+            WidgetScaleHelper.setTextSp(rv, R.id.row_progress_end_label, (metaSp - 0.5f).coerceAtLeast(8f))
+            if (stdProg.indeterminate) {
+                rv.setTextViewText(R.id.row_progress_start_label, "In progress…")
+                rv.setTextViewText(R.id.row_progress_end_label, "")
+            } else {
+                val pct = ((stdProg.progress * 100L) / stdProg.max.coerceAtLeast(1)).toInt().coerceIn(0, 100)
+                rv.setTextViewText(R.id.row_progress_start_label, "$pct%")
+                rv.setTextViewText(R.id.row_progress_end_label, "${stdProg.progress}/${stdProg.max}")
+            }
+        } else {
+            rv.setViewVisibility(R.id.row_progress_section, View.GONE)
+        }
+
+        // Media Playback Controls Bar
+        val chipBg = if (isLight) R.drawable.widget_chip_bg_light else R.drawable.widget_chip_bg
+        if (item.isMedia && settings.showNotificationActions) {
+            val isPlaying = mediaProg?.isPlaying == true
+            val mediaBtnDp = (pillIconDp + 8f).coerceIn(22f, 40f)
+            val playBtnDp = (pillIconDp + 12f).coerceIn(26f, 44f)
+
+            rv.setViewVisibility(R.id.row_media_controls_bar, View.VISIBLE)
+            rv.setInt(R.id.row_media_prev, "setBackgroundResource", pillBg)
+            rv.setInt(R.id.row_media_play_pause, "setBackgroundResource", pillBg)
+            rv.setInt(R.id.row_media_next, "setBackgroundResource", pillBg)
+
+            rv.setInt(R.id.row_media_prev, "setColorFilter", primaryText)
+            rv.setImageViewResource(
+                R.id.row_media_play_pause,
+                if (isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play
+            )
+            rv.setInt(R.id.row_media_play_pause, "setColorFilter", visibleBorderColor)
+            rv.setInt(R.id.row_media_next, "setColorFilter", primaryText)
+
+            WidgetScaleHelper.setSquareDp(rv, R.id.row_media_prev, mediaBtnDp)
+            WidgetScaleHelper.setSquareDp(rv, R.id.row_media_play_pause, playBtnDp)
+            WidgetScaleHelper.setSquareDp(rv, R.id.row_media_next, mediaBtnDp)
+
+            rv.setOnClickFillInIntent(
+                R.id.row_media_prev,
+                Intent().apply {
+                    action = DashboardWidgetProvider.ACTION_MEDIA_PREV
+                    putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                }
+            )
+            rv.setOnClickFillInIntent(
+                R.id.row_media_play_pause,
+                Intent().apply {
+                    action = DashboardWidgetProvider.ACTION_MEDIA_PLAY_PAUSE
+                    putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                }
+            )
+            rv.setOnClickFillInIntent(
+                R.id.row_media_next,
+                Intent().apply {
+                    action = DashboardWidgetProvider.ACTION_MEDIA_NEXT
+                    putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                }
+            )
+
+            // Surface one non-transport custom media action (e.g. Like / Shuffle / Loop) if available
+            val extraMediaIdx = item.actions.indexOfFirst { act ->
+                !act.hasRemoteInput &&
+                    act.title.isNotBlank() &&
+                    !act.title.contains("play", true) &&
+                    !act.title.contains("pause", true) &&
+                    !act.title.contains("next", true) &&
+                    !act.title.contains("prev", true) &&
+                    !act.title.contains("skip", true)
+            }
+            if (extraMediaIdx >= 0) {
+                val extraAct = item.actions[extraMediaIdx]
+                rv.setViewVisibility(R.id.row_media_extra_action, View.VISIBLE)
+                rv.setInt(R.id.row_media_extra_action, "setBackgroundResource", chipBg)
+                rv.setTextViewText(R.id.row_media_extra_action, extraAct.title)
+                rv.setTextColor(R.id.row_media_extra_action, primaryText)
+                WidgetScaleHelper.setTextSp(rv, R.id.row_media_extra_action, metaSp)
+                rv.setOnClickFillInIntent(
+                    R.id.row_media_extra_action,
+                    Intent().apply {
+                        action = DashboardWidgetProvider.ACTION_TRIGGER_NOTIF_ACTION
+                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                        putExtra(DashboardWidgetProvider.EXTRA_ACTION_INDEX, extraMediaIdx)
+                    }
+                )
+            } else {
+                rv.setViewVisibility(R.id.row_media_extra_action, View.GONE)
+            }
+        } else {
+            rv.setViewVisibility(R.id.row_media_controls_bar, View.GONE)
+        }
+
+        // CallStyle Actions Bar (Answer / Decline / Hang Up)
+        val callInfo = item.callInfo
+        val hasCallButtons = callInfo != null && (callInfo.answerIntent != null || callInfo.declineIntent != null || callInfo.hangUpIntent != null)
+        if (hasCallButtons && callInfo != null) {
+            rv.setViewVisibility(R.id.row_call_actions_bar, View.VISIBLE)
+            if (callInfo.answerIntent != null) {
+                rv.setViewVisibility(R.id.row_call_answer, View.VISIBLE)
+                rv.setTextViewText(R.id.row_call_answer_label, if (callInfo.isVideo) "Video" else "Answer")
+                WidgetScaleHelper.setTextSp(rv, R.id.row_call_answer_label, metaSp)
+                rv.setOnClickFillInIntent(
+                    R.id.row_call_answer,
+                    Intent().apply {
+                        action = DashboardWidgetProvider.ACTION_CALL_ANSWER
+                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                    }
+                )
+            } else {
+                rv.setViewVisibility(R.id.row_call_answer, View.GONE)
+            }
+
+            if (callInfo.declineIntent != null || callInfo.hangUpIntent != null) {
+                val isHangUp = callInfo.hangUpIntent != null && callInfo.answerIntent == null
+                rv.setViewVisibility(R.id.row_call_decline, View.VISIBLE)
+                rv.setTextViewText(R.id.row_call_decline_label, if (isHangUp) "Hang up" else "Decline")
+                WidgetScaleHelper.setTextSp(rv, R.id.row_call_decline_label, metaSp)
+                rv.setOnClickFillInIntent(
+                    R.id.row_call_decline,
+                    Intent().apply {
+                        action = if (isHangUp) DashboardWidgetProvider.ACTION_CALL_HANGUP else DashboardWidgetProvider.ACTION_CALL_DECLINE
+                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                    }
+                )
+            } else {
+                rv.setViewVisibility(R.id.row_call_decline, View.GONE)
+            }
+        } else {
+            rv.setViewVisibility(R.id.row_call_actions_bar, View.GONE)
+        }
+
+        // Tap card body -> open notification
         rv.setOnClickFillInIntent(
             R.id.row_root,
             Intent().apply {
@@ -277,10 +493,11 @@ private class DashboardUnifiedListFactory(
             }
         )
 
-        val showActions = settings.showNotificationActions
-        val replyIdx = if (showActions) item.actions.indexOfFirst { it.hasRemoteInput } else -1
-        val nonReplyIndices = if (showActions) {
-            item.actions.indices.filter { !item.actions[it].hasRemoteInput }.take(2)
+        // Bottom standard actions bar (hidden for media cards since they use dedicated transport controls)
+        val showStandardActions = settings.showNotificationActions && !item.isMedia && !hasCallButtons
+        val replyIdx = if (showStandardActions) item.actions.indexOfFirst { it.hasRemoteInput } else -1
+        val nonReplyIndices = if (showStandardActions) {
+            item.actions.indices.filter { !item.actions[it].hasRemoteInput }.take(3)
         } else {
             emptyList()
         }
@@ -289,13 +506,11 @@ private class DashboardUnifiedListFactory(
             rv.setViewVisibility(R.id.row_actions_bar, View.GONE)
         } else {
             rv.setViewVisibility(R.id.row_actions_bar, View.VISIBLE)
-            val chipBg = if (isLight) R.drawable.widget_chip_bg_light else R.drawable.widget_chip_bg
-
             if (replyIdx >= 0) {
                 rv.setViewVisibility(R.id.row_btn_reply, View.VISIBLE)
                 rv.setInt(R.id.row_btn_reply, "setBackgroundResource", chipBg)
                 rv.setTextColor(R.id.row_btn_reply, visibleBorderColor)
-                WidgetScaleHelper.applyTextSize(rv, R.id.row_btn_reply, 10f, textScale)
+                WidgetScaleHelper.setTextSp(rv, R.id.row_btn_reply, metaSp)
                 rv.setOnClickFillInIntent(
                     R.id.row_btn_reply,
                     Intent().apply {
@@ -308,7 +523,7 @@ private class DashboardUnifiedListFactory(
                 rv.setViewVisibility(R.id.row_btn_reply, View.GONE)
             }
 
-            val actionViewIds = intArrayOf(R.id.row_btn_action1, R.id.row_btn_action2)
+            val actionViewIds = intArrayOf(R.id.row_btn_action1, R.id.row_btn_action2, R.id.row_btn_action3)
             for (slot in actionViewIds.indices) {
                 val actIdx = nonReplyIndices.getOrNull(slot)
                 if (actIdx != null) {
@@ -317,7 +532,7 @@ private class DashboardUnifiedListFactory(
                     rv.setInt(actionViewIds[slot], "setBackgroundResource", chipBg)
                     rv.setTextViewText(actionViewIds[slot], act.title)
                     rv.setTextColor(actionViewIds[slot], primaryText)
-                    WidgetScaleHelper.applyTextSize(rv, actionViewIds[slot], 10f, textScale)
+                    WidgetScaleHelper.setTextSp(rv, actionViewIds[slot], metaSp)
                     rv.setOnClickFillInIntent(
                         actionViewIds[slot],
                         Intent().apply {
@@ -333,6 +548,30 @@ private class DashboardUnifiedListFactory(
         }
 
         return rv
+    }
+
+    private fun formatBodyText(item: ActiveNotificationItem, fullText: Boolean): String {
+        if (item.messages.isNotEmpty()) {
+            val slice = if (fullText) item.messages.takeLast(8) else item.messages.takeLast(2)
+            return slice.joinToString("\n") { msg ->
+                if (msg.sender.isNotBlank() && (item.isGroupConversation || msg.isFromSelf || !msg.sender.equals(item.title, true))) {
+                    "${msg.sender}: ${msg.text}"
+                } else {
+                    msg.text
+                }
+            }
+        }
+        return item.text
+    }
+
+    private fun tintProgressBar(rv: RemoteViews, colorArgb: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            rv.setColorStateList(
+                R.id.row_progress_bar,
+                "setProgressTintList",
+                ColorStateList.valueOf(colorArgb)
+            )
+        }
     }
 
     private fun adjustBorderColorForContrast(colorArgb: Int, isLight: Boolean): Int {
