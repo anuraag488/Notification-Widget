@@ -59,7 +59,7 @@ internal data class WidgetListSnapshot(
     val rows: List<WidgetRowItem>
 )
 
-private class CollectionBitmapBudget(private val maxBytes: Int) {
+internal class CollectionBitmapBudget(private val maxBytes: Int) {
     private val seen = IdentityHashMap<Bitmap, Boolean>()
     private var usedBytes = 0
 

@@ -68,7 +68,7 @@ private enum class ColorTarget(
     NOTIF_BODY("Body Color", false, { it.notifBodyColorArgb }, { copy(notifBodyColorArgb = it) }),
     NOTIF_META("App Name & Time Color", false, { it.notifMetaColorArgb }, { copy(notifMetaColorArgb = it) }),
     NOTIF_ACTION_TEXT("Action Button & Media Icon Color", false, { it.notifActionTextColorArgb }, { copy(notifActionTextColorArgb = it) }),
-    MORE_NOTIFS(""N more" Text Color", false, { it.moreNotifsColorArgb }, { copy(moreNotifsColorArgb = it) }),
+    MORE_NOTIFS("\"N more\" Text Color", false, { it.moreNotifsColorArgb }, { copy(moreNotifsColorArgb = it) }),
     BOTTOM_BAR_ICONS("History & Settings Icons Color", false, { it.bottomBarColorArgb }, { copy(bottomBarColorArgb = it) });
 
     fun read(settings: DashboardSettings, forLight: Boolean): Int? = get(settings.activeColors(forLight))
@@ -139,7 +139,7 @@ private val STYLE_GROUPS: List<StyleGroup> = listOf(
             StyleControl.SliderControl("Media Controls Icon Size", "dp", DashboardDefaults.DEFAULT_MEDIA_ICON_DP, 20..44, get = { it.mediaControlIconSizeDp }, set = { copy(mediaControlIconSizeDp = it) }),
             StyleControl.SliderControl("Album Art / Avatar Size", "dp", DashboardDefaults.DEFAULT_NOTIF_LARGE_ICON_DP, 24..64, get = { it.notifLargeIconSizeDp }, set = { copy(notifLargeIconSizeDp = it) }),
             StyleControl.SliderControl("Big Picture Height", "dp", DashboardDefaults.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP, 64..220, get = { it.notifBigPictureHeightDp }, set = { copy(notifBigPictureHeightDp = it) }),
-            StyleControl.SliderControl(""N more" Text Size", "sp", DashboardDefaults.DEFAULT_MORE_NOTIFS_SP, 8..20, get = { it.moreNotifsTextSp }, set = { copy(moreNotifsTextSp = it) }),
+            StyleControl.SliderControl("\"N more\" Text Size", "sp", DashboardDefaults.DEFAULT_MORE_NOTIFS_SP, 8..20, get = { it.moreNotifsTextSp }, set = { copy(moreNotifsTextSp = it) }),
             StyleControl.ColorControl(ColorTarget.MORE_NOTIFS)
         )
     ),
