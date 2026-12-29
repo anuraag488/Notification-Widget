@@ -158,7 +158,6 @@ class MainActivity : ComponentActivity() {
             var showForecastSheet by remember { mutableStateOf(false) }
             var ruleSeedFromHistory by remember { mutableStateOf<NotificationRule?>(null) }
             var installedApps by remember { mutableStateOf(cachedInstalledApps.orEmpty()) }
-            var appLoadRequestTick by remember { mutableIntStateOf(0) }
 
             LaunchedEffect(Unit) {
                 val hasWidgets = DashboardWidgetUpdater.hasActiveWidgets(applicationContext)
@@ -172,12 +171,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(selectedTab, appLoadRequestTick) {
-                val needsApps = selectedTab == TAB_RULES ||
-                    (selectedTab == TAB_WIDGET && (appLoadRequestTick > 0 || settings.excludedPackages.isNotEmpty()))
-                if (needsApps && installedApps.isEmpty()) {
-                    val loaded = withContext(Dispatchers.IO) { loadInstalledAppsCached(applicationContext) }
-                    installedApps = loaded
+            LaunchedEffect(selectedTab) {
+                if (selectedTab == TAB_RULES && installedApps.isEmpty()) {
+                    installedApps = withContext(Dispatchers.IO) { loadInstalledAppsCached(applicationContext) }
                 }
             }
 
@@ -299,9 +295,7 @@ class MainActivity : ComponentActivity() {
                             TAB_WIDGET -> WidgetSettingsTabContent(
                                 settings = settings,
                                 onUpdateSettings = { block -> applySettingsUpdate(debounceWidgetRedraw = true, block = block) },
-                                installedApps = installedApps,
-                                activeNotifications = rawNotifications,
-                                onRequestLoadInstalledApps = { appLoadRequestTick++ },
+                                onOpenRules = { selectedTab = TAB_RULES },
                                 onExportBackup = {
                                     exportBackupLauncher.launch(BackupManager.suggestedFileName())
                                 },
@@ -318,17 +312,20 @@ class MainActivity : ComponentActivity() {
                                 onConsumeSeedRule = { ruleSeedFromHistory = null },
                                 onSaveRule = { rule ->
                                     SettingsStore.upsertRule(applicationContext, rule)
+                                    DashboardWidgetUpdater.scheduleRuleWindowBoundary(applicationContext)
                                     NotificationHub.refresh()
                                     DashboardWidgetUpdater.updateAllWidgets(applicationContext, notifyListDataChanged = true)
                                     showToast("Saved rule '${rule.name}'")
                                 },
                                 onToggleRule = { id, on ->
                                     SettingsStore.toggleRule(applicationContext, id, on)
+                                    DashboardWidgetUpdater.scheduleRuleWindowBoundary(applicationContext)
                                     NotificationHub.refresh()
                                     DashboardWidgetUpdater.updateAllWidgets(applicationContext, notifyListDataChanged = true)
                                 },
                                 onDeleteRule = { id ->
                                     SettingsStore.deleteRule(applicationContext, id)
+                                    DashboardWidgetUpdater.scheduleRuleWindowBoundary(applicationContext)
                                     NotificationHub.refresh()
                                     DashboardWidgetUpdater.updateAllWidgets(applicationContext, notifyListDataChanged = true)
                                     showToast("Rule deleted")
@@ -367,7 +364,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (showForecastSheet && currentWeatherSnapshot != null) {
-                    ModalBottomSheet(onDismissRequest = { showForecastSheet = false }) {
+                    ModalBottomSheet(
+                        onDismissRequest = { showForecastSheet = false },
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
                         ForecastSheetContent(
                             snapshot = currentWeatherSnapshot,
                             useFahrenheit = settings.useFahrenheit,

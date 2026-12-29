@@ -350,13 +350,17 @@ fun HistoryTabContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (otp != null) {
-                                TextButton(onClick = {
-                                    runQuietly {
-                                        val cm = context.getSystemService(ClipboardManager::class.java)
-                                        cm?.setPrimaryClip(ClipData.newPlainText("OTP", otp))
-                                        onShowToast("Copied OTP $otp")
-                                    }
-                                }) { Text("Copy $otp") }
+                                TextButton(
+                                    onClick = {
+                                        runQuietly {
+                                            val cm = context.getSystemService(ClipboardManager::class.java)
+                                            cm?.setPrimaryClip(ClipData.newPlainText("OTP", otp))
+                                            onShowToast("Copied OTP $otp")
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.heightIn(min = 32.dp)
+                                ) { Text("Copy $otp") }
                             }
                             IconButton(onClick = {
                                 runQuietly {

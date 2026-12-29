@@ -247,6 +247,7 @@ data class NotificationRule(
     val startMinuteOfDay: Int = 9 * 60,
     val endMinuteOfDay: Int = 18 * 60,
     val actionIncludeInWidget: Boolean = false,
+    val actionHideFromWidget: Boolean = false,
     val actionPinToTop: Boolean = false,
     val actionHighlight: Boolean = false,
     val highlightColorArgb: Int = DashboardDefaults.DEFAULT_HIGHLIGHT_COLOR_ARGB,
@@ -266,6 +267,7 @@ data class NotificationRule(
 
     val hasAnyAction: Boolean
         get() = actionIncludeInWidget ||
+            actionHideFromWidget ||
             actionPinToTop ||
             actionHighlight ||
             actionAutoCopyOtp ||
@@ -278,6 +280,7 @@ data class NotificationRule(
         if (actionPinToTop) add("Pin")
         if (actionHighlight) add("Highlight")
         if (actionIncludeInWidget) add("Force show")
+        if (actionHideFromWidget) add("Hide from widget")
         if (actionAutoCopyOtp) add("Copy OTP")
         if (actionAutoTap && autoTapActionQuery.isNotBlank()) add("Tap '${autoTapActionQuery.trim()}'")
         if (actionSnooze) add("Snooze ${DashboardDefaults.formatSnoozeLabel(snoozeDurationMinutes)}")
@@ -335,7 +338,6 @@ data class DashboardSettings(
     val defaultSnoozeMinutes: Int = DashboardDefaults.DEFAULT_SNOOZE_MINUTES,
     val notificationHistoryEnabled: Boolean = true,
     val notificationHistoryLimit: Int = DashboardDefaults.DEFAULT_HISTORY_LIMIT,
-    val excludedPackages: List<String> = emptyList(),
     val themeMode: WidgetThemeMode = WidgetThemeMode.SYSTEM,
     val accentOption: WidgetAccentOption = WidgetAccentOption.COBALT,
     val pinWeatherCalendarToTop: Boolean = false,
@@ -478,8 +480,7 @@ data class DashboardSettings(
         wcCardPaddingHorizontalDp = wcCardPaddingHorizontalDp.coerceIn(4, 18),
         wcCardPaddingVerticalDp = wcCardPaddingVerticalDp.coerceIn(2, 16),
         bottomBarTopSpacingDp = bottomBarTopSpacingDp.coerceIn(0, 16),
-        bottomBarIconSpacingDp = bottomBarIconSpacingDp.coerceIn(0, 18),
-        excludedPackages = excludedPackages.filter { it.isNotBlank() }.distinct()
+        bottomBarIconSpacingDp = bottomBarIconSpacingDp.coerceIn(0, 18)
     )
 
     fun resetSpacingToDefaults(): DashboardSettings = copy(
@@ -751,7 +752,8 @@ data class ActiveNotificationItem(
     val actions: List<NotificationActionItem> = emptyList(),
     val isRulePinned: Boolean = false,
     val ruleHighlightColorArgb: Int? = null,
-    val isRuleForceIncluded: Boolean = false
+    val isRuleForceIncluded: Boolean = false,
+    val isRuleHiddenFromWidget: Boolean = false
 )
 
 @Immutable

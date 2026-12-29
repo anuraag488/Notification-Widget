@@ -27,6 +27,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -184,6 +186,10 @@ object WeatherRepository {
     private const val KEY_QUERY = "query"
     private const val MAX_HTTP_BYTES = 1024 * 1024
     private const val REVERSE_GEOCODE_REUSE_DELTA_DEG = 0.01
+    private const val IN_FLIGHT_COALESCE_WINDOW_MS = 3_000L
+    private val fetchMutex = Mutex()
+    @Volatile
+    private var lastFetchSignature: String? = null
 
     private data class WeatherFormatters(
         val localeTag: String,
@@ -227,47 +233,57 @@ object WeatherRepository {
         settings: DashboardSettings
     ): WeatherUiState = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
-        val previous = DashboardSnapshotStore.currentWeatherSnapshot()
-        if (!isNetworkAvailable(appCtx)) {
-            return@withContext WeatherUiState.Error("Offline — showing cached weather", previous)
-        }
-        val provider = settings.weatherProvider
-        val apiKey = settings.activeApiKey
-        if (provider.requiresApiKey && apiKey.isBlank()) {
-            return@withContext WeatherUiState.Error("Add ${provider.label} API key in settings", previous)
-        }
-        val coords = resolveCoordinates(appCtx, settings.manualLocation)
-            ?: return@withContext WeatherUiState.Error(
-                if (settings.manualLocation.isBlank() && !hasLocationPermission(appCtx)) {
-                    "Allow Location or enter a city in Weather settings"
-                } else {
-                    "Could not resolve location"
-                },
-                previous
-            )
+        val signature = "${settings.weatherProvider.name}|${settings.manualLocation.trim().lowercase(Locale.ROOT)}|${settings.useFahrenheit}"
+        fetchMutex.withLock {
+            val previous = DashboardSnapshotStore.currentWeatherSnapshot()
+            if (previous != null &&
+                lastFetchSignature == signature &&
+                (System.currentTimeMillis() - previous.fetchedAtMillis) in 0L..IN_FLIGHT_COALESCE_WINDOW_MS
+            ) {
+                return@withLock WeatherUiState.Loaded(previous)
+            }
+            if (!isNetworkAvailable(appCtx)) {
+                return@withLock WeatherUiState.Error("Offline — showing cached weather", previous)
+            }
+            val provider = settings.weatherProvider
+            val apiKey = settings.activeApiKey
+            if (provider.requiresApiKey && apiKey.isBlank()) {
+                return@withLock WeatherUiState.Error("Add ${provider.label} API key in settings", previous)
+            }
+            val coords = resolveCoordinates(appCtx, settings.manualLocation)
+                ?: return@withLock WeatherUiState.Error(
+                    if (settings.manualLocation.isBlank() && !hasLocationPermission(appCtx)) {
+                        "Allow Location or enter a city in Weather settings"
+                    } else {
+                        "Could not resolve location"
+                    },
+                    previous
+                )
 
-        val is24h = DateFormat.is24HourFormat(appCtx)
-        val result = runCatching {
-            when (provider) {
-                WeatherProviderOption.OPEN_METEO -> fetchOpenMeteo(coords, settings.useFahrenheit, is24h)
-                WeatherProviderOption.GOOGLE -> fetchGoogleWeather(coords, apiKey, settings.useFahrenheit)
-                WeatherProviderOption.OPEN_WEATHER_MAP -> fetchOpenWeather(coords, apiKey, settings.useFahrenheit, is24h)
+            val is24h = DateFormat.is24HourFormat(appCtx)
+            val result = runCatching {
+                when (provider) {
+                    WeatherProviderOption.OPEN_METEO -> fetchOpenMeteo(coords, settings.useFahrenheit, is24h)
+                    WeatherProviderOption.GOOGLE -> fetchGoogleWeather(coords, apiKey, settings.useFahrenheit)
+                    WeatherProviderOption.OPEN_WEATHER_MAP -> fetchOpenWeather(coords, apiKey, settings.useFahrenheit, is24h)
+                }
             }
+            result.fold(
+                onSuccess = { snap ->
+                    lastFetchSignature = signature
+                    DashboardSnapshotStore.setWeatherState(appCtx, WeatherUiState.Loaded(snap))
+                    WeatherUiState.Loaded(snap)
+                },
+                onFailure = { err ->
+                    if (err is CancellationException) throw err
+                    AppLogger.w(TAG, "Weather fetch failed", err)
+                    val msg = err.message?.takeIf { it.isNotBlank() } ?: "Unable to fetch weather"
+                    val state = WeatherUiState.Error(msg, previous)
+                    DashboardSnapshotStore.setWeatherState(appCtx, state)
+                    state
+                }
+            )
         }
-        result.fold(
-            onSuccess = { snap ->
-                DashboardSnapshotStore.setWeatherState(appCtx, WeatherUiState.Loaded(snap))
-                WeatherUiState.Loaded(snap)
-            },
-            onFailure = { err ->
-                if (err is CancellationException) throw err
-                AppLogger.w(TAG, "Weather fetch failed", err)
-                val msg = err.message?.takeIf { it.isNotBlank() } ?: "Unable to fetch weather"
-                val state = WeatherUiState.Error(msg, previous)
-                DashboardSnapshotStore.setWeatherState(appCtx, state)
-                state
-            }
-        )
     }
 
     suspend fun fetchExtendedForecast(
@@ -279,6 +295,9 @@ object WeatherRepository {
         val lon = snapshot.longitude
         if (lat == null || lon == null) {
             return@withContext Result.failure(IllegalStateException("Location coordinates unavailable"))
+        }
+        if (!isNetworkAvailable(context.applicationContext)) {
+            return@withContext Result.failure(IllegalStateException("Offline — connect to load forecast"))
         }
         val result = runCatching {
             val unitParam = if (useFahrenheit) "fahrenheit" else "celsius"

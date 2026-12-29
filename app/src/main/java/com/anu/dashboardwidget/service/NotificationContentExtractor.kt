@@ -41,7 +41,8 @@ internal data class ParsedConversation(
     val messages: List<NotificationMessageItem>,
     val isGroup: Boolean,
     val conversationTitle: String,
-    val latestPhotoBitmap: Bitmap? = null
+    val latestPhotoBitmap: Bitmap? = null,
+    val hasMediaAttachment: Boolean = false
 )
 
 private inline fun <reified T : Parcelable> Bundle.parcelableCompat(key: String): T? = runCatching {
@@ -136,6 +137,9 @@ internal object NotificationContentExtractor {
         }
 
         val bundles = raw.mapNotNull { it as? Bundle }.takeLast(MAX_PARSED_MESSAGES)
+        val hasMediaAttachment = bundles.any { b ->
+            b.parcelableCompat<Uri>("uri") != null || !b.getString("type").isNullOrBlank()
+        }
 
         // Decode the most recent visual attachment (photo or video thumbnail) so the widget displays it directly
         var decodedMediaBmp: Bitmap? = null
@@ -225,7 +229,8 @@ internal object NotificationContentExtractor {
             messages = messages,
             isGroup = isGroup,
             conversationTitle = convTitle,
-            latestPhotoBitmap = decodedMediaBmp
+            latestPhotoBitmap = decodedMediaBmp,
+            hasMediaAttachment = hasMediaAttachment
         )
     }
 

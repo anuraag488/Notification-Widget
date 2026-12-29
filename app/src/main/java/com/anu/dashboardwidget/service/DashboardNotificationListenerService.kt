@@ -565,9 +565,12 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             return
         }
 
-        val hasWidgets = DashboardWidgetUpdater.hasActiveWidgets(applicationContext)
+        val persisted = SettingsStore.ensureLoaded(applicationContext)
+        val settings = persisted.settings
+        val rules = persisted.notificationRules
+        val hasNotifWidget = DashboardWidgetUpdater.hasActiveWidgets(applicationContext) && settings.showNotificationsSection
         val screenOn = ScreenStateMonitor.isScreenOn(applicationContext)
-        val loadVisuals = hasWidgets && screenOn
+        val loadVisuals = hasNotifWidget && screenOn
         if (loadVisuals) {
             visualsDeferred.set(false)
             mediaRefreshDeferred.set(false)
@@ -576,17 +579,13 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         activeMetaByKey.clear()
         retainedSbnByKey.clear()
         parsedByKey.clear()
-        filtered.forEach { trackSbn(it, retainMediaSbn = hasWidgets) }
+        filtered.forEach { trackSbn(it, retainMediaSbn = hasNotifWidget) }
 
         val groupsWithChildren = filtered
             .asSequence()
             .filter { !NotificationContentExtractor.isGroupSummary(it) }
             .mapNotNull { NotificationContentExtractor.groupIdOf(it) }
             .toSet()
-
-        val persisted = SettingsStore.ensureLoaded(applicationContext)
-        val settings = persisted.settings
-        val rules = persisted.notificationRules
         val activeMediaKeys = HashSet<String>()
         val ruleHandledHistory = mutableListOf<ActiveNotificationItem>()
         val ruleMatchesByKey = HashMap<String, Pair<String, String>>()
@@ -598,8 +597,10 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             when (val outcome = parseSingle(sbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals, loadStandardActionIcons = settings.showNotificationActionIcons)) {
                 is ParseOutcome.Published -> {
                     parsedByKey[sbn.key] = outcome.record
-                    if (hasWidgets && !screenOn) visualsDeferred.set(true)
-                    if (outcome.record.item.isMedia) activeMediaKeys.add(sbn.key)
+                    if (hasNotifWidget && !screenOn) visualsDeferred.set(true)
+                    if (outcome.record.item.isMedia && !outcome.record.item.isRuleHiddenFromWidget) {
+                        activeMediaKeys.add(sbn.key)
+                    }
                     outcome.record.ruleMatch?.let { ruleMatchesByKey[sbn.key] = it }
                 }
                 is ParseOutcome.RuleHandled -> {
@@ -618,7 +619,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         }
         initialSyncDone = true
 
-        if (!hasWidgets) {
+        if (!hasNotifWidget) {
             clearAllMediaSessions()
         } else {
             mediaSessions.keys.toList().forEach { key ->
@@ -646,7 +647,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             dismissedItems = ruleHandledHistory
         )
         NotificationSnoozeStore.pruneExpiredOrReappeared(activeKeys, applicationContext)
-        if (hasWidgets) {
+        if (hasNotifWidget) {
             DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
         }
     }
@@ -675,12 +676,12 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         }
         if (posted.isEmpty() && removed.isEmpty() && drainedMedia.isEmpty()) return
 
-        val hasWidgets = DashboardWidgetUpdater.hasActiveWidgets(applicationContext)
-        val screenOn = ScreenStateMonitor.isScreenOn(applicationContext)
-        val loadVisuals = hasWidgets && screenOn
         val persisted = SettingsStore.ensureLoaded(applicationContext)
         val settings = persisted.settings
         val rules = persisted.notificationRules
+        val hasNotifWidget = DashboardWidgetUpdater.hasActiveWidgets(applicationContext) && settings.showNotificationsSection
+        val screenOn = ScreenStateMonitor.isScreenOn(applicationContext)
+        val loadVisuals = hasNotifWidget && screenOn
         val affectedGroups = LinkedHashSet<Pair<String, String>>()
         val removedChildGroups = LinkedHashSet<Pair<String, String>>()
         val historyEligible = mutableListOf<ActiveNotificationItem>()
@@ -703,7 +704,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
 
         posted.values.forEach { sbn ->
             val prevMeta = activeMetaByKey[sbn.key]
-            trackSbn(sbn, retainMediaSbn = hasWidgets)
+            trackSbn(sbn, retainMediaSbn = hasNotifWidget)
             val curGid = NotificationContentExtractor.groupIdOf(sbn)
             if (prevMeta != null && !prevMeta.isGroupSummary) {
                 prevMeta.groupId?.takeIf { it != curGid }?.let {
@@ -725,8 +726,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 is ParseOutcome.Published -> {
                     val rec = outcome.record
                     parsedByKey[sbn.key] = rec
-                    if (hasWidgets && !screenOn) visualsDeferred.set(true)
-                    if (!rec.item.isMedia) unregisterMediaSession(sbn.key)
+                    if (hasNotifWidget && !screenOn) visualsDeferred.set(true)
+                    if (!rec.item.isMedia || rec.item.isRuleHiddenFromWidget) unregisterMediaSession(sbn.key)
                     rec.ruleMatch?.let { ruleMatchesByKey[sbn.key] = it }
                     if (!rec.skipHistory && !(settings.hideOngoingNotifications && (rec.item.isOngoing || !rec.item.isClearable))) {
                         historyEligible.add(rec.item)
@@ -776,7 +777,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     when (val outcome = parseSingle(summarySbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals, loadStandardActionIcons = settings.showNotificationActionIcons)) {
                         is ParseOutcome.Published -> {
                             parsedByKey[summarySbn.key] = outcome.record
-                            if (hasWidgets && !screenOn) visualsDeferred.set(true)
+                            if (hasNotifWidget && !screenOn) visualsDeferred.set(true)
                             changed = true
                         }
                         is ParseOutcome.RuleHandled -> {
@@ -789,7 +790,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             }
         }
 
-        if (!hasWidgets) {
+        if (!hasNotifWidget) {
             clearAllMediaSessions()
         } else if (!screenOn) {
             if (drainedMedia.isNotEmpty()) {
@@ -838,7 +839,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         if (posted.isNotEmpty()) {
             NotificationSnoozeStore.pruneExpiredOrReappeared(activeKeys, applicationContext)
         }
-        if (changed && hasWidgets) {
+        if (changed && hasNotifWidget) {
             DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
         }
     }
@@ -867,33 +868,34 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         val notif = sbn.notification ?: return ParseOutcome.Ignore
         val extras = notif.extras
 
+        // --- Phase 1: Lightweight metadata, text & rule evaluation (zero bitmap / codec work) ---
         val appName = getCachedAppLabel(sbn.packageName)
         val isOngoing = NotificationContentExtractor.isOngoingNotification(sbn)
         val isMedia = NotificationContentExtractor.isMediaNotification(sbn)
         val subText = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
             .ifEmpty { extras?.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString()?.trim().orEmpty() }
 
-        val styleBigPic = if (loadVisuals) {
-            NotificationContentExtractor.extractBigPictureBitmap(applicationContext, extras, sbn.packageName)
-        } else {
-            null
-        }
-        val conversation = NotificationContentExtractor.extractMessagingConversation(
+        val lightConversation = NotificationContentExtractor.extractMessagingConversation(
             context = applicationContext,
             extras = extras,
-            decodeLatestPhoto = loadVisuals && styleBigPic == null,
-            resolveMediaDuration = loadVisuals
+            decodeLatestPhoto = false,
+            resolveMediaDuration = false
         )
-        val bigPictureBmp = styleBigPic ?: conversation.latestPhotoBitmap
         val (callInfo, callPersonIcon) = NotificationContentExtractor.extractCallInfo(notif, extras)
-        val progress = if (loadVisuals && !isMedia) NotificationContentExtractor.extractNotificationProgress(extras) else null
-        val chronometer = if (loadVisuals) NotificationContentExtractor.extractChronometerInfo(notif, extras) else null
-        val mediaProgress = if (loadVisuals && isMedia) extractMediaProgress(sbn.key, extras) else null
+        val hasRawBigPic = extras != null && (
+            extras.containsKey(Notification.EXTRA_PICTURE) ||
+                (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                    extras.containsKey(Notification.EXTRA_PICTURE_ICON))
+            )
+        val hasRawProgress = !isMedia && extras != null && (
+            extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false) ||
+                extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0
+            )
 
         val rawTitle = extras?.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString()?.trim().orEmpty()
             .ifEmpty { extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty() }
         val resolvedTitle = when {
-            conversation.conversationTitle.isNotBlank() -> conversation.conversationTitle
+            lightConversation.conversationTitle.isNotBlank() -> lightConversation.conversationTitle
             rawTitle.isNotBlank() -> rawTitle
             !callInfo?.callerName.isNullOrBlank() -> callInfo!!.callerName!!
             else -> appName
@@ -905,26 +907,184 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
             .orEmpty()
 
-        val body = when {
-            conversation.messages.isNotEmpty() -> {
+        fun resolveBodyText(conv: ParsedConversation): String = when {
+            conv.messages.isNotEmpty() -> {
                 NotificationContentExtractor.formatConversationMessages(
-                    messages = conversation.messages,
+                    messages = conv.messages,
                     title = resolvedTitle,
-                    isGroupConversation = conversation.isGroup
+                    isGroupConversation = conv.isGroup
                 )
             }
-            conversation.latestPhotoBitmap != null -> ""
+            conv.latestPhotoBitmap != null -> ""
             bigText.isNotBlank() -> bigText
             textLines.isNotEmpty() -> textLines.joinToString("\n")
             plainText.isNotBlank() -> plainText
             callInfo != null -> if (callInfo.isVideo) "Video call" else "Voice call"
             else -> ""
         }
+
+        val lightBody = resolveBodyText(lightConversation)
+        if (rawTitle.isBlank() && lightBody.isBlank() && !hasRawBigPic && !lightConversation.hasMediaAttachment && !isMedia && callInfo == null && !hasRawProgress) {
+            return ParseOutcome.Ignore
+        }
+
+        val lightActions = NotificationContentExtractor.extractActions(
+            context = applicationContext,
+            notif = notif,
+            sourcePkg = sbn.packageName,
+            isMedia = isMedia,
+            loadActionIcons = false
+        )
+
+        val safeTitle = resolvedTitle.ifBlank { appName }
+        val nowMs = System.currentTimeMillis()
+        val matched = NotificationRuleEngine.matchingRules(
+            rules = rules,
+            packageName = sbn.packageName,
+            title = safeTitle,
+            text = lightBody,
+            isOngoing = isOngoing,
+            isMedia = isMedia,
+            category = notif.category,
+            nowMillis = nowMs
+        )
+
+        var forceInclude = false
+        var hideFromWidget = false
+        var pinned = false
+        var highlightColor: Int? = null
+        var skipHistory = false
+        var snoozeMins: Int? = null
+        var autoDismiss = false
+        val ruleSummary = matched.firstOrNull()?.let { r -> r.name to r.actionSummary() }
+
+        for (rule in matched) {
+            if (rule.actionIncludeInWidget) forceInclude = true
+            if (rule.actionHideFromWidget) hideFromWidget = true
+            if (rule.actionPinToTop) pinned = true
+            if (rule.actionHighlight && highlightColor == null) highlightColor = rule.highlightColorArgb
+            if (rule.actionSkipHistory) skipHistory = true
+
+            if (rule.actionAutoCopyOtp) {
+                val otp = NotificationRuleEngine.extractOtpCode(safeTitle, lightBody, allowBareDigitsFallback = true)
+                if (otp != null && markFingerprintOnce(sbn.key, sbn.postTime, rule.id, "otp:$otp")) {
+                    SharedMainHandler.post {
+                        runQuietly {
+                            val cm = applicationContext.getSystemService(ClipboardManager::class.java)
+                            cm?.setPrimaryClip(ClipData.newPlainText("OTP Code", otp))
+                            Toast.makeText(applicationContext, "Copied OTP: $otp", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+
+            if (rule.actionAutoTap && rule.autoTapActionQuery.isNotBlank()) {
+                val q = rule.autoTapActionQuery.trim()
+                val matchAction = lightActions.firstOrNull { !it.hasRemoteInput && it.title.contains(q, ignoreCase = true) }
+                if (matchAction != null && markFingerprintOnce(sbn.key, sbn.postTime, rule.id, "tap:$q")) {
+                    SharedMainHandler.post {
+                        runQuietly { PendingIntentCompat.send(matchAction.actionIntent, applicationContext) }
+                    }
+                }
+            }
+
+            if (rule.actionSnooze && snoozeMins == null && !isMedia && callInfo == null) {
+                snoozeMins = rule.snoozeDurationMinutes
+            }
+            if (rule.actionAutoDismiss && sbn.isClearable && !isOngoing && !isMedia && callInfo == null) {
+                autoDismiss = true
+            }
+        }
+
+        val effectiveHidden = hideFromWidget && !forceInclude
+
+        if (snoozeMins != null || autoDismiss) {
+            val lightItem = ActiveNotificationItem(
+                key = sbn.key,
+                packageName = sbn.packageName,
+                appName = appName,
+                subText = subText,
+                title = safeTitle,
+                text = lightBody,
+                postTime = sbn.postTime,
+                isClearable = sbn.isClearable,
+                isOngoing = isOngoing,
+                isMedia = isMedia,
+                category = notif.category,
+                messages = lightConversation.messages,
+                isGroupConversation = lightConversation.isGroup,
+                callInfo = callInfo,
+                actions = lightActions
+            )
+            if (snoozeMins != null) {
+                val mins = snoozeMins
+                val fp = matched.firstOrNull { it.actionSnooze }?.id ?: "snooze"
+                if (markFingerprintOnce(lightItem.key, lightItem.postTime, fp, "snooze:$mins")) {
+                    pendingCancelKeys[lightItem.key] = nowMs
+                    runQuietly { snoozeNotification(lightItem.key, mins.toLong() * 60_000L) }
+                    NotificationSnoozeStore.recordSnooze(lightItem, mins, applicationContext)
+                }
+                return ParseOutcome.RuleHandled(
+                    historyItem = if (!skipHistory && !hideOngoingForHistory) lightItem
+                    else lightItem.takeIf { !skipHistory && lightItem.isClearable && !lightItem.isOngoing },
+                    ruleMatch = ruleSummary
+                )
+            }
+            pendingCancelKeys[lightItem.key] = nowMs
+            runQuietly { cancelNotification(lightItem.key) }
+            return ParseOutcome.RuleHandled(
+                historyItem = lightItem.takeIf { !skipHistory },
+                ruleMatch = ruleSummary
+            )
+        }
+
+        // --- Phase 2: Visual hydration ONLY if this notification will actually render on an active widget ---
+        val willRenderOnWidget = loadVisuals && !effectiveHidden && (
+            !hideOngoingForHistory ||
+                isMedia ||
+                callInfo != null ||
+                (sbn.isClearable && !isOngoing) ||
+                forceInclude
+            )
+
+        val styleBigPic = if (willRenderOnWidget && hasRawBigPic) {
+            NotificationContentExtractor.extractBigPictureBitmap(applicationContext, extras, sbn.packageName)
+        } else {
+            null
+        }
+        val conversation = if (willRenderOnWidget && lightConversation.hasMediaAttachment) {
+            NotificationContentExtractor.extractMessagingConversation(
+                context = applicationContext,
+                extras = extras,
+                decodeLatestPhoto = styleBigPic == null,
+                resolveMediaDuration = true
+            )
+        } else {
+            lightConversation
+        }
+        val bigPictureBmp = styleBigPic ?: conversation.latestPhotoBitmap
+        val body = if (conversation === lightConversation) lightBody else resolveBodyText(conversation)
+
+        val progress = if (willRenderOnWidget && hasRawProgress) {
+            NotificationContentExtractor.extractNotificationProgress(extras)
+        } else {
+            null
+        }
+        val chronometer = if (willRenderOnWidget) {
+            NotificationContentExtractor.extractChronometerInfo(notif, extras)
+        } else {
+            null
+        }
+        val mediaProgress = if (willRenderOnWidget && isMedia) {
+            extractMediaProgress(sbn.key, extras)
+        } else {
+            null
+        }
         if (rawTitle.isBlank() && body.isBlank() && bigPictureBmp == null && !isMedia && callInfo == null && progress == null) {
             return ParseOutcome.Ignore
         }
 
-        val largeIconBmp = if (loadVisuals && bigPictureBmp == null) {
+        val largeIconBmp = if (willRenderOnWidget && bigPictureBmp == null) {
             val mediaMeta = if (isMedia) mediaSessions[sbn.key]?.controller?.metadata else null
             NotificationContentExtractor.extractLargeIconBitmap(
                 context = applicationContext,
@@ -937,16 +1097,20 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             null
         }
 
-        val actions = NotificationContentExtractor.extractActions(
-            context = applicationContext,
-            notif = notif,
-            sourcePkg = sbn.packageName,
-            isMedia = isMedia,
-            loadActionIcons = loadVisuals && (isMedia || loadStandardActionIcons)
-        )
-        val iconBmp = if (loadVisuals) getCachedAppIconBitmap(sbn.packageName) else null
+        val actions = if (willRenderOnWidget && (isMedia || loadStandardActionIcons) && lightActions.isNotEmpty()) {
+            NotificationContentExtractor.extractActions(
+                context = applicationContext,
+                notif = notif,
+                sourcePkg = sbn.packageName,
+                isMedia = isMedia,
+                loadActionIcons = true
+            )
+        } else {
+            lightActions
+        }
+        val iconBmp = if (willRenderOnWidget) getCachedAppIconBitmap(sbn.packageName) else null
 
-        val accentColorArgb: Int? = if (!loadVisuals) {
+        val accentColorArgb: Int? = if (!willRenderOnWidget) {
             null
         } else {
             val rawNotifColor = notif.color
@@ -963,7 +1127,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             packageName = sbn.packageName,
             appName = appName,
             subText = subText,
-            title = resolvedTitle.ifBlank { appName },
+            title = safeTitle,
             text = body,
             postTime = sbn.postTime,
             isClearable = sbn.isClearable,
@@ -989,97 +1153,16 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             chronometer = chronometer,
             mediaProgress = mediaProgress,
             callInfo = callInfo,
-            actions = actions
-        )
-
-        val nowMs = System.currentTimeMillis()
-        val matched = NotificationRuleEngine.matchingRules(
-            rules = rules,
-            packageName = item.packageName,
-            title = item.title,
-            text = item.text,
-            isOngoing = item.isOngoing,
-            isMedia = item.isMedia,
-            category = item.category,
-            nowMillis = nowMs
-        )
-
-        var forceInclude = false
-        var pinned = false
-        var highlightColor: Int? = null
-        var skipHistory = false
-        var snoozeMins: Int? = null
-        var autoDismiss = false
-        val ruleSummary = matched.firstOrNull()?.let { r -> r.name to r.actionSummary() }
-
-        for (rule in matched) {
-            if (rule.actionIncludeInWidget) forceInclude = true
-            if (rule.actionPinToTop) pinned = true
-            if (rule.actionHighlight && highlightColor == null) highlightColor = rule.highlightColorArgb
-            if (rule.actionSkipHistory) skipHistory = true
-
-            if (rule.actionAutoCopyOtp) {
-                val otp = NotificationRuleEngine.extractOtpCode(item.title, item.text, allowBareDigitsFallback = true)
-                if (otp != null && markFingerprintOnce(item.key, item.postTime, rule.id, "otp:$otp")) {
-                    SharedMainHandler.post {
-                        runQuietly {
-                            val cm = applicationContext.getSystemService(ClipboardManager::class.java)
-                            cm?.setPrimaryClip(ClipData.newPlainText("OTP Code", otp))
-                            Toast.makeText(applicationContext, "Copied OTP: $otp", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-            }
-
-            if (rule.actionAutoTap && rule.autoTapActionQuery.isNotBlank()) {
-                val q = rule.autoTapActionQuery.trim()
-                val matchAction = actions.firstOrNull { !it.hasRemoteInput && it.title.contains(q, ignoreCase = true) }
-                if (matchAction != null && markFingerprintOnce(item.key, item.postTime, rule.id, "tap:$q")) {
-                    SharedMainHandler.post {
-                        runQuietly { PendingIntentCompat.send(matchAction.actionIntent, applicationContext) }
-                    }
-                }
-            }
-
-            if (rule.actionSnooze && snoozeMins == null && !isMedia && callInfo == null) {
-                snoozeMins = rule.snoozeDurationMinutes
-            }
-            if (rule.actionAutoDismiss && sbn.isClearable && !isOngoing && !isMedia && callInfo == null) {
-                autoDismiss = true
-            }
-        }
-
-        if (snoozeMins != null) {
-            val mins = snoozeMins
-            val fp = matched.firstOrNull { it.actionSnooze }?.id ?: "snooze"
-            if (markFingerprintOnce(item.key, item.postTime, fp, "snooze:$mins")) {
-                pendingCancelKeys[item.key] = nowMs
-                runQuietly { snoozeNotification(item.key, mins.toLong() * 60_000L) }
-                NotificationSnoozeStore.recordSnooze(item, mins, applicationContext)
-            }
-            return ParseOutcome.RuleHandled(
-                historyItem = if (!skipHistory && !hideOngoingForHistory) item else item.takeIf { !skipHistory && item.isClearable && !item.isOngoing },
-                ruleMatch = ruleSummary
-            )
-        }
-
-        if (autoDismiss) {
-            pendingCancelKeys[item.key] = nowMs
-            runQuietly { cancelNotification(item.key) }
-            return ParseOutcome.RuleHandled(
-                historyItem = item.takeIf { !skipHistory },
-                ruleMatch = ruleSummary
-            )
-        }
-
-        val decorated = item.copy(
+            actions = actions,
             isRulePinned = pinned,
             ruleHighlightColorArgb = highlightColor,
-            isRuleForceIncluded = forceInclude
+            isRuleForceIncluded = forceInclude,
+            isRuleHiddenFromWidget = effectiveHidden
         )
+
         return ParseOutcome.Published(
             ParsedRecord(
-                item = decorated,
+                item = item,
                 isGroupSummary = NotificationContentExtractor.isGroupSummary(sbn),
                 groupId = NotificationContentExtractor.groupIdOf(sbn),
                 skipHistory = skipHistory,

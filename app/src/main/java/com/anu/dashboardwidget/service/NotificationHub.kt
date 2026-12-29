@@ -91,7 +91,6 @@ object NotificationHub {
         val rawIdentity: List<ActiveNotificationItem>,
         val hideOngoing: Boolean,
         val maxVisible: Int,
-        val excluded: List<String>,
         val rules: List<NotificationRule>,
         val minuteBucket: Long
     )
@@ -132,7 +131,6 @@ object NotificationHub {
                 prevKey.rawIdentity === raw &&
                 prevKey.hideOngoing == settings.hideOngoingNotifications &&
                 prevKey.maxVisible == settings.maxVisibleNotifications &&
-                prevKey.excluded == settings.excludedPackages &&
                 prevKey.rules == rules &&
                 prevKey.minuteBucket == minuteBucket
             ) {
@@ -140,31 +138,42 @@ object NotificationHub {
             }
         }
 
-        val excluded = settings.excludedPackages.toSet()
         val allMatching = raw
             .asSequence()
-            .filterNot { it.packageName in excluded }
             .map { notif ->
                 if (rules.isEmpty()) {
-                    notif
+                    if (notif.isRulePinned || notif.ruleHighlightColorArgb != null || notif.isRuleForceIncluded || notif.isRuleHiddenFromWidget) {
+                        notif.copy(
+                            isRulePinned = false,
+                            ruleHighlightColorArgb = null,
+                            isRuleForceIncluded = false,
+                            isRuleHiddenFromWidget = false
+                        )
+                    } else {
+                        notif
+                    }
                 } else {
                     val eval = NotificationRuleEngine.evaluateDisplay(notif, rules, nowMs)
                     if (notif.isRulePinned == eval.isPinned &&
                         notif.ruleHighlightColorArgb == eval.highlightColorArgb &&
-                        notif.isRuleForceIncluded == eval.forceIncludeInWidget
+                        notif.isRuleForceIncluded == eval.forceIncludeInWidget &&
+                        notif.isRuleHiddenFromWidget == eval.hideFromWidget
                     ) {
                         notif
                     } else {
                         notif.copy(
                             isRulePinned = eval.isPinned,
                             ruleHighlightColorArgb = eval.highlightColorArgb,
-                            isRuleForceIncluded = eval.forceIncludeInWidget
+                            isRuleForceIncluded = eval.forceIncludeInWidget,
+                            isRuleHiddenFromWidget = eval.hideFromWidget
                         )
                     }
                 }
             }
             .filter { notif ->
-                if (!settings.hideOngoingNotifications) {
+                if (notif.isRuleHiddenFromWidget) {
+                    false
+                } else if (!settings.hideOngoingNotifications) {
                     true
                 } else {
                     notif.isMedia ||
@@ -188,7 +197,6 @@ object NotificationHub {
                 rawIdentity = raw,
                 hideOngoing = settings.hideOngoingNotifications,
                 maxVisible = settings.maxVisibleNotifications,
-                excluded = settings.excludedPackages,
                 rules = rules,
                 minuteBucket = minuteBucket
             )

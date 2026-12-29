@@ -859,7 +859,7 @@ fun WeatherAndCalendarTabContent(
     ) {
         SectionCard {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1039,6 +1039,7 @@ fun WeatherAndCalendarTabContent(
                 }
             )
         }
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 

@@ -6,10 +6,12 @@ import com.anu.dashboardwidget.model.NotificationFlagFilter
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.model.NotificationTextMatchMode
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 
 data class NotificationRuleDisplayResult(
     val forceIncludeInWidget: Boolean = false,
+    val hideFromWidget: Boolean = false,
     val isPinned: Boolean = false,
     val highlightColorArgb: Int? = null
 )
@@ -25,6 +27,7 @@ object NotificationRuleEngine {
     private const val MAX_CACHED_REGEX = 64
     private const val MAX_REGEX_PATTERN_LENGTH = 256
     private const val MAX_REGEX_INPUT_LENGTH = 2_000
+    private val regexCacheLock = Any()
     private val regexCache = LruCache<String, Regex>(MAX_CACHED_REGEX)
 
     fun matches(
@@ -78,6 +81,7 @@ object NotificationRuleEngine {
     ): NotificationRuleDisplayResult {
         if (rules.isEmpty()) return NotificationRuleDisplayResult()
         var forceInclude = false
+        var hideFromWidget = false
         var pinned = false
         var highlightColor: Int? = null
         for (rule in rules) {
@@ -93,10 +97,48 @@ object NotificationRuleEngine {
                 )
             ) continue
             if (rule.actionIncludeInWidget) forceInclude = true
+            if (rule.actionHideFromWidget) hideFromWidget = true
             if (rule.actionPinToTop) pinned = true
             if (rule.actionHighlight && highlightColor == null) highlightColor = rule.highlightColorArgb
         }
-        return NotificationRuleDisplayResult(forceInclude, pinned, highlightColor)
+        return NotificationRuleDisplayResult(
+            forceIncludeInWidget = forceInclude,
+            hideFromWidget = hideFromWidget && !forceInclude,
+            isPinned = pinned,
+            highlightColorArgb = highlightColor
+        )
+    }
+
+    fun computeNextTimeWindowBoundaryMillis(
+        rules: List<NotificationRule>,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long? {
+        val zone = ZoneId.systemDefault()
+        val nowZdt = Instant.ofEpochMilli(nowMillis).atZone(zone)
+        val today = nowZdt.toLocalDate()
+        var earliest: Long? = null
+
+        for (rule in rules) {
+            if (!rule.enabled || !rule.timeWindowEnabled) continue
+            val s = rule.startMinuteOfDay.coerceIn(0, 1439)
+            val e = rule.endMinuteOfDay.coerceIn(0, 1439)
+            // Skip 24-hour full-coverage windows whose active state never flips.
+            val endExclusive = (e + 1) % 1440
+            if ((s == 0 && e == 1439) || (s > e && endExclusive == s)) continue
+
+            val candidates = intArrayOf(s, endExclusive)
+            for (minOfDay in candidates) {
+                val time = LocalTime.of(minOfDay / 60, minOfDay % 60)
+                var candidateMs = today.atTime(time).atZone(zone).toInstant().toEpochMilli()
+                if (candidateMs <= nowMillis) {
+                    candidateMs = today.plusDays(1).atTime(time).atZone(zone).toInstant().toEpochMilli()
+                }
+                if (earliest == null || candidateMs < earliest) {
+                    earliest = candidateMs
+                }
+            }
+        }
+        return earliest
     }
 
     fun extractOtpCode(title: String, body: String, allowBareDigitsFallback: Boolean = false): String? {
@@ -132,8 +174,12 @@ object NotificationRuleEngine {
                 if (trimmed.length > MAX_REGEX_PATTERN_LENGTH) return false
                 val bounded = if (target.length > MAX_REGEX_INPUT_LENGTH) target.substring(0, MAX_REGEX_INPUT_LENGTH) else target
                 runCatching {
-                    val compiled = regexCache.get(trimmed) ?: Regex(trimmed, RegexOption.IGNORE_CASE).also {
-                        regexCache.put(trimmed, it)
+                    val compiled = synchronized(regexCacheLock) {
+                        regexCache.get(trimmed)
+                    } ?: Regex(trimmed, RegexOption.IGNORE_CASE).also { created ->
+                        synchronized(regexCacheLock) {
+                            regexCache.put(trimmed, created)
+                        }
                     }
                     compiled.containsMatchIn(bounded)
                 }.getOrDefault(false)

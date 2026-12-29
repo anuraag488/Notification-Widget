@@ -15,6 +15,7 @@ import com.anu.dashboardwidget.core.SerializedIoQueue
 import com.anu.dashboardwidget.core.SharedMainHandler
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
+import com.anu.dashboardwidget.data.NotificationRuleEngine
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.data.WeatherRepository
 import com.anu.dashboardwidget.model.DashboardSettings
@@ -32,6 +33,7 @@ object DashboardWidgetUpdater {
     internal const val CALENDAR_OBSERVER_JOB_ID = 4202
     internal const val CALENDAR_BOUNDARY_JOB_ID = 4203
     internal const val WEATHER_RETRY_JOB_ID = 4204
+    internal const val RULE_WINDOW_JOB_ID = 4205
     private const val DEBOUNCE_MS = 140L
     private const val MIN_BOUNDARY_DELAY_MS = 5_000L
     private const val WEATHER_RETRY_MIN_DELAY_MS = 15_000L
@@ -42,6 +44,7 @@ object DashboardWidgetUpdater {
     private val pendingCalendarRefresh = AtomicBoolean(false)
     private val pendingWeatherRefresh = AtomicBoolean(false)
     private val pendingWeatherForce = AtomicBoolean(false)
+    private val pendingRuleWindowRefresh = AtomicBoolean(false)
 
     @Volatile
     private var appCtxForDebounce: Context? = null
@@ -51,6 +54,8 @@ object DashboardWidgetUpdater {
     private var lastRenderedDateEpochDay: Long = -1L
     @Volatile
     private var lastScheduledBoundaryMs: Long = -1L
+    @Volatile
+    private var lastScheduledRuleBoundaryMs: Long = -1L
     @Volatile
     private var cachedHasWidgets: Boolean? = null
 
@@ -111,7 +116,14 @@ object DashboardWidgetUpdater {
         val needCal = (pendingCalendarRefresh.getAndSet(false) || dateRolledOver) && settings.showCalendarSection
         val needWeather = pendingWeatherRefresh.getAndSet(false) && settings.showWeatherSection
         val needWeatherForce = pendingWeatherForce.getAndSet(false)
-        val notifHydrating = NotificationHub.onScreenTurnedOn()
+        val needRuleWindow = pendingRuleWindowRefresh.getAndSet(false) && settings.showNotificationsSection
+        val notifHydrating = if (needRuleWindow) {
+            NotificationHub.refresh()
+            scheduleRuleWindowBoundary(appCtx)
+            true
+        } else {
+            NotificationHub.onScreenTurnedOn()
+        }
         val needRedraw = pendingWidgetRedraw.getAndSet(false) || dateRolledOver
 
         if (needCal || needWeather) {
@@ -190,8 +202,10 @@ object DashboardWidgetUpdater {
             (next.showCalendarSection && next.calendarEventCount > prev.calendarEventCount)
         val needsJobReschedule = prev.showWeatherSection != next.showWeatherSection ||
             prev.showCalendarSection != next.showCalendarSection ||
+            prev.showNotificationsSection != next.showNotificationsSection ||
             prev.weatherUpdateIntervalMinutes != next.weatherUpdateIntervalMinutes
         val needsNotifResync = prev.hideOngoingNotifications != next.hideOngoingNotifications ||
+            prev.showNotificationsSection != next.showNotificationsSection ||
             prev.showNotificationActionIcons != next.showNotificationActionIcons ||
             prev.notificationHistoryEnabled != next.notificationHistoryEnabled ||
             prev.notificationHistoryLimit != next.notificationHistoryLimit
@@ -455,6 +469,59 @@ object DashboardWidgetUpdater {
         } else {
             cancelCalendarJobs(appCtx)
         }
+
+        // 3. Event-driven Notification Rule time-window boundary job (zero polling)
+        scheduleRuleWindowBoundary(appCtx)
+    }
+
+    fun scheduleRuleWindowBoundary(context: Context) {
+        val appCtx = context.applicationContext
+        val scheduler = appCtx.getSystemService(JobScheduler::class.java) ?: return
+        val persisted = SettingsStore.ensureLoaded(appCtx)
+        if (!hasActiveWidgets(appCtx) || !persisted.settings.showNotificationsSection) {
+            cancelRuleWindowJob(appCtx)
+            return
+        }
+        val nowMs = System.currentTimeMillis()
+        val targetMs = NotificationRuleEngine.computeNextTimeWindowBoundaryMillis(persisted.notificationRules, nowMs)
+        if (targetMs == null) {
+            cancelRuleWindowJob(appCtx)
+            return
+        }
+        val existing = scheduler.getPendingJob(RULE_WINDOW_JOB_ID)
+        if (existing != null && abs(lastScheduledRuleBoundaryMs - targetMs) < 5_000L) return
+
+        val delayMs = (targetMs - nowMs).coerceAtLeast(MIN_BOUNDARY_DELAY_MS)
+        val info = JobInfo.Builder(
+            RULE_WINDOW_JOB_ID,
+            ComponentName(appCtx, WeatherRefreshJobService::class.java)
+        )
+            .setMinimumLatency(delayMs)
+            .setOverrideDeadline(delayMs + 60_000L)
+            .build()
+        if (scheduler.schedule(info) == JobScheduler.RESULT_SUCCESS) {
+            lastScheduledRuleBoundaryMs = targetMs
+        }
+    }
+
+    fun onRuleWindowBoundaryTriggered(context: Context) {
+        val appCtx = context.applicationContext
+        if (!hasActiveWidgets(appCtx, forceQuery = true)) {
+            cancelPeriodicRefresh(appCtx)
+            return
+        }
+        val settings = SettingsStore.ensureLoaded(appCtx).settings
+        if (!settings.showNotificationsSection) {
+            cancelRuleWindowJob(appCtx)
+            return
+        }
+        scheduleRuleWindowBoundary(appCtx)
+        if (!ScreenStateMonitor.isScreenOn(appCtx)) {
+            pendingRuleWindowRefresh.set(true)
+            pendingWidgetRedraw.set(true)
+            return
+        }
+        NotificationHub.refresh()
     }
 
     internal fun scheduleCalendarObserverJob(context: Context, settings: DashboardSettings) {
@@ -546,12 +613,18 @@ object DashboardWidgetUpdater {
         }
     }
 
+    private fun cancelRuleWindowJob(context: Context) {
+        lastScheduledRuleBoundaryMs = -1L
+        context.applicationContext.getSystemService(JobScheduler::class.java)?.cancel(RULE_WINDOW_JOB_ID)
+    }
+
     private fun clearDeferredFlags() {
         debounceScheduled.set(false)
         pendingWidgetRedraw.set(false)
         pendingCalendarRefresh.set(false)
         pendingWeatherRefresh.set(false)
         pendingWeatherForce.set(false)
+        pendingRuleWindowRefresh.set(false)
     }
 
     fun cancelPeriodicRefresh(context: Context) {
@@ -560,5 +633,6 @@ object DashboardWidgetUpdater {
         clearDeferredFlags()
         cancelWeatherJobs(context)
         cancelCalendarJobs(context)
+        cancelRuleWindowJob(context)
     }
 }

@@ -42,6 +42,9 @@ class WeatherRefreshJobService : JobService() {
                             requireActiveWidgets = true
                         )
                     }
+                    DashboardWidgetUpdater.RULE_WINDOW_JOB_ID -> {
+                        DashboardWidgetUpdater.onRuleWindowBoundaryTriggered(appCtx)
+                    }
                     else -> {
                         DashboardWidgetUpdater.refreshWeatherOnlySuspended(
                             context = appCtx,

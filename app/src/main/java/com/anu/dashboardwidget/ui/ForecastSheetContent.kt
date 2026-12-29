@@ -179,7 +179,7 @@ fun ForecastSheetContent(
                             }
                             Column(
                                 modifier = Modifier
-                                    .widthIn(min = 60.dp)
+                                    .widthIn(min = 64.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -189,9 +189,12 @@ fun ForecastSheetContent(
                                 Text(pt.timeLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(26.dp))
                                 Text(pt.temperatureDisplay, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                if (pt.precipitationPercent != null && pt.precipitationPercent > 0) {
-                                    Text("${pt.precipitationPercent}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-                                }
+                                Text(
+                                    text = pt.precipitationPercent?.takeIf { it > 0 }?.let { "$it%" } ?: " ",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }

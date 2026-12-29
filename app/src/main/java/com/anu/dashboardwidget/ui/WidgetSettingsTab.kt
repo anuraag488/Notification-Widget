@@ -17,15 +17,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,9 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.model.DashboardDefaults
-import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.DashboardSettings
-import com.anu.dashboardwidget.model.InstalledAppEntry
 import com.anu.dashboardwidget.model.QuickPillPosition
 import com.anu.dashboardwidget.model.WidgetAccentOption
 import com.anu.dashboardwidget.model.WidgetColorScheme
@@ -145,15 +139,12 @@ internal fun WidgetTextStyle.toComposeFontStyle(): FontStyle = when (this) {
 fun WidgetSettingsTabContent(
     settings: DashboardSettings,
     onUpdateSettings: (DashboardSettings.() -> DashboardSettings) -> Unit,
-    installedApps: List<InstalledAppEntry> = emptyList(),
-    activeNotifications: List<ActiveNotificationItem> = emptyList(),
-    onRequestLoadInstalledApps: (() -> Unit)? = null,
+    onOpenRules: (() -> Unit)? = null,
     onExportBackup: (() -> Unit)? = null,
     onRestoreBackup: (() -> Unit)? = null
 ) {
     var activeTab by rememberSaveable { mutableStateOf(SettingsSectionTab.LAYOUT) }
     var activeColorDialog by remember { mutableStateOf<ColorTarget?>(null) }
-    var showExcludedAppsDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Pinned Category Pill Bar
@@ -194,11 +185,7 @@ fun WidgetSettingsTabContent(
                 SettingsSectionTab.ICONS -> IconsSettingsPage(settings, onUpdateSettings)
                 SettingsSectionTab.BEHAVIOR -> BehaviorSettingsPage(
                     settings = settings,
-                    installedApps = installedApps,
-                    onOpenExcludedApps = {
-                        onRequestLoadInstalledApps?.invoke()
-                        showExcludedAppsDialog = true
-                    },
+                    onOpenRules = onOpenRules,
                     onUpdateSettings = onUpdateSettings,
                     onExportBackup = onExportBackup,
                     onRestoreBackup = onRestoreBackup
@@ -222,18 +209,6 @@ fun WidgetSettingsTabContent(
         )
     }
 
-    if (showExcludedAppsDialog) {
-        ExcludedAppsPickerDialog(
-            excludedPackages = settings.excludedPackages,
-            installedApps = installedApps,
-            activeNotifications = activeNotifications,
-            onSave = { updated ->
-                onUpdateSettings { copy(excludedPackages = updated) }
-                showExcludedAppsDialog = false
-            },
-            onDismiss = { showExcludedAppsDialog = false }
-        )
-    }
 }
 
 @Composable
@@ -559,8 +534,7 @@ private fun IconsSettingsPage(
 @Composable
 private fun BehaviorSettingsPage(
     settings: DashboardSettings,
-    installedApps: List<InstalledAppEntry>,
-    onOpenExcludedApps: () -> Unit,
+    onOpenRules: (() -> Unit)?,
     onUpdateSettings: (DashboardSettings.() -> DashboardSettings) -> Unit,
     onExportBackup: (() -> Unit)?,
     onRestoreBackup: (() -> Unit)?
@@ -604,49 +578,27 @@ private fun BehaviorSettingsPage(
         )
     }
 
-    SectionCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Excluded Apps", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-            if (settings.excludedPackages.isNotEmpty()) {
-                TextButton(onClick = { onUpdateSettings { copy(excludedPackages = emptyList()) } }) {
-                    Text("Clear")
-                }
-            }
-        }
-        val labelByPkg = remember(installedApps) { installedApps.associate { it.packageName to it.label } }
-        val excludedSummary = remember(settings.excludedPackages, labelByPkg) {
-            val pkgs = settings.excludedPackages
-            if (pkgs.isEmpty()) {
-                "No apps hidden from the widget"
-            } else {
-                val names = pkgs.take(3).map { labelByPkg[it] ?: it.substringAfterLast('.') }
-                val suffix = if (pkgs.size > 3) " +${pkgs.size - 3} more" else ""
-                "${pkgs.size} hidden: ${names.joinToString(", ")}$suffix"
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = excludedSummary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            OutlinedButton(
-                onClick = onOpenExcludedApps,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                modifier = Modifier.heightIn(min = 36.dp)
+    if (onOpenRules != null) {
+        SectionCard {
+            Text("App Filtering & Exclusions", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Manage Apps")
+                Text(
+                    text = "Hide whole apps, filter by keyword/category, or schedule quiet hours using Notification Rules.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    onClick = onOpenRules,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    modifier = Modifier.heightIn(min = 36.dp)
+                ) {
+                    Text("Rules")
+                }
             }
         }
     }
@@ -853,135 +805,4 @@ private fun MiniThemeSwatchBadge(tag: String, colorArgb: Int?) {
             Text(text = "Auto", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-}
-
-@Composable
-private fun ExcludedAppsPickerDialog(
-    excludedPackages: List<String>,
-    installedApps: List<InstalledAppEntry>,
-    activeNotifications: List<ActiveNotificationItem>,
-    onSave: (List<String>) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var search by remember { mutableStateOf("") }
-    var selectedPkgs by remember(excludedPackages) { mutableStateOf(excludedPackages.toSet()) }
-
-    val mergedApps = remember(installedApps, activeNotifications, excludedPackages) {
-        val byPkg = LinkedHashMap<String, String>(installedApps.size + 16)
-        installedApps.forEach { byPkg[it.packageName] = it.label }
-        activeNotifications.forEach { n ->
-            if (n.packageName.isNotBlank() && !byPkg.containsKey(n.packageName)) {
-                byPkg[n.packageName] = n.appName.ifBlank { n.packageName }
-            }
-        }
-        excludedPackages.forEach { pkg ->
-            if (pkg.isNotBlank() && !byPkg.containsKey(pkg)) {
-                byPkg[pkg] = pkg
-            }
-        }
-        byPkg.entries
-            .map { InstalledAppEntry(it.key, it.value) }
-            .sortedWith(
-                compareByDescending<InstalledAppEntry> { it.packageName in excludedPackages }
-                    .thenBy { it.label.lowercase() }
-            )
-    }
-
-    val filtered = remember(mergedApps, search) {
-        val q = search.trim()
-        if (q.isEmpty()) mergedApps
-        else mergedApps.filter { it.label.contains(q, true) || it.packageName.contains(q, true) }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Exclude Apps from Widget") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
-                Text(
-                    text = "Notifications from checked apps stay hidden on the widget (History & Rules still work).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    label = { Text("Search apps") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                if (filtered.isEmpty()) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (installedApps.isEmpty()) "Loading installed apps…" else "No matching apps",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else {
-                    LazyColumn(modifier = Modifier.weight(1f)) {
-                        items(filtered, key = { it.packageName }) { app ->
-                            val checked = app.packageName in selectedPkgs
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        selectedPkgs = if (checked) selectedPkgs - app.packageName else selectedPkgs + app.packageName
-                                    }
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Checkbox(
-                                    checked = checked,
-                                    onCheckedChange = { on ->
-                                        selectedPkgs = if (on) selectedPkgs + app.packageName else selectedPkgs - app.packageName
-                                    }
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = app.label,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (!app.label.equals(app.packageName, ignoreCase = true)) {
-                                        Text(
-                                            text = app.packageName,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onSave(selectedPkgs.sorted()) }) {
-                Text("Save (${selectedPkgs.size})")
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (selectedPkgs.isNotEmpty()) {
-                    TextButton(onClick = { selectedPkgs = emptySet() }) {
-                        Text("Clear")
-                    }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel")
-                }
-            }
-        }
-    )
 }

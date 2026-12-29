@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -99,16 +100,27 @@ fun RulesTabContent(
                 Text("No notification rules yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    "Automate OTP copying, pin VIP chats, highlight alerts, or auto-snooze/dismiss noisy notifications.",
+                    "Hide noisy apps from the widget, pin VIP chats, highlight alerts, copy OTPs, or auto-snooze/dismiss notifications.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                Button(onClick = { editingRule = NotificationRule(id = UUID.randomUUID().toString(), name = "") }) {
-                    Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Create First Rule")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { editingRule = NotificationRule(id = UUID.randomUUID().toString(), name = "") }) {
+                        Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Create Rule")
+                    }
+                    OutlinedButton(onClick = {
+                        editingRule = NotificationRule(
+                            id = UUID.randomUUID().toString(),
+                            name = "Hide Apps",
+                            actionHideFromWidget = true
+                        )
+                    }) {
+                        Text("Hide App")
+                    }
                 }
             }
         } else {
@@ -129,7 +141,9 @@ fun RulesTabContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Column(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .alpha(if (rule.enabled) 1f else 0.55f),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Row(
@@ -395,15 +409,45 @@ private fun RuleEditorDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
                 Text("Actions", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
 
-                ToggleSettingRow("Pin to top of widget", draft.actionPinToTop) {
-                    draft = draft.copy(actionPinToTop = it)
+                ToggleSettingRow(
+                    title = "Hide from widget",
+                    checked = draft.actionHideFromWidget,
+                    subtitle = "Exclude matching apps or alerts from the widget (keeps them in status bar & History)"
+                ) { on ->
+                    draft = draft.copy(
+                        actionHideFromWidget = on,
+                        actionIncludeInWidget = if (on) false else draft.actionIncludeInWidget,
+                        actionPinToTop = if (on) false else draft.actionPinToTop,
+                        actionHighlight = if (on) false else draft.actionHighlight
+                    )
                 }
-                ToggleSettingRow("Highlight with accent border", draft.actionHighlight) {
-                    draft = draft.copy(actionHighlight = it)
+                ToggleSettingRow(
+                    title = "Force show (even if ongoing)",
+                    checked = draft.actionIncludeInWidget
+                ) { on ->
+                    draft = draft.copy(
+                        actionIncludeInWidget = on,
+                        actionHideFromWidget = if (on) false else draft.actionHideFromWidget
+                    )
+                }
+                ToggleSettingRow("Pin to top of widget", draft.actionPinToTop) { on ->
+                    draft = draft.copy(
+                        actionPinToTop = on,
+                        actionHideFromWidget = if (on) false else draft.actionHideFromWidget
+                    )
+                }
+                ToggleSettingRow("Highlight with accent border", draft.actionHighlight) { on ->
+                    draft = draft.copy(
+                        actionHighlight = on,
+                        actionHideFromWidget = if (on) false else draft.actionHideFromWidget
+                    )
                 }
                 if (draft.actionHighlight) {
                     Row(
-                        modifier = Modifier.height(32.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(34.dp)
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -419,9 +463,6 @@ private fun RuleEditorDialog(
                             )
                         }
                     }
-                }
-                ToggleSettingRow("Force show (even if ongoing)", draft.actionIncludeInWidget) {
-                    draft = draft.copy(actionIncludeInWidget = it)
                 }
                 ToggleSettingRow("Auto-copy OTP to clipboard", draft.actionAutoCopyOtp) {
                     draft = draft.copy(actionAutoCopyOtp = it)
@@ -477,20 +518,41 @@ private fun RuleEditorDialog(
     if (showAppPicker) {
         var search by remember { mutableStateOf("") }
         var selectedPkgs by remember(draft.packageNames) { mutableStateOf(draft.effectivePackageNames.toSet()) }
-        val filtered = remember(installedApps, search) {
+        val mergedApps = remember(installedApps, activeNotifications, draft.packageNames) {
+            val byPkg = LinkedHashMap<String, String>(installedApps.size + 16)
+            installedApps.forEach { byPkg[it.packageName] = it.label }
+            activeNotifications.forEach { n ->
+                if (n.packageName.isNotBlank() && !byPkg.containsKey(n.packageName)) {
+                    byPkg[n.packageName] = n.appName.ifBlank { n.packageName }
+                }
+            }
+            draft.effectivePackageNames.forEachIndexed { idx, pkg ->
+                if (!byPkg.containsKey(pkg)) {
+                    byPkg[pkg] = draft.appLabels.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: pkg
+                }
+            }
+            val initialSelected = draft.effectivePackageNames.toSet()
+            byPkg.entries
+                .map { InstalledAppEntry(it.key, it.value) }
+                .sortedWith(
+                    compareByDescending<InstalledAppEntry> { it.packageName in initialSelected }
+                        .thenBy { it.label.lowercase() }
+                )
+        }
+        val filtered = remember(mergedApps, search) {
             val q = search.trim()
-            if (q.isEmpty()) installedApps
-            else installedApps.filter { it.label.contains(q, true) || it.packageName.contains(q, true) }
+            if (q.isEmpty()) mergedApps
+            else mergedApps.filter { it.label.contains(q, true) || it.packageName.contains(q, true) }
         }
         AlertDialog(
             onDismissRequest = { showAppPicker = false },
             title = { Text("Select Apps") },
             text = {
-                Column(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp)) {
                     OutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
-                        label = { Text("Search apps") },
+                        label = { Text("Search apps or packages") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -526,7 +588,23 @@ private fun RuleEditorDialog(
                                             selectedPkgs = if (on) selectedPkgs + app.packageName else selectedPkgs - app.packageName
                                         }
                                     )
-                                    Text(app.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = app.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (!app.label.equals(app.packageName, ignoreCase = true)) {
+                                            Text(
+                                                text = app.packageName,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -535,7 +613,7 @@ private fun RuleEditorDialog(
             },
             confirmButton = {
                 Button(onClick = {
-                    val labelByPkg = installedApps.associate { it.packageName to it.label }
+                    val labelByPkg = mergedApps.associate { it.packageName to it.label }
                     val sortedPkgs = selectedPkgs.sorted()
                     draft = draft.copy(
                         packageNames = sortedPkgs,
