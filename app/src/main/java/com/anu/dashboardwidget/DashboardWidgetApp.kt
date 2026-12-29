@@ -38,7 +38,7 @@ class DashboardWidgetApp : Application() {
         lastNightMode = currentNight
         DashboardWidgetProvider.updateObservedSystemNightMode(currentNight)
         val settings = SettingsStore.ensureLoaded(this).settings
-        if (settings.themeMode == WidgetThemeMode.SYSTEM) {
+        if (settings.themeMode == WidgetThemeMode.SYSTEM && DashboardWidgetUpdater.hasActiveWidgets(this)) {
             DashboardWidgetUpdater.updateAllWidgets(this, notifyListDataChanged = true)
         }
     }

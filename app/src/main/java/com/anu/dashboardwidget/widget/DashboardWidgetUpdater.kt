@@ -30,6 +30,8 @@ object DashboardWidgetUpdater {
     private var lastScheduledIntervalMs: Long = -1L
     @Volatile
     private var lastRenderedDateEpochDay: Long = -1L
+    @Volatile
+    private var cachedHasWidgets: Boolean? = null
 
     private val debouncedNotifRefresh = Runnable {
         val ctx = appCtxForDebounce ?: return@Runnable
@@ -38,11 +40,32 @@ object DashboardWidgetUpdater {
 
     fun getWidgetIds(context: Context): IntArray {
         val mgr = AppWidgetManager.getInstance(context)
-        return mgr.getAppWidgetIds(ComponentName(context, DashboardWidgetProvider::class.java))
+        val ids = mgr.getAppWidgetIds(ComponentName(context, DashboardWidgetProvider::class.java))
+        cachedHasWidgets = ids.isNotEmpty()
+        return ids
+    }
+
+    fun hasActiveWidgets(context: Context, forceQuery: Boolean = false): Boolean {
+        if (!forceQuery) {
+            cachedHasWidgets?.let { return it }
+        }
+        return getWidgetIds(context.applicationContext).isNotEmpty()
+    }
+
+    fun onWidgetPresenceChanged(context: Context, hasWidgets: Boolean) {
+        val prev = cachedHasWidgets
+        cachedHasWidgets = hasWidgets
+        if (hasWidgets && prev == false) {
+            // Transitioned from zero-widget idle mode -> re-sync notifications with bitmaps & MediaControllers
+            NotificationHub.refresh()
+        } else if (!hasWidgets && prev != false) {
+            NotificationHub.onWidgetsDisabled()
+        }
     }
 
     fun requestNotificationsRefresh(context: Context) {
         val appCtx = context.applicationContext
+        if (!hasActiveWidgets(appCtx)) return
         appCtxForDebounce = appCtx
         SharedMainHandler.removeCallbacks(debouncedNotifRefresh)
         SharedMainHandler.postDelayed(debouncedNotifRefresh, DEBOUNCE_MS)
@@ -55,6 +78,7 @@ object DashboardWidgetUpdater {
         debounceWidgetRedraw: Boolean = true
     ) {
         val appCtx = context.applicationContext
+        val hasWidgets = hasActiveWidgets(appCtx)
         val needsWeatherForce = prev.useFahrenheit != next.useFahrenheit ||
             prev.weatherProvider != next.weatherProvider ||
             prev.manualLocation != next.manualLocation ||
@@ -73,11 +97,12 @@ object DashboardWidgetUpdater {
         if (needsJobReschedule) schedulePeriodicRefresh(appCtx)
         if (needsNotifResync) NotificationHub.refresh()
         if (needsWeatherForce) {
-            refreshWeatherAndCalendarAsync(appCtx, forceWeather = true, forceWidgetRedraw = true)
-        } else if (needsDataReload) {
+            refreshWeatherAndCalendarAsync(appCtx, forceWeather = true, forceWidgetRedraw = hasWidgets)
+        } else if (needsDataReload && hasWidgets) {
             refreshWeatherAndCalendarAsync(appCtx, forceWeather = false, forceWidgetRedraw = true)
         }
 
+        if (!hasWidgets) return
         if (debounceWidgetRedraw) {
             requestNotificationsRefresh(appCtx)
         } else {
@@ -103,9 +128,14 @@ object DashboardWidgetUpdater {
     suspend fun refreshWeatherAndCalendarSuspended(
         context: Context,
         forceWeather: Boolean = false,
-        forceWidgetRedraw: Boolean = true
+        forceWidgetRedraw: Boolean = true,
+        requireActiveWidgets: Boolean = false
     ) {
         val appCtx = context.applicationContext
+        if (requireActiveWidgets && !hasActiveWidgets(appCtx, forceQuery = true)) {
+            cancelPeriodicRefresh(appCtx)
+            return
+        }
         val settings = SettingsStore.ensureLoaded(appCtx).settings
         DashboardSnapshotStore.ensureLoaded(appCtx)
 
@@ -138,11 +168,12 @@ object DashboardWidgetUpdater {
     fun refreshWeatherAndCalendarAsync(
         context: Context,
         forceWeather: Boolean = false,
-        forceWidgetRedraw: Boolean = true
+        forceWidgetRedraw: Boolean = true,
+        requireActiveWidgets: Boolean = false
     ) {
         val appCtx = context.applicationContext
         AppCoroutineScopes.io.launch {
-            refreshWeatherAndCalendarSuspended(appCtx, forceWeather, forceWidgetRedraw)
+            refreshWeatherAndCalendarSuspended(appCtx, forceWeather, forceWidgetRedraw, requireActiveWidgets)
         }
     }
 

@@ -30,18 +30,20 @@ class DashboardWidgetProvider : AppWidgetProvider() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
+        DashboardWidgetUpdater.onWidgetPresenceChanged(context, hasWidgets = true)
         DashboardWidgetUpdater.schedulePeriodicRefresh(context)
-        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = false, forceWidgetRedraw = true)
+        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = false)
     }
 
     override fun onDisabled(context: Context) {
+        DashboardWidgetUpdater.onWidgetPresenceChanged(context, hasWidgets = false)
         DashboardWidgetUpdater.cancelPeriodicRefresh(context)
         WeatherIconRenderer.clearCache()
-        NotificationHub.clearBatchCache()
         super.onDisabled(context)
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        DashboardWidgetUpdater.onWidgetPresenceChanged(context, hasWidgets = appWidgetIds.isNotEmpty())
         SettingsStore.ensureLoaded(context)
         DashboardSnapshotStore.ensureLoaded(context)
         appWidgetIds.forEach { id -> updateSingleWidget(context, appWidgetManager, id) }
@@ -50,7 +52,12 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_notifications_list)
         }
         DashboardWidgetUpdater.schedulePeriodicRefresh(context)
-        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = false, forceWidgetRedraw = false)
+        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(
+            context,
+            forceWeather = false,
+            forceWidgetRedraw = false,
+            requireActiveWidgets = true
+        )
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -74,12 +81,20 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_BOOT_COMPLETED -> {
-                DashboardWidgetUpdater.schedulePeriodicRefresh(context)
-                DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = false, forceWidgetRedraw = true)
+                if (DashboardWidgetUpdater.hasActiveWidgets(context, forceQuery = true)) {
+                    DashboardWidgetUpdater.schedulePeriodicRefresh(context)
+                    DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(
+                        context,
+                        forceWeather = false,
+                        requireActiveWidgets = true
+                    )
+                } else {
+                    DashboardWidgetUpdater.cancelPeriodicRefresh(context)
+                }
             }
             ACTION_REFRESH -> {
                 NotificationHub.refresh()
-                DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = true, forceWidgetRedraw = true)
+                DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = true)
             }
             ACTION_OPEN_FORECAST -> {
                 openWeatherTarget(context)
@@ -365,7 +380,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_pinned_wc_spacer, View.GONE)
             }
 
-            // Scrolling ListView setup
+            // Scrolling ListView setup: atomic RemoteCollectionItems on API 31+ (instant updates on Android 12-17)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 views.setRemoteAdapter(
                     R.id.widget_notifications_list,
@@ -386,7 +401,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val templatePi = PendingIntent.getBroadcast(context, 900 + appWidgetId, templateIntent, templateFlags)
             views.setPendingIntentTemplate(R.id.widget_notifications_list, templatePi)
 
-            // Centered Bottom Bar
+            // Centered Non-Full-Width Bottom Bar (configurable corner radius + native Light/Dark colors)
             val lPillBg = settings.lightColors.bottomBarBgColorArgb ?: 0xFFFFFFFF.toInt()
             val dPillBg = settings.darkColors.bottomBarBgColorArgb
                 ?: if (mode == WidgetThemeMode.AMOLED) 0xFF11141C.toInt() else 0xFF1E2534.toInt()
@@ -410,10 +425,12 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             if (settings.showNotificationsSection) {
                 views.setViewVisibility(R.id.widget_bb_count, View.VISIBLE)
                 views.setViewVisibility(R.id.widget_bb_clear_all, View.VISIBLE)
+                // Count text has NO background and is red
                 views.setTextViewText(R.id.widget_bb_count, "${batch.totalCount}")
                 WidgetThemeColor.setTextColor(views, R.id.widget_bb_count, mode, isLight, lRedAccent, dRedAccent)
                 WidgetScaleHelper.setTextSp(views, R.id.widget_bb_count, bbTextSp)
 
+                // Clear all button is red (slightly dimmed when nothing is clearable)
                 WidgetThemeColor.setColorFilter(views, R.id.widget_bb_clear_all, mode, isLight, lRedAccent, dRedAccent)
                 views.setInt(R.id.widget_bb_clear_all, "setImageAlpha", if (batch.hasClearable) 255 else 110)
             } else {

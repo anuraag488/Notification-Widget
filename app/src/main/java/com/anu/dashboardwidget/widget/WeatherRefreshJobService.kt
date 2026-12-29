@@ -19,7 +19,8 @@ class WeatherRefreshJobService : JobService() {
                 DashboardWidgetUpdater.refreshWeatherAndCalendarSuspended(
                     context = appCtx,
                     forceWeather = false,
-                    forceWidgetRedraw = false
+                    forceWidgetRedraw = false,
+                    requireActiveWidgets = true
                 )
             } finally {
                 if (activeJob === coroutineContext[Job]) {

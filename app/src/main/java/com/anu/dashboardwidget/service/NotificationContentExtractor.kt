@@ -110,7 +110,8 @@ internal object NotificationContentExtractor {
     fun extractMessagingConversation(
         context: Context,
         extras: Bundle?,
-        decodeLatestPhoto: Boolean = true
+        decodeLatestPhoto: Boolean = true,
+        resolveMediaDuration: Boolean = decodeLatestPhoto
     ): ParsedConversation {
         if (extras == null) return ParsedConversation(emptyList(), false, "")
         val raw = extras.parcelableArrayCompat(Notification.EXTRA_MESSAGES)?.takeIf { it.isNotEmpty() }
@@ -204,7 +205,7 @@ internal object NotificationContentExtractor {
                     text.ifEmpty { "Photo" }
                 }
                 else -> {
-                    val attachLabel = formatRichAttachmentLabel(context, mime, uri)
+                    val attachLabel = formatRichAttachmentLabel(context, mime, uri, resolveMediaDuration)
                     listOfNotNull(text.takeIf { it.isNotEmpty() }, attachLabel).joinToString(" ")
                 }
             }
@@ -313,14 +314,15 @@ internal object NotificationContentExtractor {
         context: Context,
         notif: Notification,
         sourcePkg: String,
-        isMedia: Boolean
+        isMedia: Boolean,
+        loadMediaIcons: Boolean = isMedia
     ): List<NotificationActionItem> {
         val raw = notif.actions ?: return emptyList()
         return raw.mapNotNull { act ->
             val pi = act.actionIntent ?: return@mapNotNull null
             val title = act.title?.toString()?.trim().orEmpty()
             val remoteInputs = act.remoteInputs?.toList().orEmpty()
-            val iconBmp = if (isMedia) act.getIcon()?.let { loadIconBitmapScaled(context, it, sourcePkg, 64) } else null
+            val iconBmp = if (isMedia && loadMediaIcons) act.getIcon()?.let { loadIconBitmapScaled(context, it, sourcePkg, 64) } else null
             if (title.isEmpty() && remoteInputs.isEmpty() && iconBmp == null) return@mapNotNull null
             NotificationActionItem(
                 title = title.ifEmpty { if (remoteInputs.isNotEmpty()) "Reply" else "" },
@@ -513,16 +515,21 @@ internal object NotificationContentExtractor {
         } ?: (null to null)
     }.getOrDefault(null to null)
 
-    private fun formatRichAttachmentLabel(context: Context, mime: String, uri: Uri?): String? {
+    private fun formatRichAttachmentLabel(
+        context: Context,
+        mime: String,
+        uri: Uri?,
+        resolveMediaDuration: Boolean
+    ): String? {
         if (mime.isEmpty() && uri == null) return null
         return when {
             mime.startsWith("image/") -> "Photo"
             mime.startsWith("video/") -> {
-                val dur = uri?.let { extractMediaDurationMs(context, it) }
+                val dur = if (resolveMediaDuration) uri?.let { extractMediaDurationMs(context, it) } else null
                 if (dur != null) "▶ Video (${DashboardDefaults.formatDurationMs(dur)})" else "▶ Video"
             }
             mime.startsWith("audio/") -> {
-                val dur = uri?.let { extractMediaDurationMs(context, it) }
+                val dur = if (resolveMediaDuration) uri?.let { extractMediaDurationMs(context, it) } else null
                 if (dur != null) "♪ Audio (${DashboardDefaults.formatDurationMs(dur)})" else "♪ Audio"
             }
             else -> {

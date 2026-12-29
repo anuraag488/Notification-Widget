@@ -85,6 +85,7 @@ class WidgetConfigActivity : ComponentActivity() {
 
     private fun confirmAndFinish() {
         val appCtx = applicationContext
+        DashboardWidgetUpdater.onWidgetPresenceChanged(appCtx, hasWidgets = true)
         val mgr = AppWidgetManager.getInstance(appCtx)
         val existingIds = DashboardWidgetUpdater.getWidgetIds(appCtx)
         val allIds = (existingIds.toList() + appWidgetId).distinct().toIntArray()

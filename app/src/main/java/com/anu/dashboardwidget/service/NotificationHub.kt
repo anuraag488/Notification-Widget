@@ -107,6 +107,11 @@ object NotificationHub {
         }
     }
 
+    internal fun onWidgetsDisabled() {
+        clearBatchCache()
+        activeService?.onWidgetsDisabled()
+    }
+
     fun widgetNotificationBatch(context: Context): WidgetNotificationBatch {
         val persisted = SettingsStore.ensureLoaded(context)
         val settings = persisted.settings
@@ -224,6 +229,7 @@ object NotificationHub {
         if (svc != null && svc.performMediaTransport(key, command)) {
             return
         }
+        // Fallback: match notification action by title keywords
         val item = findNotificationByKey(key) ?: return
         val keywords = when (command) {
             MediaTransportCommand.PREVIOUS -> listOf("prev", "back", "rewind")
