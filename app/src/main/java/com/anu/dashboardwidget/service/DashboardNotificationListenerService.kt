@@ -1,6 +1,7 @@
 package com.anu.dashboardwidget.service
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentCallbacks2
@@ -367,6 +368,22 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 publishSnapshot()
             }
         }
+    }
+
+    internal fun findLiveContentIntent(key: String): PendingIntent? {
+        mediaSessions[key]?.controller?.sessionActivity?.let { return it }
+        val active = runCatching { activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
+        val match = active.firstOrNull { it.key == key }
+        match?.notification?.contentIntent?.let { return it }
+        val gid = match?.let { NotificationContentExtractor.groupIdOf(it) }
+        if (gid != null) {
+            active.firstOrNull {
+                NotificationContentExtractor.isGroupSummary(it) &&
+                    NotificationContentExtractor.groupIdOf(it) == gid &&
+                    it.notification?.contentIntent != null
+            }?.notification?.contentIntent?.let { return it }
+        }
+        return null
     }
 
     internal fun performMediaTransport(key: String, command: MediaTransportCommand): Boolean {
@@ -953,7 +970,15 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             isOngoing = isOngoing,
             isMedia = isMedia,
             category = notif.category,
-            contentIntent = notif.contentIntent,
+            contentIntent = notif.contentIntent
+                ?: (if (isMedia) runCatching { mediaSessions[sbn.key]?.controller?.sessionActivity }.getOrNull() else null)
+                ?: NotificationContentExtractor.groupIdOf(sbn)?.let { gid ->
+                    retainedSbnByKey.values.firstOrNull {
+                        NotificationContentExtractor.isGroupSummary(it) &&
+                            NotificationContentExtractor.groupIdOf(it) == gid &&
+                            it.notification?.contentIntent != null
+                    }?.notification?.contentIntent
+                },
             appIconBitmap = iconBmp,
             largeIconBitmap = largeIconBmp,
             bigPictureBitmap = bigPictureBmp,

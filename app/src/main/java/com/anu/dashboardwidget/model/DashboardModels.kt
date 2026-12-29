@@ -34,6 +34,32 @@ enum class QuickPillPosition(val label: String) {
 }
 
 @Serializable
+enum class WidgetFontFamily(
+    val label: String,
+    val androidFamily: String?,
+    val mediumAndroidFamily: String?
+) {
+    SANS_SERIF("Sans-Serif", "sans-serif", "sans-serif-medium"),
+    CONDENSED("Condensed", "sans-serif-condensed", "sans-serif-condensed-medium"),
+    LIGHT("Light", "sans-serif-light", "sans-serif"),
+    SERIF("Serif", "serif", null),
+    MONOSPACE("Monospace", "monospace", null),
+    SYSTEM("Launcher", null, null)
+}
+
+@Serializable
+enum class WidgetTextStyle(
+    val label: String,
+    val shortLabel: String
+) {
+    REGULAR("Regular", "Reg"),
+    MEDIUM("Medium", "Med"),
+    BOLD("Bold", "B"),
+    ITALIC("Italic", "I"),
+    BOLD_ITALIC("Bold Italic", "BI")
+}
+
+@Serializable
 enum class WidgetThemeMode(val label: String) {
     SYSTEM("System"),
     DARK("Dark"),
@@ -356,7 +382,22 @@ data class DashboardSettings(
     val wcCardPaddingHorizontalDp: Int = DashboardDefaults.DEFAULT_WC_CARD_PADDING_H_DP,
     val wcCardPaddingVerticalDp: Int = DashboardDefaults.DEFAULT_WC_CARD_PADDING_V_DP,
     val bottomBarTopSpacingDp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_TOP_SPACING_DP,
-    val bottomBarIconSpacingDp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_SPACING_DP
+    val bottomBarIconSpacingDp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_SPACING_DP,
+    // Typography: global font family & per-element text styles
+    val widgetFontFamily: WidgetFontFamily = WidgetFontFamily.SANS_SERIF,
+    val weatherTempStyle: WidgetTextStyle = WidgetTextStyle.BOLD,
+    val weatherLocationStyle: WidgetTextStyle = WidgetTextStyle.MEDIUM,
+    val weatherInfoStyle: WidgetTextStyle = WidgetTextStyle.REGULAR,
+    val calendarDateStyle: WidgetTextStyle = WidgetTextStyle.BOLD,
+    val calendarEventStyle: WidgetTextStyle = WidgetTextStyle.MEDIUM,
+    val calendarTimeStyle: WidgetTextStyle = WidgetTextStyle.REGULAR,
+    val notifMetaStyle: WidgetTextStyle = WidgetTextStyle.MEDIUM,
+    val notifTitleStyle: WidgetTextStyle = WidgetTextStyle.BOLD,
+    val notifBodyStyle: WidgetTextStyle = WidgetTextStyle.REGULAR,
+    val notifActionStyle: WidgetTextStyle = WidgetTextStyle.MEDIUM,
+    val moreNotifsStyle: WidgetTextStyle = WidgetTextStyle.MEDIUM,
+    val emptyNotifsStyle: WidgetTextStyle = WidgetTextStyle.REGULAR,
+    val bottomBarCountStyle: WidgetTextStyle = WidgetTextStyle.BOLD
 ) {
     val activeApiKey: String
         get() = when (weatherProvider) {
@@ -438,29 +479,7 @@ data class DashboardSettings(
         excludedPackages = excludedPackages.filter { it.isNotBlank() }.distinct()
     )
 
-    fun resetSizesToDefaults(): DashboardSettings = copy(
-        weatherTempTextSp = DashboardDefaults.DEFAULT_WEATHER_TEMP_SP,
-        weatherInfoTextSp = DashboardDefaults.DEFAULT_WEATHER_INFO_SP,
-        calendarDateTextSp = DashboardDefaults.DEFAULT_CALENDAR_DATE_SP,
-        calendarEventTextSp = DashboardDefaults.DEFAULT_CALENDAR_EVENT_SP,
-        notifTitleTextSp = DashboardDefaults.DEFAULT_NOTIF_TITLE_SP,
-        notifBodyTextSp = DashboardDefaults.DEFAULT_NOTIF_BODY_SP,
-        notifMetaTextSp = DashboardDefaults.DEFAULT_NOTIF_META_SP,
-        notifActionTextSp = DashboardDefaults.DEFAULT_NOTIF_ACTION_SP,
-        moreNotifsTextSp = DashboardDefaults.DEFAULT_MORE_NOTIFS_SP,
-        emptyNotifsTextSp = DashboardDefaults.DEFAULT_EMPTY_NOTIFS_SP,
-        bottomBarTextSp = DashboardDefaults.DEFAULT_BOTTOM_BAR_SP,
-        weatherIconSizeDp = DashboardDefaults.DEFAULT_WEATHER_ICON_DP,
-        calendarIconSizeDp = DashboardDefaults.DEFAULT_CALENDAR_ICON_DP,
-        notifAppIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_APP_ICON_DP,
-        notifActionIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_ACTION_ICON_DP,
-        notifQuickPillIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_PILL_ICON_DP,
-        notifQuickPillCornerRadiusDp = DashboardDefaults.DEFAULT_NOTIF_PILL_CORNER_DP,
-        mediaControlIconSizeDp = DashboardDefaults.DEFAULT_MEDIA_ICON_DP,
-        notifLargeIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_LARGE_ICON_DP,
-        notifBigPictureHeightDp = DashboardDefaults.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP,
-        bottomBarIconSizeDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP,
-        bottomBarCornerRadiusDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_CORNER_DP,
+    fun resetSpacingToDefaults(): DashboardSettings = copy(
         widgetPaddingHorizontalDp = DashboardDefaults.DEFAULT_WIDGET_PADDING_H_DP,
         widgetPaddingVerticalDp = DashboardDefaults.DEFAULT_WIDGET_PADDING_V_DP,
         cardSpacingDp = DashboardDefaults.DEFAULT_CARD_SPACING_DP,
@@ -472,6 +491,52 @@ data class DashboardSettings(
         bottomBarTopSpacingDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_TOP_SPACING_DP,
         bottomBarIconSpacingDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_SPACING_DP
     )
+
+    fun resetTypographyToDefaults(): DashboardSettings = copy(
+        widgetFontFamily = WidgetFontFamily.SANS_SERIF,
+        weatherTempTextSp = DashboardDefaults.DEFAULT_WEATHER_TEMP_SP,
+        weatherInfoTextSp = DashboardDefaults.DEFAULT_WEATHER_INFO_SP,
+        calendarDateTextSp = DashboardDefaults.DEFAULT_CALENDAR_DATE_SP,
+        calendarEventTextSp = DashboardDefaults.DEFAULT_CALENDAR_EVENT_SP,
+        notifTitleTextSp = DashboardDefaults.DEFAULT_NOTIF_TITLE_SP,
+        notifBodyTextSp = DashboardDefaults.DEFAULT_NOTIF_BODY_SP,
+        notifMetaTextSp = DashboardDefaults.DEFAULT_NOTIF_META_SP,
+        notifActionTextSp = DashboardDefaults.DEFAULT_NOTIF_ACTION_SP,
+        moreNotifsTextSp = DashboardDefaults.DEFAULT_MORE_NOTIFS_SP,
+        emptyNotifsText = DashboardDefaults.DEFAULT_EMPTY_NOTIFS_TEXT,
+        emptyNotifsTextSp = DashboardDefaults.DEFAULT_EMPTY_NOTIFS_SP,
+        bottomBarTextSp = DashboardDefaults.DEFAULT_BOTTOM_BAR_SP,
+        weatherTempStyle = WidgetTextStyle.BOLD,
+        weatherLocationStyle = WidgetTextStyle.MEDIUM,
+        weatherInfoStyle = WidgetTextStyle.REGULAR,
+        calendarDateStyle = WidgetTextStyle.BOLD,
+        calendarEventStyle = WidgetTextStyle.MEDIUM,
+        calendarTimeStyle = WidgetTextStyle.REGULAR,
+        notifMetaStyle = WidgetTextStyle.MEDIUM,
+        notifTitleStyle = WidgetTextStyle.BOLD,
+        notifBodyStyle = WidgetTextStyle.REGULAR,
+        notifActionStyle = WidgetTextStyle.MEDIUM,
+        moreNotifsStyle = WidgetTextStyle.MEDIUM,
+        emptyNotifsStyle = WidgetTextStyle.REGULAR,
+        bottomBarCountStyle = WidgetTextStyle.BOLD
+    )
+
+    fun resetIconSizesToDefaults(): DashboardSettings = copy(
+        weatherIconSizeDp = DashboardDefaults.DEFAULT_WEATHER_ICON_DP,
+        calendarIconSizeDp = DashboardDefaults.DEFAULT_CALENDAR_ICON_DP,
+        notifAppIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_APP_ICON_DP,
+        notifActionIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_ACTION_ICON_DP,
+        notifQuickPillIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_PILL_ICON_DP,
+        notifQuickPillCornerRadiusDp = DashboardDefaults.DEFAULT_NOTIF_PILL_CORNER_DP,
+        mediaControlIconSizeDp = DashboardDefaults.DEFAULT_MEDIA_ICON_DP,
+        notifLargeIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_LARGE_ICON_DP,
+        notifBigPictureHeightDp = DashboardDefaults.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP,
+        bottomBarIconSizeDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP,
+        bottomBarCornerRadiusDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_CORNER_DP
+    )
+
+    fun resetSizesToDefaults(): DashboardSettings =
+        resetTypographyToDefaults().resetIconSizesToDefaults().resetSpacingToDefaults()
 
     fun activeColors(isLight: Boolean): WidgetColorScheme =
         if (isLight) lightColors else darkColors

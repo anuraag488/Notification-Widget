@@ -7,5 +7,5 @@
     android:paddingVertical="8dp"
     android:text="More notifications"
     android:textColor="#FF94A3B8"
-    android:textSize="11sp"
-    android:textStyle="bold" />
+    android:fontFamily="sans-serif"
+    android:textSize="11sp"/>

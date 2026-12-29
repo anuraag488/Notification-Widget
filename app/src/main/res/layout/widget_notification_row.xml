@@ -14,7 +14,9 @@
         android:id="@+id/row_card_bg"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:clickable="false"
         android:contentDescription="@null"
+        android:focusable="false"
         android:scaleType="fitXY"
         android:src="@drawable/widget_card_solid_r12" />
 
@@ -98,8 +100,8 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#FF94A3B8"
-                android:textSize="10sp"
-                android:textStyle="bold" />
+                android:fontFamily="sans-serif"
+                android:textSize="10sp"/>
 
             <Chronometer
                 android:id="@+id/row_chronometer"
@@ -108,8 +110,8 @@
                 android:layout_marginStart="4dp"
                 android:maxLines="1"
                 android:textColor="#FF93C5FD"
+                android:fontFamily="sans-serif"
                 android:textSize="10sp"
-                android:textStyle="bold"
                 android:visibility="gone" />
 
             <TextView
@@ -119,6 +121,7 @@
                 android:layout_marginStart="4dp"
                 android:maxLines="1"
                 android:textColor="#FF94A3B8"
+                android:fontFamily="sans-serif"
                 android:textSize="10sp" />
 
             <FrameLayout
@@ -191,8 +194,8 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="#FFF8FAFC"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:fontFamily="sans-serif"
+                    android:textSize="12sp"/>
 
                 <TextView
                     android:id="@+id/row_text"
@@ -203,6 +206,7 @@
                     android:lineSpacingExtra="1.5dp"
                     android:maxLines="2"
                     android:textColor="#FFCBD5E1"
+                    android:fontFamily="sans-serif"
                     android:textSize="11sp" />
             </LinearLayout>
 
@@ -260,6 +264,7 @@
                     android:layout_weight="1"
                     android:maxLines="1"
                     android:textColor="#FF94A3B8"
+                    android:fontFamily="sans-serif"
                     android:textSize="9.5sp" />
 
                 <TextView
@@ -268,6 +273,7 @@
                     android:layout_height="wrap_content"
                     android:maxLines="1"
                     android:textColor="#FF94A3B8"
+                    android:fontFamily="sans-serif"
                     android:textSize="9.5sp" />
             </LinearLayout>
         </LinearLayout>
@@ -375,8 +381,8 @@
                     android:layout_marginStart="5dp"
                     android:text="Answer"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="10.5sp"
-                    android:textStyle="bold" />
+                    android:fontFamily="sans-serif"
+                    android:textSize="10.5sp"/>
             </LinearLayout>
 
             <LinearLayout
@@ -404,8 +410,8 @@
                     android:layout_marginStart="5dp"
                     android:text="Decline"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="10.5sp"
-                    android:textStyle="bold" />
+                    android:fontFamily="sans-serif"
+                    android:textSize="10.5sp"/>
             </LinearLayout>
         </LinearLayout>
 
@@ -459,8 +465,8 @@
                     android:gravity="center"
                     android:maxLines="1"
                     android:textColor="#FFF8FAFC"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
+                    android:fontFamily="sans-serif"
+                    android:textSize="10sp"/>
             </LinearLayout>
 
             <TextView
@@ -471,6 +477,7 @@
                 android:paddingHorizontal="3dp"
                 android:text="•"
                 android:textColor="#FF94A3B8"
+                android:fontFamily="sans-serif"
                 android:textSize="10sp"
                 android:visibility="gone" />
 
@@ -503,8 +510,8 @@
                     android:gravity="center"
                     android:maxLines="1"
                     android:textColor="#FFF8FAFC"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
+                    android:fontFamily="sans-serif"
+                    android:textSize="10sp"/>
             </LinearLayout>
 
             <TextView
@@ -515,6 +522,7 @@
                 android:paddingHorizontal="3dp"
                 android:text="•"
                 android:textColor="#FF94A3B8"
+                android:fontFamily="sans-serif"
                 android:textSize="10sp"
                 android:visibility="gone" />
 
@@ -547,8 +555,8 @@
                     android:gravity="center"
                     android:maxLines="1"
                     android:textColor="#FFF8FAFC"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
+                    android:fontFamily="sans-serif"
+                    android:textSize="10sp"/>
             </LinearLayout>
 
             <TextView
@@ -559,6 +567,7 @@
                 android:paddingHorizontal="3dp"
                 android:text="•"
                 android:textColor="#FF94A3B8"
+                android:fontFamily="sans-serif"
                 android:textSize="10sp"
                 android:visibility="gone" />
 
@@ -591,8 +600,8 @@
                     android:gravity="center"
                     android:maxLines="1"
                     android:textColor="#FFF8FAFC"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
+                    android:fontFamily="sans-serif"
+                    android:textSize="10sp"/>
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

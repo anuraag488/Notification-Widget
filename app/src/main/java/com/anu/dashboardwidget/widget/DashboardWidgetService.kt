@@ -196,7 +196,7 @@ internal object WidgetRowBuilder {
         val lColor = settings.lightColors.moreNotifsColorArgb ?: 0xFF475569.toInt()
         val dColor = settings.darkColors.moreNotifsColorArgb ?: 0xFFB8C4D8.toInt()
         val label = "$hiddenCount more notification${if (hiddenCount == 1) "" else "s"}"
-        rv.setTextViewText(R.id.nm_text, label)
+        WidgetTextStyler.setText(rv, R.id.nm_text, label, settings.widgetFontFamily, settings.moreNotifsStyle)
         WidgetThemeColor.setTextColor(rv, R.id.nm_text, settings.themeMode, isLight, lColor, dColor)
         WidgetScaleHelper.setTextSp(rv, R.id.nm_text, settings.moreNotifsTextSp.toFloat())
         rv.setOnClickFillInIntent(
@@ -218,9 +218,12 @@ internal object WidgetRowBuilder {
         WidgetThemeColor.setTextColor(rv, R.id.ne_text, settings.themeMode, isLight, lColor, dColor)
         WidgetScaleHelper.setTextSp(rv, R.id.ne_text, settings.emptyNotifsTextSp.toFloat())
         val emptyMsg = settings.emptyNotifsText.trim().ifEmpty { DashboardDefaults.DEFAULT_EMPTY_NOTIFS_TEXT }
-        rv.setTextViewText(
+        WidgetTextStyler.setText(
+            rv,
             R.id.ne_text,
-            if (hasNotifPerm) emptyMsg else "Tap to enable Notification access"
+            if (hasNotifPerm) emptyMsg else "Tap to enable Notification access",
+            settings.widgetFontFamily,
+            settings.emptyNotifsStyle
         )
         if (!hasNotifPerm) {
             rv.setOnClickFillInIntent(
@@ -249,6 +252,7 @@ internal object WidgetRowBuilder {
         val cardPadVPx = (settings.notifCardPaddingVerticalDp * density).roundToInt()
         rv.setViewPadding(R.id.row_card_content, cardPadHPx, cardPadVPx, cardPadHPx, cardPadVPx)
         val mode = settings.themeMode
+        val font = settings.widgetFontFamily
         val lightScheme = settings.lightColors
         val darkScheme = settings.darkColors
         val accentColor = settings.accentOption.colorArgb
@@ -299,7 +303,7 @@ internal object WidgetRowBuilder {
                 append(item.subText)
             }
         }
-        rv.setTextViewText(R.id.row_app_name, appHeader)
+        WidgetTextStyler.setText(rv, R.id.row_app_name, appHeader, font, settings.notifMetaStyle)
         WidgetThemeColor.setTextColor(
             rv, R.id.row_app_name, mode, isLight,
             lightScheme.notifMetaColorArgb ?: if (item.isRulePinned || item.callInfo != null) lBorder else 0xFF64748B.toInt(),
@@ -324,7 +328,7 @@ internal object WidgetRowBuilder {
         } else {
             rv.setViewVisibility(R.id.row_chronometer, View.GONE)
             rv.setViewVisibility(R.id.row_time, View.VISIBLE)
-            rv.setTextViewText(R.id.row_time, CalendarRepository.formatLocalTime(item.postTime, snap.is24h))
+            WidgetTextStyler.setText(rv, R.id.row_time, CalendarRepository.formatLocalTime(item.postTime, snap.is24h), font, settings.notifMetaStyle)
             WidgetThemeColor.setTextColor(rv, R.id.row_time, mode, isLight, lMeta, dMeta)
             WidgetScaleHelper.setTextSp(rv, R.id.row_time, metaSp)
         }
@@ -391,7 +395,7 @@ internal object WidgetRowBuilder {
 
         // Title + Body
         val fullText = settings.showFullNotificationText
-        rv.setTextViewText(R.id.row_title, item.title)
+        WidgetTextStyler.setText(rv, R.id.row_title, item.title, font, settings.notifTitleStyle)
         WidgetThemeColor.setTextColor(rv, R.id.row_title, mode, isLight, lTitle, dTitle)
         WidgetScaleHelper.setTextSp(rv, R.id.row_title, titleSp)
         rv.setInt(R.id.row_title, "setMaxLines", if (fullText) 6 else 1)
@@ -399,7 +403,7 @@ internal object WidgetRowBuilder {
         val formattedBody = formatBodyText(item, fullText)
         if (formattedBody.isNotBlank()) {
             rv.setViewVisibility(R.id.row_text, View.VISIBLE)
-            rv.setTextViewText(R.id.row_text, formattedBody)
+            WidgetTextStyler.setText(rv, R.id.row_text, formattedBody, font, settings.notifBodyStyle)
             WidgetThemeColor.setTextColor(rv, R.id.row_text, mode, isLight, lBody, dBody)
             WidgetScaleHelper.setTextSp(rv, R.id.row_text, bodySp)
             rv.setInt(R.id.row_text, "setMaxLines", if (fullText) 40 else if (item.messages.size > 1) 4 else 2)
@@ -446,11 +450,11 @@ internal object WidgetRowBuilder {
             WidgetScaleHelper.setTextSp(rv, R.id.row_progress_end_label, (metaSp - 0.5f).coerceAtLeast(8f))
             if (mediaProg.isTimeBased) {
                 val stateTag = if (mediaProg.isPlaying) "Playing • " else "Paused • "
-                rv.setTextViewText(R.id.row_progress_start_label, "$stateTag${DashboardDefaults.formatDurationMs(currentPos)}")
-                rv.setTextViewText(R.id.row_progress_end_label, DashboardDefaults.formatDurationMs(mediaProg.durationMs))
+                WidgetTextStyler.setText(rv, R.id.row_progress_start_label, "$stateTag${DashboardDefaults.formatDurationMs(currentPos)}", font, settings.notifMetaStyle)
+                WidgetTextStyler.setText(rv, R.id.row_progress_end_label, DashboardDefaults.formatDurationMs(mediaProg.durationMs), font, settings.notifMetaStyle)
             } else {
                 val pct = ((currentPos * 100L) / mediaProg.durationMs).toInt().coerceIn(0, 100)
-                rv.setTextViewText(R.id.row_progress_start_label, "$pct%")
+                WidgetTextStyler.setText(rv, R.id.row_progress_start_label, "$pct%", font, settings.notifMetaStyle)
                 rv.setTextViewText(R.id.row_progress_end_label, "")
             }
         } else if (stdProg != null) {
@@ -464,12 +468,12 @@ internal object WidgetRowBuilder {
             WidgetScaleHelper.setTextSp(rv, R.id.row_progress_start_label, (metaSp - 0.5f).coerceAtLeast(8f))
             WidgetScaleHelper.setTextSp(rv, R.id.row_progress_end_label, (metaSp - 0.5f).coerceAtLeast(8f))
             if (stdProg.indeterminate) {
-                rv.setTextViewText(R.id.row_progress_start_label, "In progress…")
+                WidgetTextStyler.setText(rv, R.id.row_progress_start_label, "In progress…", font, settings.notifMetaStyle)
                 rv.setTextViewText(R.id.row_progress_end_label, "")
             } else {
                 val pct = ((stdProg.progress * 100L) / stdProg.max.coerceAtLeast(1)).toInt().coerceIn(0, 100)
-                rv.setTextViewText(R.id.row_progress_start_label, "$pct%")
-                rv.setTextViewText(R.id.row_progress_end_label, "${stdProg.progress}/${stdProg.max}")
+                WidgetTextStyler.setText(rv, R.id.row_progress_start_label, "$pct%", font, settings.notifMetaStyle)
+                WidgetTextStyler.setText(rv, R.id.row_progress_end_label, "${stdProg.progress}/${stdProg.max}", font, settings.notifMetaStyle)
             }
         } else {
             rv.setViewVisibility(R.id.row_progress_section, View.GONE)
@@ -558,7 +562,7 @@ internal object WidgetRowBuilder {
             rv.setViewVisibility(R.id.row_call_actions_bar, View.VISIBLE)
             if (callInfo.answerIntent != null) {
                 rv.setViewVisibility(R.id.row_call_answer, View.VISIBLE)
-                rv.setTextViewText(R.id.row_call_answer_label, if (callInfo.isVideo) "Video" else "Answer")
+                WidgetTextStyler.setText(rv, R.id.row_call_answer_label, if (callInfo.isVideo) "Video" else "Answer", font, settings.notifActionStyle)
                 WidgetScaleHelper.setTextSp(rv, R.id.row_call_answer_label, actionSp)
                 rv.setOnClickFillInIntent(R.id.row_call_answer, Intent().apply {
                     action = DashboardWidgetProvider.ACTION_CALL_ANSWER
@@ -571,7 +575,7 @@ internal object WidgetRowBuilder {
             if (callInfo.declineIntent != null || callInfo.hangUpIntent != null) {
                 val isHangUp = callInfo.hangUpIntent != null && callInfo.answerIntent == null
                 rv.setViewVisibility(R.id.row_call_decline, View.VISIBLE)
-                rv.setTextViewText(R.id.row_call_decline_label, if (isHangUp) "Hang up" else "Decline")
+                WidgetTextStyler.setText(rv, R.id.row_call_decline_label, if (isHangUp) "Hang up" else "Decline", font, settings.notifActionStyle)
                 WidgetScaleHelper.setTextSp(rv, R.id.row_call_decline_label, actionSp)
                 rv.setOnClickFillInIntent(R.id.row_call_decline, Intent().apply {
                     action = if (isHangUp) DashboardWidgetProvider.ACTION_CALL_HANGUP else DashboardWidgetProvider.ACTION_CALL_DECLINE
@@ -584,11 +588,14 @@ internal object WidgetRowBuilder {
             rv.setViewVisibility(R.id.row_call_actions_bar, View.GONE)
         }
 
-        // Tap card body -> open notification
-        rv.setOnClickFillInIntent(R.id.row_root, Intent().apply {
+        // Tap card body -> open notification (attach on both outer ListView item root & card root with package fallback)
+        val openFillIn = Intent().apply {
             action = DashboardWidgetProvider.ACTION_OPEN_NOTIFICATION
             putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-        })
+            putExtra(DashboardWidgetProvider.EXTRA_PACKAGE_NAME, item.packageName)
+        }
+        rv.setOnClickFillInIntent(R.id.row_outer_wrapper, openFillIn)
+        rv.setOnClickFillInIntent(R.id.row_root, openFillIn)
 
         // Bottom standard action buttons: Divider Line + Equal-Width Icon + Label Buttons Separated by Dots
         val showStandardActions = settings.showNotificationActions && !item.isMedia && !hasCallButtons
@@ -651,7 +658,7 @@ internal object WidgetRowBuilder {
 
                     if (label.isNotBlank()) {
                         rv.setViewVisibility(labelIds[slot], View.VISIBLE)
-                        rv.setTextViewText(labelIds[slot], label)
+                        WidgetTextStyler.setText(rv, labelIds[slot], label, font, settings.notifActionStyle)
                         WidgetThemeColor.setTextColor(rv, labelIds[slot], mode, isLight, lAction, dAction)
                         WidgetScaleHelper.setTextSp(rv, labelIds[slot], actionSp)
                     } else {

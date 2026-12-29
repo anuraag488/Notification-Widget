@@ -268,21 +268,24 @@ object NotificationHub {
         openNotification(context, key)
     }
 
-    fun openNotification(context: Context, key: String) {
-        val item = findNotificationByKey(key) ?: return
-        val pending = item.contentIntent
+    fun openNotification(context: Context, key: String, fallbackPackageName: String? = null) {
+        val item = if (key.isNotBlank()) findNotificationByKey(key) else null
+        val pkg = item?.packageName ?: fallbackPackageName?.takeIf { it.isNotBlank() }
+        val pending = item?.contentIntent ?: key.takeIf { it.isNotBlank() }?.let { activeService?.findLiveContentIntent(it) }
         if (pending != null) {
             try {
                 PendingIntentCompat.send(pending, context)
                 return
             } catch (err: Throwable) {
-                AppLogger.w(TAG, "contentIntent failed for ${item.packageName}", err)
+                AppLogger.w(TAG, "contentIntent failed for ${pkg ?: key}", err)
             }
         }
-        val launch = context.packageManager.getLaunchIntentForPackage(item.packageName)
-        if (launch != null) {
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runQuietly { context.startActivity(launch) }
+        if (pkg != null) {
+            val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                runQuietly { context.startActivity(launch) }
+            }
         }
     }
 

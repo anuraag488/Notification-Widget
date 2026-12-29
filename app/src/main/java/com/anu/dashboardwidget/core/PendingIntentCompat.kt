@@ -12,7 +12,7 @@ internal object PendingIntentCompat {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
         val options = ActivityOptions.makeBasic()
         val mode = if (Build.VERSION.SDK_INT >= 36) {
-            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
+            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
         } else {
             @Suppress("DEPRECATION")
             ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED

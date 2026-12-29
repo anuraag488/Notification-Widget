@@ -288,9 +288,13 @@ private fun NotificationCardPreviewSection(settings: DashboardSettings) {
             Box(modifier = containerMod) {
                 if (selectedStyle == NotificationPreviewStyle.EMPTY) {
                     val emptyMsg = settings.emptyNotifsText.trim().ifEmpty { DashboardDefaults.DEFAULT_EMPTY_NOTIFS_TEXT }
+                    val font = settings.widgetFontFamily
                     Text(
                         text = emptyMsg,
                         fontSize = settings.emptyNotifsTextSp.sp,
+                        fontFamily = font.toComposeFontFamily(),
+                        fontWeight = settings.emptyNotifsStyle.toComposeWeight(font),
+                        fontStyle = settings.emptyNotifsStyle.toComposeFontStyle(),
                         color = emptyColor,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
@@ -330,6 +334,8 @@ private fun PreviewNotificationCard(
     actionColor: Color
 ) {
     val fullText = settings.showFullNotificationText
+    val font = settings.widgetFontFamily
+    val composeFont = font.toComposeFontFamily()
     val isLeftPill = settings.quickPillPosition == QuickPillPosition.LEFT
     val hasCustomMeta = settings.activeColors(isLight).notifMetaColorArgb != null
 
@@ -492,8 +498,10 @@ private fun PreviewNotificationCard(
             Text(
                 text = appHeader,
                 fontSize = settings.notifMetaTextSp.sp,
+                fontFamily = composeFont,
                 color = appHeaderColor,
-                fontWeight = FontWeight.Bold,
+                fontWeight = settings.notifMetaStyle.toComposeWeight(font),
+                fontStyle = settings.notifMetaStyle.toComposeFontStyle(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -502,8 +510,10 @@ private fun PreviewNotificationCard(
             Text(
                 text = headerTime,
                 fontSize = settings.notifMetaTextSp.sp,
+                fontFamily = composeFont,
                 color = if (isChronoTime && !hasCustomMeta) borderColor else metaColor,
-                fontWeight = if (isChronoTime) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = settings.notifMetaStyle.toComposeWeight(font),
+                fontStyle = settings.notifMetaStyle.toComposeFontStyle(),
                 maxLines = 1
             )
             if (!isLeftPill && canDismiss) {
@@ -523,8 +533,10 @@ private fun PreviewNotificationCard(
                 Text(
                     text = title,
                     fontSize = settings.notifTitleTextSp.sp,
+                    fontFamily = composeFont,
                     color = titleColor,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = settings.notifTitleStyle.toComposeWeight(font),
+                    fontStyle = settings.notifTitleStyle.toComposeFontStyle(),
                     maxLines = if (fullText) 6 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -533,6 +545,9 @@ private fun PreviewNotificationCard(
                         text = body,
                         fontSize = settings.notifBodyTextSp.sp,
                         lineHeight = (settings.notifBodyTextSp + 3).sp,
+                        fontFamily = composeFont,
+                        fontWeight = settings.notifBodyStyle.toComposeWeight(font),
+                        fontStyle = settings.notifBodyStyle.toComposeFontStyle(),
                         color = bodyColor,
                         maxLines = if (fullText) 40 else if (isMultiMessage) 4 else 2,
                         overflow = TextOverflow.Ellipsis,
@@ -654,7 +669,7 @@ private fun PreviewNotificationCard(
                 ) {
                     Icon(painterResource(R.drawable.ic_call_answer), contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("Answer", fontSize = settings.notifActionTextSp.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Answer", fontSize = settings.notifActionTextSp.sp, fontFamily = composeFont, color = Color.White, fontWeight = settings.notifActionStyle.toComposeWeight(font), fontStyle = settings.notifActionStyle.toComposeFontStyle())
                 }
                 Row(
                     modifier = Modifier
@@ -667,7 +682,7 @@ private fun PreviewNotificationCard(
                 ) {
                     Icon(painterResource(R.drawable.ic_call_end), contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("Decline", fontSize = settings.notifActionTextSp.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Decline", fontSize = settings.notifActionTextSp.sp, fontFamily = composeFont, color = Color.White, fontWeight = settings.notifActionStyle.toComposeWeight(font), fontStyle = settings.notifActionStyle.toComposeFontStyle())
                 }
             }
         }
@@ -711,8 +726,10 @@ private fun PreviewNotificationCard(
                         Text(
                             text = label,
                             fontSize = settings.notifActionTextSp.sp,
+                            fontFamily = composeFont,
                             color = actionColor,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = settings.notifActionStyle.toComposeWeight(font),
+                            fontStyle = settings.notifActionStyle.toComposeFontStyle(),
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

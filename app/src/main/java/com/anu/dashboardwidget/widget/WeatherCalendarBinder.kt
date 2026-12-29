@@ -3,6 +3,11 @@ package com.anu.dashboardwidget.widget
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
 import android.os.Build
 import android.text.format.DateFormat
 import android.util.TypedValue
@@ -15,6 +20,8 @@ import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import com.anu.dashboardwidget.model.WeatherInfoField
 import com.anu.dashboardwidget.model.WeatherSnapshot
 import com.anu.dashboardwidget.model.WeatherUiState
+import com.anu.dashboardwidget.model.WidgetFontFamily
+import com.anu.dashboardwidget.model.WidgetTextStyle
 import com.anu.dashboardwidget.model.WidgetThemeMode
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -165,6 +172,71 @@ internal object WidgetCardDrawables {
     }
 }
 
+internal object WidgetTextStyler {
+    fun format(
+        text: String,
+        fontFamily: WidgetFontFamily,
+        style: WidgetTextStyle
+    ): CharSequence {
+        if (text.isEmpty()) return text
+        val resolvedFamily: String?
+        val typefaceStyle: Int
+        when (style) {
+            WidgetTextStyle.REGULAR -> {
+                resolvedFamily = fontFamily.androidFamily
+                typefaceStyle = Typeface.NORMAL
+            }
+            WidgetTextStyle.MEDIUM -> {
+                when {
+                    fontFamily.mediumAndroidFamily != null -> {
+                        resolvedFamily = fontFamily.mediumAndroidFamily
+                        typefaceStyle = Typeface.NORMAL
+                    }
+                    fontFamily == WidgetFontFamily.SYSTEM -> {
+                        resolvedFamily = "sans-serif-medium"
+                        typefaceStyle = Typeface.NORMAL
+                    }
+                    else -> {
+                        resolvedFamily = fontFamily.androidFamily
+                        typefaceStyle = Typeface.BOLD
+                    }
+                }
+            }
+            WidgetTextStyle.BOLD -> {
+                resolvedFamily = fontFamily.androidFamily
+                typefaceStyle = Typeface.BOLD
+            }
+            WidgetTextStyle.ITALIC -> {
+                resolvedFamily = fontFamily.androidFamily
+                typefaceStyle = Typeface.ITALIC
+            }
+            WidgetTextStyle.BOLD_ITALIC -> {
+                resolvedFamily = fontFamily.androidFamily
+                typefaceStyle = Typeface.BOLD_ITALIC
+            }
+        }
+        if (resolvedFamily == null && typefaceStyle == Typeface.NORMAL) return text
+        val span = SpannableString(text)
+        if (resolvedFamily != null) {
+            span.setSpan(TypefaceSpan(resolvedFamily), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (typefaceStyle != Typeface.NORMAL) {
+            span.setSpan(StyleSpan(typefaceStyle), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return span
+    }
+
+    fun setText(
+        rv: RemoteViews,
+        viewId: Int,
+        text: String,
+        fontFamily: WidgetFontFamily,
+        style: WidgetTextStyle
+    ) {
+        rv.setTextViewText(viewId, format(text, fontFamily, style))
+    }
+}
+
 internal object WidgetScaleHelper {
     fun setTextSp(rv: RemoteViews, viewId: Int, sp: Float) {
         rv.setTextViewTextSize(viewId, TypedValue.COMPLEX_UNIT_SP, sp.coerceIn(7f, 36f))
@@ -236,6 +308,7 @@ internal object WeatherCalendarBinder {
         bindClick: (viewId: Int, intent: Intent, reqOffset: Int, isActivity: Boolean) -> Unit
     ) {
         val mode = settings.themeMode
+        val font = settings.widgetFontFamily
         val lightScheme = settings.lightColors
         val darkScheme = settings.darkColors
         val accentColor = settings.accentOption.colorArgb
@@ -275,7 +348,6 @@ internal object WeatherCalendarBinder {
         // Left Pane: Weather
         if (showWeather) {
             val infoSp = settings.weatherInfoTextSp.toFloat()
-            val subInfoSp = (infoSp - 1f).coerceAtLeast(8f)
             val tempSp = settings.weatherTempTextSp.toFloat()
             val iconDp = settings.weatherIconSizeDp.toFloat()
             val lineIds = intArrayOf(
@@ -305,8 +377,8 @@ internal object WeatherCalendarBinder {
             val iconSizePx = (iconDp * context.resources.displayMetrics.density).roundToInt().coerceIn(56, 180)
             val snap = weatherSnapshot
             if (snap != null) {
-                rv.setTextViewText(R.id.wc_weather_location, snap.locationName.ifBlank { "Weather" })
-                rv.setTextViewText(R.id.wc_weather_temp, snap.temperatureDisplay)
+                WidgetTextStyler.setText(rv, R.id.wc_weather_location, snap.locationName.ifBlank { "Weather" }, font, settings.weatherLocationStyle)
+                WidgetTextStyler.setText(rv, R.id.wc_weather_temp, snap.temperatureDisplay, font, settings.weatherTempStyle)
                 rv.setImageViewBitmap(
                     R.id.wc_weather_icon,
                     WeatherIconRenderer.renderWeatherIcon(snap.conditionType, snap.isDaytime, isLight, iconSizePx)
@@ -327,19 +399,11 @@ internal object WeatherCalendarBinder {
                     if (entry != null) {
                         val (isCondition, lineText) = entry
                         rv.setViewVisibility(lineIds[i], View.VISIBLE)
-                        rv.setTextViewText(lineIds[i], lineText)
-                        val lc = lInfo ?: when {
-                            isCondition -> LIGHT_PRIMARY
-                            i == 0 -> LIGHT_SECONDARY
-                            else -> LIGHT_MUTED
-                        }
-                        val dc = dInfo ?: when {
-                            isCondition -> DARK_PRIMARY
-                            i == 0 -> DARK_SECONDARY
-                            else -> DARK_MUTED
-                        }
+                        WidgetTextStyler.setText(rv, lineIds[i], lineText, font, settings.weatherInfoStyle)
+                        val lc = lInfo ?: if (isCondition) LIGHT_PRIMARY else LIGHT_MUTED
+                        val dc = dInfo ?: if (isCondition) DARK_PRIMARY else DARK_MUTED
                         WidgetThemeColor.setTextColor(rv, lineIds[i], mode, isLight, lc, dc)
-                        WidgetScaleHelper.setTextSp(rv, lineIds[i], if (isCondition) infoSp else subInfoSp)
+                        WidgetScaleHelper.setTextSp(rv, lineIds[i], infoSp)
                     } else {
                         rv.setViewVisibility(lineIds[i], View.GONE)
                     }
@@ -352,15 +416,15 @@ internal object WeatherCalendarBinder {
                     true
                 )
             } else {
-                rv.setTextViewText(R.id.wc_weather_location, "Weather")
-                rv.setTextViewText(R.id.wc_weather_temp, "--°")
+                WidgetTextStyler.setText(rv, R.id.wc_weather_location, "Weather", font, settings.weatherLocationStyle)
+                WidgetTextStyler.setText(rv, R.id.wc_weather_temp, "--°", font, settings.weatherTempStyle)
                 val hint = when (weatherState) {
                     is WeatherUiState.Error -> weatherState.message
                     is WeatherUiState.Loading -> "Updating…"
                     else -> "Tap to open weather"
                 }
                 rv.setViewVisibility(R.id.wc_weather_line0, View.VISIBLE)
-                rv.setTextViewText(R.id.wc_weather_line0, hint)
+                WidgetTextStyler.setText(rv, R.id.wc_weather_line0, hint, font, settings.weatherInfoStyle)
                 WidgetThemeColor.setTextColor(rv, R.id.wc_weather_line0, mode, isLight, lInfo ?: LIGHT_PRIMARY, dInfo ?: DARK_PRIMARY)
                 WidgetScaleHelper.setTextSp(rv, R.id.wc_weather_line0, infoSp)
                 for (i in 1 until lineIds.size) {
@@ -391,7 +455,7 @@ internal object WeatherCalendarBinder {
                 lightScheme.calendarDateColorArgb ?: accentColor,
                 darkScheme.calendarDateColorArgb ?: accentColor
             )
-            rv.setTextViewText(R.id.wc_cal_date, CalendarRepository.formatDayMonthDay(LocalDate.now()))
+            WidgetTextStyler.setText(rv, R.id.wc_cal_date, CalendarRepository.formatDayMonthDay(LocalDate.now()), font, settings.calendarDateStyle)
             WidgetThemeColor.setTextColor(rv, R.id.wc_cal_date, mode, isLight, lCalDate, dCalDate)
 
             WidgetScaleHelper.setSquareDp(rv, R.id.wc_cal_icon, calIconDp)
@@ -432,14 +496,14 @@ internal object WeatherCalendarBinder {
                     rv.setViewVisibility(rowIds[i], View.VISIBLE)
                     val barColor = if (ev.displayColor != 0) (ev.displayColor or (0xFF shl 24)) else accentColor
                     rv.setInt(barIds[i], "setColorFilter", barColor)
-                    rv.setTextViewText(titleIds[i], ev.title)
+                    WidgetTextStyler.setText(rv, titleIds[i], ev.title, font, settings.calendarEventStyle)
                     WidgetThemeColor.setTextColor(rv, titleIds[i], mode, isLight, lCalEvent, dCalEvent)
                     val sched = if (useCompact) {
                         CalendarRepository.formatCompactEventSchedule(ev, is24h)
                     } else {
                         CalendarRepository.formatEventSchedule(ev, is24h)
                     }
-                    rv.setTextViewText(timeIds[i], sched)
+                    WidgetTextStyler.setText(rv, timeIds[i], sched, font, settings.calendarTimeStyle)
                     WidgetThemeColor.setTextColor(rv, timeIds[i], mode, isLight, lCalTime, dCalTime)
 
                     WidgetScaleHelper.setHeightDp(rv, barIds[i], (calEventSp + 2f).coerceIn(10f, 24f))
@@ -465,9 +529,12 @@ internal object WeatherCalendarBinder {
             if (events.isEmpty()) {
                 rv.setViewVisibility(R.id.wc_cal_empty, View.VISIBLE)
                 WidgetThemeColor.setTextColor(rv, R.id.wc_cal_empty, mode, isLight, lCalTime, dCalTime)
-                rv.setTextViewText(
+                WidgetTextStyler.setText(
+                    rv,
                     R.id.wc_cal_empty,
-                    if (hasCalendarPerm) "No upcoming events" else "Tap to allow Calendar access"
+                    if (hasCalendarPerm) "No upcoming events" else "Tap to allow Calendar access",
+                    font,
+                    settings.calendarTimeStyle
                 )
                 bindClick(
                     R.id.wc_cal_empty,

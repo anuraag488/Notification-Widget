@@ -51,8 +51,8 @@
                     android:maxLines="1"
                     android:text="Weather"
                     android:textColor="#FFB8C4D8"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:fontFamily="sans-serif"
+                    android:textSize="11sp"/>
 
                 <ImageView
                     android:id="@+id/wc_btn_refresh"
@@ -92,8 +92,8 @@
                         android:maxLines="1"
                         android:text="--°"
                         android:textColor="#FFF8FAFC"
-                        android:textSize="21sp"
-                        android:textStyle="bold" />
+                        android:fontFamily="sans-serif"
+                        android:textSize="21sp"/>
                 </LinearLayout>
 
                 <TextView
@@ -105,8 +105,8 @@
                     android:maxLines="2"
                     android:text="Tap to set up weather"
                     android:textColor="#FFF8FAFC"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:fontFamily="sans-serif"
+                    android:textSize="11sp"/>
 
                 <TextView
                     android:id="@+id/wc_weather_line1"
@@ -116,6 +116,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="#FFCBD5E1"
+                    android:fontFamily="sans-serif"
                     android:textSize="10sp"
                     android:visibility="gone" />
 
@@ -127,6 +128,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="#FF94A3B8"
+                    android:fontFamily="sans-serif"
                     android:textSize="10sp"
                     android:visibility="gone" />
 
@@ -138,6 +140,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="#FF94A3B8"
+                    android:fontFamily="sans-serif"
                     android:textSize="10sp"
                     android:visibility="gone" />
 
@@ -149,6 +152,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="#FF94A3B8"
+                    android:fontFamily="sans-serif"
                     android:textSize="10sp"
                     android:visibility="gone" />
             </LinearLayout>
@@ -198,8 +202,8 @@
                     android:maxLines="1"
                     android:text="Today"
                     android:textColor="#FFF8FAFC"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:fontFamily="sans-serif"
+                    android:textSize="12sp"/>
 
                 <ImageView
                     android:id="@+id/wc_cal_refresh"
@@ -239,8 +243,8 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="#FFF8FAFC"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:fontFamily="sans-serif"
+                    android:textSize="11sp"/>
 
                 <TextView
                     android:id="@+id/wc_cal_time_0"
@@ -249,6 +253,7 @@
                     android:layout_marginStart="4dp"
                     android:maxLines="1"
                     android:textColor="#FF94A3B8"
+                    android:fontFamily="sans-serif"
                     android:textSize="10sp" />
             </LinearLayout>
 
@@ -279,8 +284,8 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="#FFF8FAFC"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:fontFamily="sans-serif"
+                    android:textSize="11sp"/>
 
                 <TextView
                     android:id="@+id/wc_cal_time_1"
@@ -289,6 +294,7 @@
                     android:layout_marginStart="4dp"
                     android:maxLines="1"
                     android:textColor="#FF94A3B8"
+                    android:fontFamily="sans-serif"
                     android:textSize="10sp" />
             </LinearLayout>
 
@@ -319,8 +325,8 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="#FFF8FAFC"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:fontFamily="sans-serif"
+                    android:textSize="11sp"/>
 
                 <TextView
                     android:id="@+id/wc_cal_time_2"
@@ -329,6 +335,7 @@
                     android:layout_marginStart="4dp"
                     android:maxLines="1"
                     android:textColor="#FF94A3B8"
+                    android:fontFamily="sans-serif"
                     android:textSize="10sp" />
             </LinearLayout>
 
@@ -359,8 +366,8 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="#FFF8FAFC"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                    android:fontFamily="sans-serif"
+                    android:textSize="11sp"/>
 
                 <TextView
                     android:id="@+id/wc_cal_time_3"
@@ -369,6 +376,7 @@
                     android:layout_marginStart="4dp"
                     android:maxLines="1"
                     android:textColor="#FF94A3B8"
+                    android:fontFamily="sans-serif"
                     android:textSize="10sp" />
             </LinearLayout>
 
@@ -381,6 +389,7 @@
                 android:maxLines="2"
                 android:text="No upcoming events"
                 android:textColor="#FF94A3B8"
+                android:fontFamily="sans-serif"
                 android:textSize="10sp"
                 android:visibility="gone" />
         </LinearLayout>

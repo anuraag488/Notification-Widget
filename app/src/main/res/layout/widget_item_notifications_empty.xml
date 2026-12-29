@@ -7,4 +7,5 @@
     android:paddingVertical="16dp"
     android:text="All caught up"
     android:textColor="#FF94A3B8"
+    android:fontFamily="sans-serif"
     android:textSize="12sp" />

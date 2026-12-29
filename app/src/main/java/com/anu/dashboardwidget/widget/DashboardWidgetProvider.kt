@@ -143,7 +143,10 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             }
             ACTION_OPEN_NOTIFICATION -> {
                 val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
-                if (!key.isNullOrBlank()) NotificationHub.openNotification(context, key)
+                val pkg = intent.getStringExtra(EXTRA_PACKAGE_NAME)
+                if (!key.isNullOrBlank() || !pkg.isNullOrBlank()) {
+                    NotificationHub.openNotification(context, key.orEmpty(), pkg)
+                }
             }
             ACTION_TRIGGER_NOTIF_ACTION -> {
                 val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
@@ -221,6 +224,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         const val ACTION_CALL_HANGUP = "com.anu.dashboardwidget.ACTION_CALL_HANGUP"
 
         const val EXTRA_NOTIF_KEY = "extra_notif_key"
+        const val EXTRA_PACKAGE_NAME = "extra_package_name"
         const val EXTRA_ACTION_INDEX = "extra_action_index"
         const val EXTRA_EVENT_ID = "extra_event_id"
         const val EXTRA_EVENT_BEGIN = "extra_event_begin"
@@ -455,7 +459,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_bb_gap_clear, if (bbIconGapPx > 0) View.VISIBLE else View.GONE)
                 views.setViewPadding(R.id.widget_bb_gap_clear, bbIconGapPx, 0, 0, 0)
                 // Count text has NO background and is red
-                views.setTextViewText(R.id.widget_bb_count, "${batch.totalCount}")
+                WidgetTextStyler.setText(views, R.id.widget_bb_count, "${batch.totalCount}", settings.widgetFontFamily, settings.bottomBarCountStyle)
                 WidgetThemeColor.setTextColor(views, R.id.widget_bb_count, mode, isLight, lRedAccent, dRedAccent)
                 WidgetScaleHelper.setTextSp(views, R.id.widget_bb_count, bbTextSp)
 
