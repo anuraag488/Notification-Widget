@@ -152,6 +152,7 @@ object DashboardDefaults {
     const val DEFAULT_WEATHER_ICON_DP = 30
     const val DEFAULT_CALENDAR_ICON_DP = 14
     const val DEFAULT_NOTIF_APP_ICON_DP = 20
+    const val DEFAULT_NOTIF_ACTION_ICON_DP = 13
     const val DEFAULT_NOTIF_PILL_ICON_DP = 20
     const val DEFAULT_NOTIF_PILL_CORNER_DP = 24
     const val DEFAULT_MEDIA_ICON_DP = 28
@@ -290,6 +291,7 @@ data class DashboardSettings(
     val showFullNotificationText: Boolean = false,
     val maxVisibleNotifications: Int = DashboardDefaults.DEFAULT_NOTIF_COUNT,
     val showNotificationActions: Boolean = true,
+    val showNotificationActionIcons: Boolean = true,
     val showSnoozeButton: Boolean = true,
     val defaultSnoozeMinutes: Int = DashboardDefaults.DEFAULT_SNOOZE_MINUTES,
     val notificationHistoryEnabled: Boolean = true,
@@ -324,6 +326,7 @@ data class DashboardSettings(
     val weatherIconSizeDp: Int = DashboardDefaults.DEFAULT_WEATHER_ICON_DP,
     val calendarIconSizeDp: Int = DashboardDefaults.DEFAULT_CALENDAR_ICON_DP,
     val notifAppIconSizeDp: Int = DashboardDefaults.DEFAULT_NOTIF_APP_ICON_DP,
+    val notifActionIconSizeDp: Int = DashboardDefaults.DEFAULT_NOTIF_ACTION_ICON_DP,
     val notifQuickPillIconSizeDp: Int = DashboardDefaults.DEFAULT_NOTIF_PILL_ICON_DP,
     val notifQuickPillCornerRadiusDp: Int = DashboardDefaults.DEFAULT_NOTIF_PILL_CORNER_DP,
     val mediaControlIconSizeDp: Int = DashboardDefaults.DEFAULT_MEDIA_ICON_DP,
@@ -385,6 +388,7 @@ data class DashboardSettings(
         weatherIconSizeDp = weatherIconSizeDp.coerceIn(18, 52),
         calendarIconSizeDp = calendarIconSizeDp.coerceIn(10, 26),
         notifAppIconSizeDp = notifAppIconSizeDp.coerceIn(14, 40),
+        notifActionIconSizeDp = notifActionIconSizeDp.coerceIn(10, 24),
         notifQuickPillIconSizeDp = notifQuickPillIconSizeDp.coerceIn(14, 36),
         notifQuickPillCornerRadiusDp = notifQuickPillCornerRadiusDp.coerceIn(
             DashboardDefaults.MIN_CARD_CORNER_DP,
@@ -416,6 +420,7 @@ data class DashboardSettings(
         weatherIconSizeDp = DashboardDefaults.DEFAULT_WEATHER_ICON_DP,
         calendarIconSizeDp = DashboardDefaults.DEFAULT_CALENDAR_ICON_DP,
         notifAppIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_APP_ICON_DP,
+        notifActionIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_ACTION_ICON_DP,
         notifQuickPillIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_PILL_ICON_DP,
         notifQuickPillCornerRadiusDp = DashboardDefaults.DEFAULT_NOTIF_PILL_CORNER_DP,
         mediaControlIconSizeDp = DashboardDefaults.DEFAULT_MEDIA_ICON_DP,
@@ -554,7 +559,8 @@ data class NotificationActionItem(
     val actionIntent: PendingIntent,
     val remoteInputs: List<RemoteInput> = emptyList(),
     val replyPlaceholder: String? = null,
-    val iconBitmap: Bitmap? = null
+    val iconBitmap: Bitmap? = null,
+    val iconIsMonochrome: Boolean = true
 ) {
     val hasRemoteInput: Boolean get() = remoteInputs.isNotEmpty()
 }

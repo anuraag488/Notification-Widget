@@ -192,6 +192,7 @@ object DashboardWidgetUpdater {
             prev.showCalendarSection != next.showCalendarSection ||
             prev.weatherUpdateIntervalMinutes != next.weatherUpdateIntervalMinutes
         val needsNotifResync = prev.hideOngoingNotifications != next.hideOngoingNotifications ||
+            prev.showNotificationActionIcons != next.showNotificationActionIcons ||
             prev.notificationHistoryEnabled != next.notificationHistoryEnabled ||
             prev.notificationHistoryLimit != next.notificationHistoryLimit
 

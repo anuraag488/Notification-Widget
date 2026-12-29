@@ -578,7 +578,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         filtered.forEach { sbn ->
             val gid = NotificationContentExtractor.groupIdOf(sbn)
             if (NotificationContentExtractor.isGroupSummary(sbn) && gid != null && gid in groupsWithChildren) return@forEach
-            when (val outcome = parseSingle(sbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals)) {
+            when (val outcome = parseSingle(sbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals, loadStandardActionIcons = settings.showNotificationActionIcons)) {
                 is ParseOutcome.Published -> {
                     parsedByKey[sbn.key] = outcome.record
                     if (hasWidgets && !screenOn) visualsDeferred.set(true)
@@ -704,7 +704,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 unregisterMediaSession(sbn.key)
                 return@forEach
             }
-            when (val outcome = parseSingle(sbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals)) {
+            when (val outcome = parseSingle(sbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals, loadStandardActionIcons = settings.showNotificationActionIcons)) {
                 is ParseOutcome.Published -> {
                     val rec = outcome.record
                     parsedByKey[sbn.key] = rec
@@ -756,7 +756,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                         NotificationContentExtractor.groupIdOf(sbn) == gid &&
                         sbn.key !in parsedByKey
                 }.forEach { summarySbn ->
-                    when (val outcome = parseSingle(summarySbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals)) {
+                    when (val outcome = parseSingle(summarySbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals, loadStandardActionIcons = settings.showNotificationActionIcons)) {
                         is ParseOutcome.Published -> {
                             parsedByKey[summarySbn.key] = outcome.record
                             if (hasWidgets && !screenOn) visualsDeferred.set(true)
@@ -843,7 +843,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         sbn: StatusBarNotification,
         hideOngoingForHistory: Boolean,
         rules: List<NotificationRule>,
-        loadVisuals: Boolean = true
+        loadVisuals: Boolean = true,
+        loadStandardActionIcons: Boolean = true
     ): ParseOutcome {
         if (sbn.packageName == packageName) return ParseOutcome.Ignore
         val notif = sbn.notification ?: return ParseOutcome.Ignore
@@ -924,7 +925,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             notif = notif,
             sourcePkg = sbn.packageName,
             isMedia = isMedia,
-            loadMediaIcons = loadVisuals
+            loadActionIcons = loadVisuals && (isMedia || loadStandardActionIcons)
         )
         val iconBmp = if (loadVisuals) getCachedAppIconBitmap(sbn.packageName) else null
 

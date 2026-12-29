@@ -398,13 +398,13 @@ private fun PreviewNotificationCard(
     }
 
     val isMultiMessage = style == NotificationPreviewStyle.MESSAGING || style == NotificationPreviewStyle.VIDEO_AUDIO
-    val standardActions = when (style) {
-        NotificationPreviewStyle.STANDARD -> listOf("Reply", "Archive", "Mark read")
-        NotificationPreviewStyle.MESSAGING -> listOf("Reply", "Mark as read")
-        NotificationPreviewStyle.BIG_PICTURE -> listOf("Reply", "Like")
-        NotificationPreviewStyle.VIDEO_AUDIO -> listOf("Reply", "Mute")
-        NotificationPreviewStyle.PROGRESS -> listOf("Pause", "Cancel")
-        NotificationPreviewStyle.PINNED_RULE -> listOf("Copy OTP", "Mark read")
+    val standardActions: List<Pair<String, Int?>> = when (style) {
+        NotificationPreviewStyle.STANDARD -> listOf("Reply" to R.drawable.ic_send, "Archive" to R.drawable.ic_delete, "Mark read" to R.drawable.ic_check)
+        NotificationPreviewStyle.MESSAGING -> listOf("Reply" to R.drawable.ic_send, "Mark as read" to R.drawable.ic_check)
+        NotificationPreviewStyle.BIG_PICTURE -> listOf("Reply" to R.drawable.ic_send, "Like" to R.drawable.ic_media_favorite)
+        NotificationPreviewStyle.VIDEO_AUDIO -> listOf("Reply" to R.drawable.ic_send, "Mute" to R.drawable.ic_snooze)
+        NotificationPreviewStyle.PROGRESS -> listOf("Pause" to R.drawable.ic_media_pause, "Cancel" to R.drawable.ic_close)
+        NotificationPreviewStyle.PINNED_RULE -> listOf("Copy OTP" to R.drawable.ic_copy, "Mark read" to R.drawable.ic_check)
         else -> emptyList()
     }
 
@@ -669,11 +669,12 @@ private fun PreviewNotificationCard(
                 color = if (isLight) Color(0x220F172A) else Color(0x26FFFFFF),
                 modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
             )
+            val actionIconDp = settings.notifActionIconSizeDp.dp
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                standardActions.forEachIndexed { idx, label ->
+                standardActions.forEachIndexed { idx, (label, iconRes) ->
                     if (idx > 0) {
                         Text(
                             text = "•",
@@ -682,18 +683,32 @@ private fun PreviewNotificationCard(
                             modifier = Modifier.padding(horizontal = 3.dp)
                         )
                     }
-                    Text(
-                        text = label,
-                        fontSize = settings.notifActionTextSp.sp,
-                        color = actionColor,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Row(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(vertical = 2.dp)
-                    )
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (settings.showNotificationActionIcons && iconRes != null) {
+                            Icon(
+                                painterResource(iconRes),
+                                contentDescription = null,
+                                tint = actionColor,
+                                modifier = Modifier.size(actionIconDp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                        Text(
+                            text = label,
+                            fontSize = settings.notifActionTextSp.sp,
+                            color = actionColor,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

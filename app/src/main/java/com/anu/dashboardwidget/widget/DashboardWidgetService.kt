@@ -509,10 +509,15 @@ internal object WidgetRowBuilder {
                     val actBmp = if (budget != null) budget.tryTake(act.iconBitmap) else act.iconBitmap
                     if (actBmp != null) {
                         rv.setImageViewBitmap(extraSlots[slot], actBmp)
+                        if (act.iconIsMonochrome) {
+                            WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
+                        } else {
+                            rv.setInt(extraSlots[slot], "setColorFilter", Color.TRANSPARENT)
+                        }
                     } else {
                         rv.setImageViewResource(extraSlots[slot], resolveFallbackMediaIconRes(act.title))
+                        WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
                     }
-                    WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
                     WidgetScaleHelper.setSquareDp(rv, extraSlots[slot], mediaBtnDp)
                     rv.setOnClickFillInIntent(extraSlots[slot], Intent().apply {
                         action = DashboardWidgetProvider.ACTION_TRIGGER_NOTIF_ACTION
@@ -566,14 +571,17 @@ internal object WidgetRowBuilder {
             putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
         })
 
-        // Bottom standard action buttons: Divider Line + Equal-Width Backgroundless Buttons Separated by Dots
+        // Bottom standard action buttons: Divider Line + Equal-Width Icon + Label Buttons Separated by Dots
         val showStandardActions = settings.showNotificationActions && !item.isMedia && !hasCallButtons
         val resolvedActions: List<Pair<Int, String>> = if (showStandardActions) {
             buildList {
                 val replyIdx = item.actions.indexOfFirst { it.hasRemoteInput }
                 if (replyIdx >= 0) add(replyIdx to "Reply")
                 item.actions.indices
-                    .filter { !item.actions[it].hasRemoteInput && item.actions[it].title.isNotBlank() }
+                    .filter { idx ->
+                        val a = item.actions[idx]
+                        !a.hasRemoteInput && (a.title.isNotBlank() || (settings.showNotificationActionIcons && a.iconBitmap != null))
+                    }
                     .take(4 - size)
                     .forEach { idx -> add(idx to item.actions[idx].title) }
             }
@@ -590,18 +598,44 @@ internal object WidgetRowBuilder {
             rv.setViewVisibility(R.id.row_actions_bar, View.VISIBLE)
 
             val slotIds = intArrayOf(R.id.row_action_0, R.id.row_action_1, R.id.row_action_2, R.id.row_action_3)
+            val iconIds = intArrayOf(R.id.row_action_icon_0, R.id.row_action_icon_1, R.id.row_action_icon_2, R.id.row_action_icon_3)
+            val labelIds = intArrayOf(R.id.row_action_label_0, R.id.row_action_label_1, R.id.row_action_label_2, R.id.row_action_label_3)
             val dotIds = intArrayOf(R.id.row_action_dot_0, R.id.row_action_dot_1, R.id.row_action_dot_2)
             val lDot = (lMeta and 0x00FFFFFF) or (0x99 shl 24)
             val dDot = (dMeta and 0x00FFFFFF) or (0x99 shl 24)
+            val actionIconDp = settings.notifActionIconSizeDp.toFloat()
 
             for (slot in slotIds.indices) {
                 val entry = resolvedActions.getOrNull(slot)
                 if (entry != null) {
                     val (actIdx, label) = entry
+                    val actItem = item.actions.getOrNull(actIdx)
                     rv.setViewVisibility(slotIds[slot], View.VISIBLE)
-                    rv.setTextViewText(slotIds[slot], label)
-                    WidgetThemeColor.setTextColor(rv, slotIds[slot], mode, isLight, lAction, dAction)
-                    WidgetScaleHelper.setTextSp(rv, slotIds[slot], actionSp)
+
+                    val rawBmp = if (settings.showNotificationActionIcons) actItem?.iconBitmap else null
+                    val actBmp = if (budget != null) budget.tryTake(rawBmp) else rawBmp
+                    if (actBmp != null) {
+                        rv.setViewVisibility(iconIds[slot], View.VISIBLE)
+                        rv.setImageViewBitmap(iconIds[slot], actBmp)
+                        WidgetScaleHelper.setSquareDp(rv, iconIds[slot], actionIconDp)
+                        if (actItem?.iconIsMonochrome != false) {
+                            WidgetThemeColor.setColorFilter(rv, iconIds[slot], mode, isLight, lAction, dAction)
+                        } else {
+                            rv.setInt(iconIds[slot], "setColorFilter", Color.TRANSPARENT)
+                        }
+                    } else {
+                        rv.setViewVisibility(iconIds[slot], View.GONE)
+                    }
+
+                    if (label.isNotBlank()) {
+                        rv.setViewVisibility(labelIds[slot], View.VISIBLE)
+                        rv.setTextViewText(labelIds[slot], label)
+                        WidgetThemeColor.setTextColor(rv, labelIds[slot], mode, isLight, lAction, dAction)
+                        WidgetScaleHelper.setTextSp(rv, labelIds[slot], actionSp)
+                    } else {
+                        rv.setViewVisibility(labelIds[slot], View.GONE)
+                    }
+
                     rv.setOnClickFillInIntent(slotIds[slot], Intent().apply {
                         action = DashboardWidgetProvider.ACTION_TRIGGER_NOTIF_ACTION
                         putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)

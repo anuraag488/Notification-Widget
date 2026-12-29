@@ -66,6 +66,8 @@ internal object NotificationContentExtractor {
     private const val MAX_PARSED_MESSAGES = 12
     private const val MAX_LARGE_ICON_PX = 96
     private const val MAX_BIG_PICTURE_PX = 320
+    private const val MAX_ACTION_ICON_PX = 56
+    private const val MAX_MEDIA_ACTION_ICON_PX = 64
 
     fun isGroupSummary(sbn: StatusBarNotification): Boolean =
         (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
@@ -315,23 +317,97 @@ internal object NotificationContentExtractor {
         notif: Notification,
         sourcePkg: String,
         isMedia: Boolean,
-        loadMediaIcons: Boolean = isMedia
+        loadActionIcons: Boolean = true
     ): List<NotificationActionItem> {
         val raw = notif.actions ?: return emptyList()
-        return raw.mapNotNull { act ->
-            val pi = act.actionIntent ?: return@mapNotNull null
+        val maxDimPx = if (isMedia) MAX_MEDIA_ACTION_ICON_PX else MAX_ACTION_ICON_PX
+        val result = ArrayList<NotificationActionItem>(min(raw.size, 6))
+        for (act in raw) {
+            if (result.size >= 6) break
+            val pi = act.actionIntent ?: continue
             val title = act.title?.toString()?.trim().orEmpty()
             val remoteInputs = act.remoteInputs?.toList().orEmpty()
-            val iconBmp = if (isMedia && loadMediaIcons) act.getIcon()?.let { loadIconBitmapScaled(context, it, sourcePkg, 64) } else null
-            if (title.isEmpty() && remoteInputs.isEmpty() && iconBmp == null) return@mapNotNull null
-            NotificationActionItem(
-                title = title.ifEmpty { if (remoteInputs.isNotEmpty()) "Reply" else "" },
-                actionIntent = pi,
-                remoteInputs = remoteInputs,
-                replyPlaceholder = remoteInputs.firstOrNull()?.label?.toString()?.trim()?.takeIf { it.isNotEmpty() },
-                iconBitmap = iconBmp
+            var iconBmp: Bitmap? = null
+            var isMonochrome = true
+            if (loadActionIcons) {
+                val decoded = act.getIcon()?.let { loadIconBitmapScaled(context, it, sourcePkg, maxDimPx) }
+                if (decoded != null) {
+                    val analysis = inspectActionIconBitmap(decoded)
+                    if (analysis.hasVisiblePixels) {
+                        iconBmp = decoded
+                        isMonochrome = analysis.isMonochrome
+                    } else if (!decoded.isRecycled) {
+                        decoded.recycle()
+                    }
+                }
+            }
+            if (title.isEmpty() && remoteInputs.isEmpty() && iconBmp == null) continue
+            result.add(
+                NotificationActionItem(
+                    title = title.ifEmpty { if (remoteInputs.isNotEmpty()) "Reply" else "" },
+                    actionIntent = pi,
+                    remoteInputs = remoteInputs,
+                    replyPlaceholder = remoteInputs.firstOrNull()?.label?.toString()?.trim()?.takeIf { it.isNotEmpty() },
+                    iconBitmap = iconBmp,
+                    iconIsMonochrome = isMonochrome
+                )
             )
-        }.take(6)
+        }
+        return result
+    }
+
+    private data class ActionIconAnalysis(
+        val hasVisiblePixels: Boolean,
+        val isMonochrome: Boolean
+    )
+
+    private fun inspectActionIconBitmap(bitmap: Bitmap): ActionIconAnalysis {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w < 4 || h < 4 || bitmap.isRecycled) return ActionIconAnalysis(false, true)
+        val total = w * h
+        val pixels = IntArray(total)
+        try {
+            bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            return ActionIconAnalysis(false, true)
+        }
+
+        var visibleCount = 0
+        var colorfulCount = 0
+        var minHue = 360f
+        var maxHue = 0f
+        var hasHighSat = false
+        val hsv = FloatArray(3)
+        val step = if (total > 1600) 2 else 1
+        var i = 0
+        while (i < total) {
+            val px = pixels[i]
+            i += step
+            val a = Color.alpha(px)
+            if (a < 32) continue
+            visibleCount++
+            if (a < 96) continue
+            Color.RGBToHSV(Color.red(px), Color.green(px), Color.blue(px), hsv)
+            if (hsv[1] >= 0.22f && hsv[2] >= 0.15f) {
+                colorfulCount++
+                hasHighSat = true
+                if (hsv[0] < minHue) minHue = hsv[0]
+                if (hsv[0] > maxHue) maxHue = hsv[0]
+            }
+        }
+
+        val sampledTotal = (total + step - 1) / step
+        if (visibleCount < (sampledTotal / 120).coerceAtLeast(3)) {
+            return ActionIconAnalysis(false, true)
+        }
+
+        // Treat grayscale / near-neutral / single-hue icons as tintable monochrome so they stay legible in Light & Dark modes.
+        val multiColor = hasHighSat &&
+            colorfulCount > visibleCount * 0.12f &&
+            ((maxHue - minHue) > 28f && (360f - (maxHue - minHue)) > 28f)
+        return ActionIconAnalysis(hasVisiblePixels = true, isMonochrome = !multiColor)
     }
 
     fun drawableToSquareBitmap(drawable: Drawable, sizePx: Int): Bitmap {

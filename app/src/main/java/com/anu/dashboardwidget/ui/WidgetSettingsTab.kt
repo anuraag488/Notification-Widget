@@ -176,6 +176,7 @@ private val STYLE_GROUPS: List<StyleGroup> = listOf(
         "Notification Action Buttons",
         listOf(
             StyleControl.SliderControl("Action Button Text Size", "sp", DashboardDefaults.DEFAULT_NOTIF_ACTION_SP, 8..16, get = { it.notifActionTextSp }, set = { copy(notifActionTextSp = it) }),
+            StyleControl.SliderControl("Action Button Icon Size", "dp", DashboardDefaults.DEFAULT_NOTIF_ACTION_ICON_DP, 10..24, get = { it.notifActionIconSizeDp }, set = { copy(notifActionIconSizeDp = it) }),
             StyleControl.ColorControl(ColorTarget.NOTIF_ACTION_TEXT)
         )
     ),
@@ -329,6 +330,13 @@ fun WidgetSettingsTabContent(
                 onUpdateSettings { copy(hideOngoingNotifications = it) }
             }
             ToggleSettingRow("Show Reply, Media & Action buttons", settings.showNotificationActions) { onUpdateSettings { copy(showNotificationActions = it) } }
+            if (settings.showNotificationActions) {
+                ToggleSettingRow(
+                    title = "Show action button icons",
+                    checked = settings.showNotificationActionIcons,
+                    subtitle = "Display each button's icon next to its label when the app provides one"
+                ) { onUpdateSettings { copy(showNotificationActionIcons = it) } }
+            }
             ToggleSettingRow("Show Snooze button", settings.showSnoozeButton) { onUpdateSettings { copy(showSnoozeButton = it) } }
 
             Text("Snooze + Dismiss pill side", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
