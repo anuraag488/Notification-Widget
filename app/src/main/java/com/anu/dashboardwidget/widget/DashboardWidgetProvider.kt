@@ -230,11 +230,11 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             WidgetThemeMode.LIGHT -> true
             WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> false
             WidgetThemeMode.SYSTEM -> {
-                val resNight = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-                val effective = if (resNight != Configuration.UI_MODE_NIGHT_UNDEFINED) {
-                    resNight
+                val observed = observedSystemNightMode
+                val effective = if (observed == Configuration.UI_MODE_NIGHT_YES || observed == Configuration.UI_MODE_NIGHT_NO) {
+                    observed
                 } else {
-                    observedSystemNightMode
+                    context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
                 }
                 effective != Configuration.UI_MODE_NIGHT_YES
             }
@@ -258,10 +258,11 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280).coerceIn(140, 800)
             val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220).coerceIn(100, 1000)
 
-            val scheme = settings.activeColors(isLight)
-            val defaultMuted = if (isLight) 0xFF475569.toInt() else 0xFFB8C4D8.toInt()
-            val barColor = scheme.bottomBarColorArgb ?: defaultMuted
-            val redAccent = if (isLight) 0xFFDC2626.toInt() else 0xFFF87171.toInt()
+            val mode = settings.themeMode
+            val lBarColor = settings.lightColors.bottomBarColorArgb ?: 0xFF475569.toInt()
+            val dBarColor = settings.darkColors.bottomBarColorArgb ?: 0xFFB8C4D8.toInt()
+            val lRedAccent = 0xFFDC2626.toInt()
+            val dRedAccent = 0xFFF87171.toInt()
 
             if (settings.showWidgetBackground) {
                 val aspect = widthDp.toFloat() / heightDp.toFloat()
@@ -270,38 +271,35 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 val bmpW = (bmpH * aspect).roundToInt().coerceIn(80, 420)
                 val pxPerDp = bmpW.toFloat() / widthDp.toFloat()
 
-                val baseBgRgb = when {
-                    scheme.widgetBgColorArgb != null -> scheme.widgetBgColorArgb and 0x00FFFFFF
-                    isLight -> 0xF4F7FC
-                    settings.themeMode == WidgetThemeMode.AMOLED -> 0x000000
-                    else -> 0x141822
-                }
-                val bgAlpha = ((settings.backgroundOpacityPercent.coerceIn(0, 100) / 100f) * 255f).toInt()
-                val bgColor = (bgAlpha shl 24) or baseBgRgb
-                val borderColor = if (isLight) 0x3A0F172A else 0x33FFFFFF
+                val lBgColor = settings.lightColors.widgetBgColorArgb ?: 0xFFF4F7FC.toInt()
+                val dBgColor = settings.darkColors.widgetBgColorArgb
+                    ?: if (mode == WidgetThemeMode.AMOLED) 0xFF000000.toInt() else 0xFF141822.toInt()
+                val bgAlpha = ((settings.backgroundOpacityPercent.coerceIn(0, 100) / 100f) * 255f).roundToInt().coerceIn(0, 255)
                 val cornerRadiusPx = settings.cornerRadiusDp * pxPerDp
                 val borderWidthPx = (1.25f * pxPerDp).coerceAtLeast(1.0f)
 
-                val fillBmp = WeatherIconRenderer.renderWidgetBackgroundFill(
+                val fillMask = WeatherIconRenderer.renderWidgetBackgroundMask(
                     widthPx = bmpW,
                     heightPx = bmpH,
-                    fillColorArgb = bgColor,
                     cornerRadiusPx = cornerRadiusPx,
                     insetPx = if (settings.showWidgetBorder) borderWidthPx * 0.5f else 0f
                 )
                 views.setViewVisibility(R.id.widget_bg_fill, View.VISIBLE)
-                views.setImageViewBitmap(R.id.widget_bg_fill, fillBmp)
+                views.setImageViewBitmap(R.id.widget_bg_fill, fillMask)
+                WidgetThemeColor.setColorFilter(views, R.id.widget_bg_fill, mode, isLight, lBgColor, dBgColor)
+                views.setInt(R.id.widget_bg_fill, "setImageAlpha", bgAlpha)
 
                 if (settings.showWidgetBorder) {
-                    val borderBmp = WeatherIconRenderer.renderWidgetBorderOverlay(
+                    val borderMask = WeatherIconRenderer.renderWidgetBorderMask(
                         widthPx = bmpW,
                         heightPx = bmpH,
-                        borderColorArgb = borderColor,
                         cornerRadiusPx = cornerRadiusPx,
                         borderWidthPx = borderWidthPx
                     )
                     views.setViewVisibility(R.id.widget_bg_border, View.VISIBLE)
-                    views.setImageViewBitmap(R.id.widget_bg_border, borderBmp)
+                    views.setImageViewBitmap(R.id.widget_bg_border, borderMask)
+                    WidgetThemeColor.setColorFilter(views, R.id.widget_bg_border, mode, isLight, 0xFF0F172A.toInt(), Color.WHITE)
+                    views.setInt(R.id.widget_bg_border, "setImageAlpha", 0x36)
                 } else {
                     views.setViewVisibility(R.id.widget_bg_border, View.GONE)
                 }
@@ -374,20 +372,16 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val templatePi = PendingIntent.getBroadcast(context, 900 + appWidgetId, templateIntent, templateFlags)
             views.setPendingIntentTemplate(R.id.widget_notifications_list, templatePi)
 
-            // Centered Non-Full-Width Pill Bottom Bar (framework-supported ImageView tinting)
-            val pillFillArgb = scheme.bottomBarBgColorArgb?.let { (0xE0 shl 24) or (it and 0x00FFFFFF) }
-                ?: when {
-                    isLight -> 0xE6FFFFFF.toInt()
-                    settings.themeMode == WidgetThemeMode.AMOLED -> 0xE611141C.toInt()
-                    else -> 0xDB1E2534.toInt()
-                }
-            views.setImageViewResource(R.id.widget_bottom_bar_bg, R.drawable.widget_pill_solid)
-            views.setInt(R.id.widget_bottom_bar_bg, "setColorFilter", pillFillArgb or (0xFF shl 24))
-            views.setInt(R.id.widget_bottom_bar_bg, "setImageAlpha", Color.alpha(pillFillArgb))
+            // Centered Non-Full-Width Bottom Bar (configurable corner radius + native Light/Dark colors)
+            val lPillBg = settings.lightColors.bottomBarBgColorArgb ?: 0xFFFFFFFF.toInt()
+            val dPillBg = settings.darkColors.bottomBarBgColorArgb
+                ?: if (mode == WidgetThemeMode.AMOLED) 0xFF11141C.toInt() else 0xFF1E2534.toInt()
+            views.setImageViewResource(R.id.widget_bottom_bar_bg, WidgetCardDrawables.bottomBarSolid(settings.bottomBarCornerRadiusDp))
+            WidgetThemeColor.setColorFilter(views, R.id.widget_bottom_bar_bg, mode, isLight, lPillBg, dPillBg)
+            views.setInt(R.id.widget_bottom_bar_bg, "setImageAlpha", 0xE0)
 
-            val pillBorderColor = if (isLight) 0xFF0F172A.toInt() else 0xFFFFFFFF.toInt()
-            views.setImageViewResource(R.id.widget_bottom_bar_border, R.drawable.widget_pill_border)
-            views.setInt(R.id.widget_bottom_bar_border, "setColorFilter", pillBorderColor)
+            views.setImageViewResource(R.id.widget_bottom_bar_border, WidgetCardDrawables.bottomBarBorder(settings.bottomBarCornerRadiusDp))
+            WidgetThemeColor.setColorFilter(views, R.id.widget_bottom_bar_border, mode, isLight, 0xFF0F172A.toInt(), Color.WHITE)
             views.setInt(R.id.widget_bottom_bar_border, "setImageAlpha", 0x33)
 
             val bbIconBoxDp = (settings.bottomBarIconSizeDp + 10).coerceIn(22, 48).toFloat()
@@ -404,24 +398,24 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_bb_clear_all, View.VISIBLE)
                 // Count text has NO background and is red
                 views.setTextViewText(R.id.widget_bb_count, "${batch.totalCount}")
-                views.setTextColor(R.id.widget_bb_count, redAccent)
+                WidgetThemeColor.setTextColor(views, R.id.widget_bb_count, mode, isLight, lRedAccent, dRedAccent)
                 WidgetScaleHelper.setTextSp(views, R.id.widget_bb_count, bbTextSp)
 
                 // Clear all button is red (slightly dimmed when nothing is clearable)
-                views.setInt(R.id.widget_bb_clear_all, "setColorFilter", redAccent)
+                WidgetThemeColor.setColorFilter(views, R.id.widget_bb_clear_all, mode, isLight, lRedAccent, dRedAccent)
                 views.setInt(R.id.widget_bb_clear_all, "setImageAlpha", if (batch.hasClearable) 255 else 110)
             } else {
                 views.setViewVisibility(R.id.widget_bb_count, View.GONE)
                 views.setViewVisibility(R.id.widget_bb_clear_all, View.GONE)
             }
 
-            views.setInt(R.id.widget_bb_history, "setColorFilter", barColor)
-            views.setInt(R.id.widget_bb_settings, "setColorFilter", barColor)
+            WidgetThemeColor.setColorFilter(views, R.id.widget_bb_history, mode, isLight, lBarColor, dBarColor)
+            WidgetThemeColor.setColorFilter(views, R.id.widget_bb_settings, mode, isLight, lBarColor, dBarColor)
 
             val showBottomRefresh = !settings.showWeatherSection && !settings.showCalendarSection
             views.setViewVisibility(R.id.widget_bb_refresh, if (showBottomRefresh) View.VISIBLE else View.GONE)
             if (showBottomRefresh) {
-                views.setInt(R.id.widget_bb_refresh, "setColorFilter", barColor)
+                WidgetThemeColor.setColorFilter(views, R.id.widget_bb_refresh, mode, isLight, lBarColor, dBarColor)
                 WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_refresh, bbIconBoxDp)
                 views.setOnClickPendingIntent(
                     R.id.widget_bb_refresh,

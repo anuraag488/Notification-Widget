@@ -26,7 +26,11 @@ fun DashboardAppTheme(
         WidgetThemeMode.SYSTEM -> systemDark
     }
     val isAmoled = isDark && themeMode == WidgetThemeMode.AMOLED
-    val primary = Color(accent.colorArgb)
+    val primary = if (!isDark && accent == WidgetAccentOption.MONO) {
+        Color(0xFF334155)
+    } else {
+        Color(accent.colorArgb)
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {

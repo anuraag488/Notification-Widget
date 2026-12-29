@@ -18,16 +18,15 @@ object WeatherIconRenderer {
         iconCache.evictAll()
     }
 
-    fun renderWidgetBackgroundFill(
+    fun renderWidgetBackgroundMask(
         widthPx: Int,
         heightPx: Int,
-        fillColorArgb: Int,
         cornerRadiusPx: Float,
         insetPx: Float
     ): Bitmap {
         val w = widthPx.coerceIn(64, 480)
         val h = heightPx.coerceIn(64, 480)
-        val key = "fill:$w:$h:$fillColorArgb:${(cornerRadiusPx * 10).toInt()}:${(insetPx * 10).toInt()}"
+        val key = "fill:$w:$h:${(cornerRadiusPx * 10).toInt()}:${(insetPx * 10).toInt()}"
         bgCache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
 
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -35,39 +34,36 @@ object WeatherIconRenderer {
         val safeInset = insetPx.coerceIn(0f, minOf(w, h) * 0.1f)
         val rect = RectF(safeInset, safeInset, w - safeInset, h - safeInset)
         val radius = (cornerRadiusPx - safeInset).coerceIn(0f, minOf(w, h) * 0.45f)
-        if (Color.alpha(fillColorArgb) > 0) {
-            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-                color = fillColorArgb
-            }
-            canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.WHITE
         }
+        canvas.drawRoundRect(rect, radius, radius, fillPaint)
         bgCache.put(key, bmp)
         return bmp
     }
 
-    fun renderWidgetBorderOverlay(
+    fun renderWidgetBorderMask(
         widthPx: Int,
         heightPx: Int,
-        borderColorArgb: Int,
         cornerRadiusPx: Float,
         borderWidthPx: Float
     ): Bitmap {
         val w = widthPx.coerceIn(64, 480)
         val h = heightPx.coerceIn(64, 480)
-        val key = "border:$w:$h:$borderColorArgb:${(cornerRadiusPx * 10).toInt()}:${(borderWidthPx * 10).toInt()}"
+        val key = "border:$w:$h:${(cornerRadiusPx * 10).toInt()}:${(borderWidthPx * 10).toInt()}"
         bgCache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
 
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        if (Color.alpha(borderColorArgb) > 0 && borderWidthPx > 0f) {
+        if (borderWidthPx > 0f) {
             val inset = borderWidthPx * 0.5f
             val rect = RectF(inset, inset, w - inset, h - inset)
             val radius = (cornerRadiusPx - inset).coerceIn(0f, minOf(w, h) * 0.45f)
             val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = borderWidthPx
-                color = borderColorArgb
+                color = Color.WHITE
             }
             canvas.drawRoundRect(rect, radius, radius, strokePaint)
         }

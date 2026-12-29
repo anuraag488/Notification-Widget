@@ -113,6 +113,7 @@ object DashboardDefaults {
     const val DEFAULT_NOTIF_BODY_SP = 11
     const val DEFAULT_NOTIF_META_SP = 10
     const val DEFAULT_NOTIF_ACTION_SP = 10
+    const val DEFAULT_MORE_NOTIFS_SP = 11
     const val DEFAULT_BOTTOM_BAR_SP = 10
 
     val TEXT_COLOR_PRESETS: List<Int> = listOf(
@@ -155,6 +156,7 @@ object DashboardDefaults {
     const val DEFAULT_NOTIF_LARGE_ICON_DP = 40
     const val DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP = 120
     const val DEFAULT_BOTTOM_BAR_ICON_DP = 17
+    const val DEFAULT_BOTTOM_BAR_CORNER_DP = 28
 
     val HIGHLIGHT_PRESET_COLORS: List<Int> = listOf(
         0xFF5B9BFF.toInt(),
@@ -256,6 +258,7 @@ data class WidgetColorScheme(
     val notifBodyColorArgb: Int? = null,
     val notifMetaColorArgb: Int? = null,
     val notifActionTextColorArgb: Int? = null,
+    val moreNotifsColorArgb: Int? = null,
     val bottomBarColorArgb: Int? = null
 )
 
@@ -307,6 +310,7 @@ data class DashboardSettings(
     val notifBodyTextSp: Int = DashboardDefaults.DEFAULT_NOTIF_BODY_SP,
     val notifMetaTextSp: Int = DashboardDefaults.DEFAULT_NOTIF_META_SP,
     val notifActionTextSp: Int = DashboardDefaults.DEFAULT_NOTIF_ACTION_SP,
+    val moreNotifsTextSp: Int = DashboardDefaults.DEFAULT_MORE_NOTIFS_SP,
     val bottomBarTextSp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_SP,
     // Separate customizable color schemes for Dark/AMOLED mode and Light mode
     val darkColors: WidgetColorScheme = WidgetColorScheme(),
@@ -320,7 +324,8 @@ data class DashboardSettings(
     val mediaControlIconSizeDp: Int = DashboardDefaults.DEFAULT_MEDIA_ICON_DP,
     val notifLargeIconSizeDp: Int = DashboardDefaults.DEFAULT_NOTIF_LARGE_ICON_DP,
     val notifBigPictureHeightDp: Int = DashboardDefaults.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP,
-    val bottomBarIconSizeDp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP
+    val bottomBarIconSizeDp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP,
+    val bottomBarCornerRadiusDp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_CORNER_DP
 ) {
     val activeApiKey: String
         get() = when (weatherProvider) {
@@ -364,6 +369,7 @@ data class DashboardSettings(
         notifBodyTextSp = notifBodyTextSp.coerceIn(8, 18),
         notifMetaTextSp = notifMetaTextSp.coerceIn(8, 16),
         notifActionTextSp = notifActionTextSp.coerceIn(8, 16),
+        moreNotifsTextSp = moreNotifsTextSp.coerceIn(8, 20),
         bottomBarTextSp = bottomBarTextSp.coerceIn(8, 22),
         weatherInfoOrder = buildList {
             weatherInfoOrder.forEach { if (it !in this) add(it) }
@@ -381,6 +387,10 @@ data class DashboardSettings(
         notifLargeIconSizeDp = notifLargeIconSizeDp.coerceIn(24, 64),
         notifBigPictureHeightDp = notifBigPictureHeightDp.coerceIn(64, 220),
         bottomBarIconSizeDp = bottomBarIconSizeDp.coerceIn(12, 34),
+        bottomBarCornerRadiusDp = bottomBarCornerRadiusDp.coerceIn(
+            DashboardDefaults.MIN_CARD_CORNER_DP,
+            DashboardDefaults.MAX_CARD_CORNER_DP
+        ),
         excludedPackages = excludedPackages.filter { it.isNotBlank() }.distinct()
     )
 
@@ -393,6 +403,7 @@ data class DashboardSettings(
         notifBodyTextSp = DashboardDefaults.DEFAULT_NOTIF_BODY_SP,
         notifMetaTextSp = DashboardDefaults.DEFAULT_NOTIF_META_SP,
         notifActionTextSp = DashboardDefaults.DEFAULT_NOTIF_ACTION_SP,
+        moreNotifsTextSp = DashboardDefaults.DEFAULT_MORE_NOTIFS_SP,
         bottomBarTextSp = DashboardDefaults.DEFAULT_BOTTOM_BAR_SP,
         weatherIconSizeDp = DashboardDefaults.DEFAULT_WEATHER_ICON_DP,
         calendarIconSizeDp = DashboardDefaults.DEFAULT_CALENDAR_ICON_DP,
@@ -402,7 +413,8 @@ data class DashboardSettings(
         mediaControlIconSizeDp = DashboardDefaults.DEFAULT_MEDIA_ICON_DP,
         notifLargeIconSizeDp = DashboardDefaults.DEFAULT_NOTIF_LARGE_ICON_DP,
         notifBigPictureHeightDp = DashboardDefaults.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP,
-        bottomBarIconSizeDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP
+        bottomBarIconSizeDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP,
+        bottomBarCornerRadiusDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_CORNER_DP
     )
 
     fun activeColors(isLight: Boolean): WidgetColorScheme =

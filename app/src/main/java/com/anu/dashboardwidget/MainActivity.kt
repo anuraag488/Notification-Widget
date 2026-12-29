@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -49,6 +50,7 @@ import com.anu.dashboardwidget.data.WeatherRepository
 import com.anu.dashboardwidget.model.InstalledAppEntry
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.model.NotificationTextMatchMode
+import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.service.NotificationHub
 import com.anu.dashboardwidget.ui.DashboardAppTheme
 import com.anu.dashboardwidget.ui.ForecastSheetContent
@@ -268,8 +270,15 @@ class MainActivity : ComponentActivity() {
                             TAB_WIDGET -> WidgetSettingsTabContent(
                                 settings = settings,
                                 onUpdateSettings = { block ->
+                                    val prev = SettingsStore.ensureLoaded(this@MainActivity).settings
                                     SettingsStore.updateSettings(this@MainActivity, block)
-                                    DashboardWidgetUpdater.schedulePeriodicRefresh(this@MainActivity)
+                                    val next = SettingsStore.stateFlow.value.settings
+                                    if (prev.showWeatherSection != next.showWeatherSection ||
+                                        prev.showCalendarSection != next.showCalendarSection ||
+                                        prev.weatherUpdateIntervalMinutes != next.weatherUpdateIntervalMinutes
+                                    ) {
+                                        DashboardWidgetUpdater.schedulePeriodicRefresh(this@MainActivity)
+                                    }
                                     DashboardWidgetUpdater.requestNotificationsRefresh(this@MainActivity)
                                 },
                                 onExportBackup = {
@@ -343,7 +352,11 @@ class MainActivity : ComponentActivity() {
                             ForecastSheetContent(
                                 snapshot = snap,
                                 useFahrenheit = settings.useFahrenheit,
-                                isLightSurface = DashboardWidgetProvider.resolveIsLight(this@MainActivity, settings.themeMode),
+                                isLightSurface = when (settings.themeMode) {
+                                    WidgetThemeMode.LIGHT -> true
+                                    WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> false
+                                    WidgetThemeMode.SYSTEM -> !isSystemInDarkTheme()
+                                },
                                 onRefresh = {
                                     DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(this@MainActivity, forceWeather = true)
                                     showToast("Refreshing weather…")

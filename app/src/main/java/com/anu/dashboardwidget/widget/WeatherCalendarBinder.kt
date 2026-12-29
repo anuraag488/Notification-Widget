@@ -19,6 +19,70 @@ import com.anu.dashboardwidget.model.WidgetThemeMode
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
+internal object WidgetThemeColor {
+    fun setTextColor(
+        rv: RemoteViews,
+        viewId: Int,
+        mode: WidgetThemeMode,
+        isLight: Boolean,
+        lightColor: Int,
+        darkColor: Int
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (mode == WidgetThemeMode.SYSTEM) {
+                rv.setColorInt(viewId, "setTextColor", lightColor, darkColor)
+            } else {
+                val fixed = if (isLight) lightColor else darkColor
+                rv.setColorInt(viewId, "setTextColor", fixed, fixed)
+            }
+        } else {
+            rv.setTextColor(viewId, if (isLight) lightColor else darkColor)
+        }
+    }
+
+    fun setColorFilter(
+        rv: RemoteViews,
+        viewId: Int,
+        mode: WidgetThemeMode,
+        isLight: Boolean,
+        lightColor: Int,
+        darkColor: Int
+    ) {
+        val lightOpaque = lightColor or (0xFF shl 24)
+        val darkOpaque = darkColor or (0xFF shl 24)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (mode == WidgetThemeMode.SYSTEM) {
+                rv.setColorInt(viewId, "setColorFilter", lightOpaque, darkOpaque)
+            } else {
+                val fixed = if (isLight) lightOpaque else darkOpaque
+                rv.setColorInt(viewId, "setColorFilter", fixed, fixed)
+            }
+        } else {
+            rv.setInt(viewId, "setColorFilter", if (isLight) lightOpaque else darkOpaque)
+        }
+    }
+
+    fun setBackgroundColor(
+        rv: RemoteViews,
+        viewId: Int,
+        mode: WidgetThemeMode,
+        isLight: Boolean,
+        lightColor: Int,
+        darkColor: Int
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (mode == WidgetThemeMode.SYSTEM) {
+                rv.setColorInt(viewId, "setBackgroundColor", lightColor, darkColor)
+            } else {
+                val fixed = if (isLight) lightColor else darkColor
+                rv.setColorInt(viewId, "setBackgroundColor", fixed, fixed)
+            }
+        } else {
+            rv.setInt(viewId, "setBackgroundColor", if (isLight) lightColor else darkColor)
+        }
+    }
+}
+
 internal object WidgetCardDrawables {
     private fun snapRadius(dp: Int): Int = ((dp.coerceIn(0, 28) + 2) / 4) * 4
 
@@ -44,25 +108,52 @@ internal object WidgetCardDrawables {
         else -> R.drawable.widget_card_border_r28
     }
 
-    fun resolveCardFillArgb(
+    fun bottomBarSolid(radiusDp: Int): Int =
+        if (snapRadius(radiusDp) >= 28) R.drawable.widget_pill_solid else solidCard(radiusDp)
+
+    fun bottomBarBorder(radiusDp: Int): Int =
+        if (snapRadius(radiusDp) >= 28) R.drawable.widget_pill_border else notifBorder(radiusDp)
+
+    fun resolveLightCardFill(settings: DashboardSettings): Int =
+        settings.lightColors.cardBgColorArgb ?: 0xFFFFFFFF.toInt()
+
+    fun resolveDarkCardFill(settings: DashboardSettings): Int =
+        settings.darkColors.cardBgColorArgb
+            ?: if (settings.themeMode == WidgetThemeMode.AMOLED) 0xFF11141C.toInt() else 0xFF1E2534.toInt()
+
+    fun applyCardFill(
+        rv: RemoteViews,
+        viewId: Int,
+        radiusDp: Int,
         settings: DashboardSettings,
-        isLight: Boolean
-    ): Int {
-        val custom = settings.activeColors(isLight).cardBgColorArgb
-        if (custom != null) {
-            return (0xDB shl 24) or (custom and 0x00FFFFFF)
-        }
-        return when {
-            isLight -> 0xE6FFFFFF.toInt()
-            settings.themeMode == WidgetThemeMode.AMOLED -> 0xE611141C.toInt()
-            else -> 0xD91E2534.toInt()
-        }
+        isLight: Boolean,
+        alpha: Int = 0xE0
+    ) {
+        rv.setImageViewResource(viewId, solidCard(radiusDp))
+        WidgetThemeColor.setColorFilter(
+            rv = rv,
+            viewId = viewId,
+            mode = settings.themeMode,
+            isLight = isLight,
+            lightColor = resolveLightCardFill(settings),
+            darkColor = resolveDarkCardFill(settings)
+        )
+        rv.setInt(viewId, "setImageAlpha", alpha)
     }
 
-    fun applyCardFill(rv: RemoteViews, viewId: Int, radiusDp: Int, fillArgb: Int) {
+    fun applyTintedShape(
+        rv: RemoteViews,
+        viewId: Int,
+        radiusDp: Int,
+        mode: WidgetThemeMode,
+        isLight: Boolean,
+        lightColor: Int,
+        darkColor: Int,
+        alpha: Int
+    ) {
         rv.setImageViewResource(viewId, solidCard(radiusDp))
-        rv.setInt(viewId, "setColorFilter", fillArgb or (0xFF shl 24))
-        rv.setInt(viewId, "setImageAlpha", Color.alpha(fillArgb))
+        WidgetThemeColor.setColorFilter(rv, viewId, mode, isLight, lightColor, darkColor)
+        rv.setInt(viewId, "setImageAlpha", alpha)
     }
 }
 
@@ -87,6 +178,13 @@ internal object WidgetScaleHelper {
 }
 
 internal object WeatherCalendarBinder {
+
+    private const val LIGHT_PRIMARY = 0xFF0F172A.toInt()
+    private const val DARK_PRIMARY = 0xFFF8FAFC.toInt()
+    private const val LIGHT_SECONDARY = 0xFF334155.toInt()
+    private const val DARK_SECONDARY = 0xFFCBD5E1.toInt()
+    private const val LIGHT_MUTED = 0xFF64748B.toInt()
+    private const val DARK_MUTED = 0xFF94A3B8.toInt()
 
     fun buildOrderedWeatherInfoItems(
         snap: WeatherSnapshot,
@@ -126,26 +224,29 @@ internal object WeatherCalendarBinder {
         events: List<UpcomingCalendarEvent>,
         hasCalendarPerm: Boolean,
         isLight: Boolean,
+        is24h: Boolean = DateFormat.is24HourFormat(context),
         bindClick: (viewId: Int, intent: Intent, reqOffset: Int, isActivity: Boolean) -> Unit
     ) {
-        val scheme = settings.activeColors(isLight)
-        val defaultPrimary = if (isLight) 0xFF0F172A.toInt() else 0xFFF8FAFC.toInt()
-        val defaultSecondary = if (isLight) 0xFF334155.toInt() else 0xFFCBD5E1.toInt()
-        val defaultMuted = if (isLight) 0xFF64748B.toInt() else 0xFF94A3B8.toInt()
-        val dividerColor = if (isLight) 0x220F172A else 0x28FFFFFF
+        val mode = settings.themeMode
+        val lightScheme = settings.lightColors
+        val darkScheme = settings.darkColors
         val accentColor = settings.accentOption.colorArgb
 
-        val weatherTempColor = scheme.weatherTempColorArgb ?: defaultPrimary
-        val weatherInfoColor = scheme.weatherInfoColorArgb
-        val calendarDateColor = scheme.calendarDateColorArgb ?: defaultPrimary
-        val calendarEventColor = scheme.calendarEventColorArgb ?: defaultPrimary
-        val calendarTimeColor = scheme.calendarEventColorArgb?.let { (it and 0x00FFFFFF) or (0xBF shl 24) } ?: defaultMuted
+        val lTemp = lightScheme.weatherTempColorArgb ?: LIGHT_PRIMARY
+        val dTemp = darkScheme.weatherTempColorArgb ?: DARK_PRIMARY
+        val lInfo = lightScheme.weatherInfoColorArgb
+        val dInfo = darkScheme.weatherInfoColorArgb
+        val lCalDate = lightScheme.calendarDateColorArgb ?: LIGHT_PRIMARY
+        val dCalDate = darkScheme.calendarDateColorArgb ?: DARK_PRIMARY
+        val lCalEvent = lightScheme.calendarEventColorArgb ?: LIGHT_PRIMARY
+        val dCalEvent = darkScheme.calendarEventColorArgb ?: DARK_PRIMARY
+        val lCalTime = lightScheme.calendarEventColorArgb?.let { (it and 0x00FFFFFF) or (0xBF shl 24) } ?: LIGHT_MUTED
+        val dCalTime = darkScheme.calendarEventColorArgb?.let { (it and 0x00FFFFFF) or (0xBF shl 24) } ?: DARK_MUTED
 
-        val cardFillArgb = WidgetCardDrawables.resolveCardFillArgb(settings, isLight)
-        WidgetCardDrawables.applyCardFill(rv, R.id.wc_card_bg, settings.cardCornerRadiusDp, cardFillArgb)
+        // Card fill & border (natively theme-reactive on SYSTEM mode!)
+        WidgetCardDrawables.applyCardFill(rv, R.id.wc_card_bg, settings.cardCornerRadiusDp, settings, isLight)
         rv.setImageViewResource(R.id.wc_card_border, WidgetCardDrawables.notifBorder(settings.cardCornerRadiusDp))
-        val wcBorderColor = if (isLight) 0xFF0F172A.toInt() else 0xFFFFFFFF.toInt()
-        rv.setInt(R.id.wc_card_border, "setColorFilter", wcBorderColor)
+        WidgetThemeColor.setColorFilter(rv, R.id.wc_card_border, mode, isLight, LIGHT_PRIMARY, Color.WHITE)
         rv.setInt(R.id.wc_card_border, "setImageAlpha", 0x33)
 
         val showWeather = settings.showWeatherSection
@@ -153,7 +254,7 @@ internal object WeatherCalendarBinder {
         rv.setViewVisibility(R.id.wc_weather_pane, if (showWeather) View.VISIBLE else View.GONE)
         rv.setViewVisibility(R.id.wc_calendar_pane, if (showCalendar) View.VISIBLE else View.GONE)
         rv.setViewVisibility(R.id.wc_vertical_divider, if (showWeather && showCalendar) View.VISIBLE else View.GONE)
-        rv.setInt(R.id.wc_vertical_divider, "setBackgroundColor", dividerColor)
+        WidgetThemeColor.setBackgroundColor(rv, R.id.wc_vertical_divider, mode, isLight, 0x220F172A, 0x28FFFFFF)
 
         // Left Pane: Weather
         if (showWeather) {
@@ -169,9 +270,9 @@ internal object WeatherCalendarBinder {
                 R.id.wc_weather_line4
             )
 
-            rv.setTextColor(R.id.wc_weather_location, weatherInfoColor ?: defaultMuted)
-            rv.setTextColor(R.id.wc_weather_temp, weatherTempColor)
-            rv.setInt(R.id.wc_btn_refresh, "setColorFilter", weatherInfoColor ?: defaultMuted)
+            WidgetThemeColor.setTextColor(rv, R.id.wc_weather_location, mode, isLight, lInfo ?: LIGHT_MUTED, dInfo ?: DARK_MUTED)
+            WidgetThemeColor.setTextColor(rv, R.id.wc_weather_temp, mode, isLight, lTemp, dTemp)
+            WidgetThemeColor.setColorFilter(rv, R.id.wc_btn_refresh, mode, isLight, lInfo ?: LIGHT_MUTED, dInfo ?: DARK_MUTED)
 
             WidgetScaleHelper.setTextSp(rv, R.id.wc_weather_location, infoSp)
             WidgetScaleHelper.setTextSp(rv, R.id.wc_weather_temp, tempSp)
@@ -211,12 +312,17 @@ internal object WeatherCalendarBinder {
                         val (isCondition, lineText) = entry
                         rv.setViewVisibility(lineIds[i], View.VISIBLE)
                         rv.setTextViewText(lineIds[i], lineText)
-                        val color = weatherInfoColor ?: when {
-                            isCondition -> defaultPrimary
-                            i == 0 -> defaultSecondary
-                            else -> defaultMuted
+                        val lc = lInfo ?: when {
+                            isCondition -> LIGHT_PRIMARY
+                            i == 0 -> LIGHT_SECONDARY
+                            else -> LIGHT_MUTED
                         }
-                        rv.setTextColor(lineIds[i], color)
+                        val dc = dInfo ?: when {
+                            isCondition -> DARK_PRIMARY
+                            i == 0 -> DARK_SECONDARY
+                            else -> DARK_MUTED
+                        }
+                        WidgetThemeColor.setTextColor(rv, lineIds[i], mode, isLight, lc, dc)
                         WidgetScaleHelper.setTextSp(rv, lineIds[i], if (isCondition) infoSp else subInfoSp)
                     } else {
                         rv.setViewVisibility(lineIds[i], View.GONE)
@@ -239,7 +345,7 @@ internal object WeatherCalendarBinder {
                 }
                 rv.setViewVisibility(R.id.wc_weather_line0, View.VISIBLE)
                 rv.setTextViewText(R.id.wc_weather_line0, hint)
-                rv.setTextColor(R.id.wc_weather_line0, weatherInfoColor ?: defaultPrimary)
+                WidgetThemeColor.setTextColor(rv, R.id.wc_weather_line0, mode, isLight, lInfo ?: LIGHT_PRIMARY, dInfo ?: DARK_PRIMARY)
                 WidgetScaleHelper.setTextSp(rv, R.id.wc_weather_line0, infoSp)
                 for (i in 1 until lineIds.size) {
                     rv.setViewVisibility(lineIds[i], View.GONE)
@@ -264,9 +370,13 @@ internal object WeatherCalendarBinder {
             val calTimeSp = (calEventSp - 1f).coerceAtLeast(8f)
             val calIconDp = settings.calendarIconSizeDp.toFloat()
 
-            rv.setInt(R.id.wc_cal_icon, "setColorFilter", scheme.calendarDateColorArgb ?: accentColor)
+            WidgetThemeColor.setColorFilter(
+                rv, R.id.wc_cal_icon, mode, isLight,
+                lightScheme.calendarDateColorArgb ?: accentColor,
+                darkScheme.calendarDateColorArgb ?: accentColor
+            )
             rv.setTextViewText(R.id.wc_cal_date, CalendarRepository.formatDayMonthDay(LocalDate.now()))
-            rv.setTextColor(R.id.wc_cal_date, calendarDateColor)
+            WidgetThemeColor.setTextColor(rv, R.id.wc_cal_date, mode, isLight, lCalDate, dCalDate)
 
             WidgetScaleHelper.setSquareDp(rv, R.id.wc_cal_icon, calIconDp)
             WidgetScaleHelper.setTextSp(rv, R.id.wc_cal_date, calDateSp)
@@ -274,7 +384,7 @@ internal object WeatherCalendarBinder {
 
             rv.setViewVisibility(R.id.wc_cal_refresh, if (!showWeather) View.VISIBLE else View.GONE)
             if (!showWeather) {
-                rv.setInt(R.id.wc_cal_refresh, "setColorFilter", defaultMuted)
+                WidgetThemeColor.setColorFilter(rv, R.id.wc_cal_refresh, mode, isLight, LIGHT_MUTED, DARK_MUTED)
                 WidgetScaleHelper.setSquareDp(rv, R.id.wc_cal_refresh, (calIconDp * 1.4f).coerceIn(18f, 32f))
                 bindClick(
                     R.id.wc_cal_refresh,
@@ -294,7 +404,6 @@ internal object WeatherCalendarBinder {
                 true
             )
 
-            val is24h = DateFormat.is24HourFormat(context)
             val useCompact = showWeather
             val rowIds = intArrayOf(R.id.wc_cal_row_0, R.id.wc_cal_row_1, R.id.wc_cal_row_2, R.id.wc_cal_row_3)
             val barIds = intArrayOf(R.id.wc_cal_bar_0, R.id.wc_cal_bar_1, R.id.wc_cal_bar_2, R.id.wc_cal_bar_3)
@@ -308,14 +417,14 @@ internal object WeatherCalendarBinder {
                     val barColor = if (ev.displayColor != 0) (ev.displayColor or (0xFF shl 24)) else accentColor
                     rv.setInt(barIds[i], "setColorFilter", barColor)
                     rv.setTextViewText(titleIds[i], ev.title)
-                    rv.setTextColor(titleIds[i], calendarEventColor)
+                    WidgetThemeColor.setTextColor(rv, titleIds[i], mode, isLight, lCalEvent, dCalEvent)
                     val sched = if (useCompact) {
                         CalendarRepository.formatCompactEventSchedule(ev, is24h)
                     } else {
                         CalendarRepository.formatEventSchedule(ev, is24h)
                     }
                     rv.setTextViewText(timeIds[i], sched)
-                    rv.setTextColor(timeIds[i], calendarTimeColor)
+                    WidgetThemeColor.setTextColor(rv, timeIds[i], mode, isLight, lCalTime, dCalTime)
 
                     WidgetScaleHelper.setHeightDp(rv, barIds[i], (calEventSp + 2f).coerceIn(10f, 24f))
                     WidgetScaleHelper.setTextSp(rv, titleIds[i], calEventSp)
@@ -339,7 +448,7 @@ internal object WeatherCalendarBinder {
 
             if (events.isEmpty()) {
                 rv.setViewVisibility(R.id.wc_cal_empty, View.VISIBLE)
-                rv.setTextColor(R.id.wc_cal_empty, calendarTimeColor)
+                WidgetThemeColor.setTextColor(rv, R.id.wc_cal_empty, mode, isLight, lCalTime, dCalTime)
                 rv.setTextViewText(
                     R.id.wc_cal_empty,
                     if (hasCalendarPerm) "No upcoming events" else "Tap to allow Calendar access"

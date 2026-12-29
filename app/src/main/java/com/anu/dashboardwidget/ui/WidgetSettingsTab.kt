@@ -64,6 +64,7 @@ private enum class ColorTarget(
     NOTIF_BODY("Body Color", false),
     NOTIF_META("App Name & Time Color", false),
     NOTIF_ACTION_TEXT("Action Button & Media Icon Color", false),
+    MORE_NOTIFS("\"N more\" Text Color", false),
     BOTTOM_BAR_ICONS("History & Settings Icons Color", false);
 
     fun read(settings: DashboardSettings, forLight: Boolean): Int? {
@@ -80,6 +81,7 @@ private enum class ColorTarget(
             NOTIF_BODY -> s.notifBodyColorArgb
             NOTIF_META -> s.notifMetaColorArgb
             NOTIF_ACTION_TEXT -> s.notifActionTextColorArgb
+            MORE_NOTIFS -> s.moreNotifsColorArgb
             BOTTOM_BAR_ICONS -> s.bottomBarColorArgb
         }
     }
@@ -98,6 +100,7 @@ private enum class ColorTarget(
                 NOTIF_BODY -> copy(notifBodyColorArgb = value)
                 NOTIF_META -> copy(notifMetaColorArgb = value)
                 NOTIF_ACTION_TEXT -> copy(notifActionTextColorArgb = value)
+                MORE_NOTIFS -> copy(moreNotifsColorArgb = value)
                 BOTTOM_BAR_ICONS -> copy(bottomBarColorArgb = value)
             }
         }
@@ -502,6 +505,21 @@ fun WidgetSettingsTabContent(
                     onValueChange = { onUpdateSettings { copy(notifBigPictureHeightDp = it.roundToInt()) } },
                     onReset = { onUpdateSettings { copy(notifBigPictureHeightDp = DashboardDefaults.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP) } }
                 )
+                SizeSliderRow(
+                    label = "\"N more\" Text Size",
+                    valueText = "${settings.moreNotifsTextSp}sp",
+                    value = settings.moreNotifsTextSp.toFloat(),
+                    defaultValue = DashboardDefaults.DEFAULT_MORE_NOTIFS_SP.toFloat(),
+                    range = 8f..20f,
+                    onValueChange = { onUpdateSettings { copy(moreNotifsTextSp = it.roundToInt()) } },
+                    onReset = { onUpdateSettings { copy(moreNotifsTextSp = DashboardDefaults.DEFAULT_MORE_NOTIFS_SP) } }
+                )
+                DualColorSettingRow(
+                    target = ColorTarget.MORE_NOTIFS,
+                    settings = settings,
+                    onEdit = { activeColorDialog = ColorTarget.MORE_NOTIFS },
+                    onReset = { onUpdateSettings { ColorTarget.MORE_NOTIFS.write(ColorTarget.MORE_NOTIFS.write(this, false, null), true, null) } }
+                )
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
@@ -554,6 +572,22 @@ fun WidgetSettingsTabContent(
                     range = 12f..34f,
                     onValueChange = { onUpdateSettings { copy(bottomBarIconSizeDp = it.roundToInt()) } },
                     onReset = { onUpdateSettings { copy(bottomBarIconSizeDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP) } }
+                )
+                SizeSliderRow(
+                    label = "Bottom Bar Corner Radius",
+                    valueText = if (settings.bottomBarCornerRadiusDp >= 28) "Pill" else "${settings.bottomBarCornerRadiusDp}dp",
+                    value = settings.bottomBarCornerRadiusDp.toFloat(),
+                    defaultValue = DashboardDefaults.DEFAULT_BOTTOM_BAR_CORNER_DP.toFloat(),
+                    range = DashboardDefaults.MIN_CARD_CORNER_DP.toFloat()..DashboardDefaults.MAX_CARD_CORNER_DP.toFloat(),
+                    steps = ((DashboardDefaults.MAX_CARD_CORNER_DP - DashboardDefaults.MIN_CARD_CORNER_DP) / 4) - 1,
+                    onValueChange = { v ->
+                        val snapped = ((v / 4f).roundToInt() * 4).coerceIn(
+                            DashboardDefaults.MIN_CARD_CORNER_DP,
+                            DashboardDefaults.MAX_CARD_CORNER_DP
+                        )
+                        onUpdateSettings { copy(bottomBarCornerRadiusDp = snapped) }
+                    },
+                    onReset = { onUpdateSettings { copy(bottomBarCornerRadiusDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_CORNER_DP) } }
                 )
             }
         }

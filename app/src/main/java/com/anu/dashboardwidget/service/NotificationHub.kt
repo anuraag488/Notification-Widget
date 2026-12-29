@@ -171,9 +171,6 @@ object NotificationHub {
         return computed
     }
 
-    fun visibleNotificationsForWidget(context: Context): List<ActiveNotificationItem> =
-        widgetNotificationBatch(context).visible
-
     fun findNotificationByKey(key: String): ActiveNotificationItem? =
         _notifications.value.firstOrNull { it.key == key }
 

@@ -81,7 +81,6 @@ internal fun DualThemeColorDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Interactive Dark / Light Selector Cards inside the same dialog
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -104,8 +103,8 @@ internal fun DualThemeColorDialog(
                     )
                 }
 
-                // Visual HSV Color Picker (2D Saturation x Value panel + Rainbow Hue slider)
                 HsvVisualColorPicker(
+                    slotKey = "$title:$editingLight",
                     selectedColorArgb = activeColor,
                     fallbackColorArgb = if (editingLight) 0xFF0F172A.toInt() else 0xFFF8FAFC.toInt(),
                     presets = presets,
@@ -195,21 +194,36 @@ private fun ThemeModeSlotCard(
 
 @Composable
 private fun HsvVisualColorPicker(
+    slotKey: String,
     selectedColorArgb: Int?,
     fallbackColorArgb: Int,
     presets: List<Int>,
     onColorSelected: (Int?) -> Unit
 ) {
-    val initialHsv = remember(selectedColorArgb, fallbackColorArgb) {
+    // Key HSV state on slotKey only so dragging through black/white never resets Hue to 0 (red)
+    val seedHsv = remember(slotKey) {
         FloatArray(3).also { AndroidColor.colorToHSV(selectedColorArgb ?: fallbackColorArgb, it) }
     }
-    var hue by remember(selectedColorArgb) { mutableFloatStateOf(initialHsv[0]) }
-    var sat by remember(selectedColorArgb) { mutableFloatStateOf(initialHsv[1]) }
-    var value by remember(selectedColorArgb) { mutableFloatStateOf(initialHsv[2]) }
-    var hexText by remember(selectedColorArgb) {
-        mutableStateOf(
-            selectedColorArgb?.let { String.format("#%06X", it and 0x00FFFFFF) }.orEmpty()
-        )
+    var hue by remember(slotKey) { mutableFloatStateOf(seedHsv[0]) }
+    var sat by remember(slotKey) { mutableFloatStateOf(seedHsv[1]) }
+    var value by remember(slotKey) { mutableFloatStateOf(seedHsv[2]) }
+    var hexText by remember(slotKey) {
+        mutableStateOf(selectedColorArgb?.let { String.format("#%06X", it and 0x00FFFFFF) }.orEmpty())
+    }
+
+    fun applyExternalColor(argb: Int?) {
+        if (argb == null) {
+            hexText = ""
+            onColorSelected(null)
+        } else {
+            val hsv = FloatArray(3)
+            AndroidColor.colorToHSV(argb, hsv)
+            if (hsv[1] > 0.01f && hsv[2] > 0.01f) hue = hsv[0]
+            sat = hsv[1]
+            value = hsv[2]
+            hexText = String.format("#%06X", argb and 0x00FFFFFF)
+            onColorSelected(argb)
+        }
     }
 
     fun emitHsv(h: Float, s: Float, v: Float) {
@@ -243,14 +257,14 @@ private fun HsvVisualColorPicker(
                 .height(150.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                .pointerInput(hue) {
+                .pointerInput(slotKey) {
                     detectTapGestures { offset ->
                         val newS = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                         val newV = 1f - (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
                         emitHsv(hue, newS, newV)
                     }
                 }
-                .pointerInput(hue) {
+                .pointerInput(slotKey) {
                     detectDragGestures { change, _ ->
                         change.consume()
                         val pos = change.position
@@ -287,13 +301,13 @@ private fun HsvVisualColorPicker(
                 .height(26.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
-                .pointerInput(sat, value) {
+                .pointerInput(slotKey) {
                     detectTapGestures { offset ->
                         val newH = ((offset.x / size.width.coerceAtLeast(1)) * 360f).coerceIn(0f, 360f)
                         emitHsv(newH, sat.coerceAtLeast(0.15f), value.coerceAtLeast(0.20f))
                     }
                 }
-                .pointerInput(sat, value) {
+                .pointerInput(slotKey) {
                     detectDragGestures { change, _ ->
                         change.consume()
                         val newH = ((change.position.x / size.width.coerceAtLeast(1)) * 360f).coerceIn(0f, 360f)
@@ -333,7 +347,7 @@ private fun HsvVisualColorPicker(
                         color = if (isAuto) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                         shape = RoundedCornerShape(999.dp)
                     )
-                    .clickable { onColorSelected(null) }
+                    .clickable { applyExternalColor(null) }
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(
@@ -354,7 +368,7 @@ private fun HsvVisualColorPicker(
                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                             shape = CircleShape
                         )
-                        .clickable { onColorSelected(argb) }
+                        .clickable { applyExternalColor(argb) }
                 )
             }
         }
@@ -380,7 +394,7 @@ private fun HsvVisualColorPicker(
                 onValueChange = { input ->
                     val cleaned = input.uppercase().filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }.take(7)
                     hexText = cleaned
-                    parseHexColorOrNull(cleaned)?.let { onColorSelected(it) }
+                    parseHexColorOrNull(cleaned)?.let { applyExternalColor(it) }
                 },
                 label = { Text("Hex (#RRGGBB)") },
                 placeholder = { Text("Auto") },

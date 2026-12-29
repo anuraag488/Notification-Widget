@@ -10,6 +10,7 @@ import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import android.text.format.DateFormat
 import androidx.core.content.ContextCompat
 import com.anu.dashboardwidget.core.AppJson
@@ -36,6 +37,9 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 
 private data class ResolvedCoords(
@@ -488,20 +492,52 @@ object WeatherRepository {
         return ResolvedCoords(lat, lon, label)
     }
 
-    @Suppress("DEPRECATION")
     private fun forwardGeocodeAndroid(context: Context, query: String): ResolvedCoords? = runCatching {
         if (!Geocoder.isPresent()) return@runCatching null
-        val list = Geocoder(context, Locale.getDefault()).getFromLocationName(query, 1)
-        val addr = list?.firstOrNull() ?: return@runCatching null
+        val geocoder = Geocoder(context, Locale.getDefault())
+        val addr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val result = AtomicReference<android.location.Address?>(null)
+            val latch = CountDownLatch(1)
+            geocoder.getFromLocationName(query, 1, object : Geocoder.GeocodeListener {
+                override fun onGeocode(addresses: MutableList<android.location.Address>) {
+                    result.set(addresses.firstOrNull())
+                    latch.countDown()
+                }
+                override fun onError(errorMessage: String?) {
+                    latch.countDown()
+                }
+            })
+            latch.await(4, TimeUnit.SECONDS)
+            result.get()
+        } else {
+            @Suppress("DEPRECATION")
+            geocoder.getFromLocationName(query, 1)?.firstOrNull()
+        } ?: return@runCatching null
         val label = addr.locality ?: addr.subAdminArea ?: addr.adminArea ?: query
         ResolvedCoords(addr.latitude, addr.longitude, label)
     }.getOrNull()
 
-    @Suppress("DEPRECATION")
     private fun reverseGeocodeAndroid(context: Context, lat: Double, lon: Double): String? = runCatching {
         if (!Geocoder.isPresent()) return@runCatching null
-        val addr = Geocoder(context, Locale.getDefault()).getFromLocation(lat, lon, 1)?.firstOrNull()
-            ?: return@runCatching null
+        val geocoder = Geocoder(context, Locale.getDefault())
+        val addr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val result = AtomicReference<android.location.Address?>(null)
+            val latch = CountDownLatch(1)
+            geocoder.getFromLocation(lat, lon, 1, object : Geocoder.GeocodeListener {
+                override fun onGeocode(addresses: MutableList<android.location.Address>) {
+                    result.set(addresses.firstOrNull())
+                    latch.countDown()
+                }
+                override fun onError(errorMessage: String?) {
+                    latch.countDown()
+                }
+            })
+            latch.await(4, TimeUnit.SECONDS)
+            result.get()
+        } else {
+            @Suppress("DEPRECATION")
+            geocoder.getFromLocation(lat, lon, 1)?.firstOrNull()
+        } ?: return@runCatching null
         addr.locality ?: addr.subAdminArea ?: addr.adminArea
     }.getOrNull()
 

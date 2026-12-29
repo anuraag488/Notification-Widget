@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,7 +61,7 @@ import com.anu.dashboardwidget.model.QuickPillPosition
 import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import com.anu.dashboardwidget.model.WeatherProviderOption
 import com.anu.dashboardwidget.model.WeatherUiState
-import com.anu.dashboardwidget.widget.DashboardWidgetProvider
+import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.widget.WeatherCalendarBinder
 import com.anu.dashboardwidget.widget.WeatherIconRenderer
 import java.time.LocalDate
@@ -174,7 +175,12 @@ fun OverviewTabContent(
                 }
             }
 
-            val isLightPreview = DashboardWidgetProvider.resolveIsLight(context, settings.themeMode)
+            val systemDark = isSystemInDarkTheme()
+            val isLightPreview = when (settings.themeMode) {
+                WidgetThemeMode.LIGHT -> true
+                WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> false
+                WidgetThemeMode.SYSTEM -> !systemDark
+            }
             val scheme = settings.activeColors(isLightPreview)
             val cardCorner = settings.cardCornerRadiusDp.dp
             val redAccent = if (isLightPreview) Color(0xFFDC2626) else Color(0xFFF87171)
@@ -486,10 +492,11 @@ fun OverviewTabContent(
                     }
 
                     if (hiddenNotificationCount > 0) {
+                        val moreColor = scheme.moreNotifsColorArgb?.let { Color(it) } ?: notifMetaColor
                         Text(
                             text = "$hiddenNotificationCount more notification${if (hiddenNotificationCount == 1) "" else "s"}",
-                            fontSize = (settings.notifMetaTextSp + 1).sp,
-                            color = notifMetaColor,
+                            fontSize = settings.moreNotifsTextSp.sp,
+                            color = moreColor,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         )
@@ -502,11 +509,14 @@ fun OverviewTabContent(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
+                val barShape = RoundedCornerShape(
+                    if (settings.bottomBarCornerRadiusDp >= 28) 999.dp else settings.bottomBarCornerRadiusDp.dp
+                )
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(barShape)
                         .background(previewBarBg)
-                        .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                        .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), barShape)
                         .padding(horizontal = 14.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -833,7 +843,7 @@ private fun PermissionRow(
             Icon(
                 painterResource(R.drawable.ic_check),
                 contentDescription = "Granted",
-                tint = Color(0xFF10B981),
+                tint = if (isSystemInDarkTheme()) Color(0xFF34D399) else Color(0xFF059669),
                 modifier = Modifier.size(22.dp)
             )
         } else {
