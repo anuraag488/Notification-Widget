@@ -3,19 +3,21 @@ package com.anu.dashboardwidget.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.text.format.DateFormat
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,8 +38,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +82,8 @@ fun HistoryTabContent(
     var search by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(HistoryFilter.ALL) }
     var confirmClearAll by remember { mutableStateOf(false) }
+    var compactMode by rememberSaveable { mutableStateOf(false) }
+    val expandedIds = remember { mutableStateMapOf<String, Boolean>() }
 
     val filteredHistory = remember(entries, search, filter) {
         val q = search.trim()
@@ -129,8 +135,17 @@ fun HistoryTabContent(
             Text(
                 text = if (historyEnabled) "History (${entries.size})" else "History (Paused)",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+            TextButton(onClick = {
+                compactMode = !compactMode
+                expandedIds.clear()
+            }) {
+                Text(if (compactMode) "Full Text" else "Compact")
+            }
             if (entries.isNotEmpty() && filter != HistoryFilter.SNOOZED) {
                 TextButton(onClick = { confirmClearAll = true }) {
                     Text("Clear All", color = MaterialTheme.colorScheme.error)
@@ -183,12 +198,21 @@ fun HistoryTabContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filteredSnoozed, key = { it.key }) { s ->
+                        val isExpanded = !compactMode || expandedIds[s.key] == true
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(MaterialTheme.colorScheme.surface)
                                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                .then(
+                                    if (compactMode) {
+                                        Modifier.clickable { expandedIds[s.key] = !(expandedIds[s.key] == true) }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .animateContentSize()
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -203,7 +227,7 @@ fun HistoryTabContent(
                                     text = s.title,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
+                                    maxLines = if (isExpanded) Int.MAX_VALUE else 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 if (s.text.isNotBlank()) {
@@ -211,7 +235,7 @@ fun HistoryTabContent(
                                         text = s.text,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
+                                        maxLines = if (isExpanded) Int.MAX_VALUE else 3,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
@@ -243,12 +267,23 @@ fun HistoryTabContent(
                     val otp = remember(entry.title, entry.text) {
                         NotificationRuleEngine.extractOtpCode(entry.title, entry.text)
                     }
+                    val isExpanded = !compactMode || expandedIds[entry.id] == true
+                    var bodyOverflows by remember(entry.id, compactMode) { mutableStateOf(false) }
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.surface)
                             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                            .then(
+                                if (compactMode) {
+                                    Modifier.clickable { expandedIds[entry.id] = !(expandedIds[entry.id] == true) }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .animateContentSize()
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -272,10 +307,35 @@ fun HistoryTabContent(
                             )
                         }
                         if (entry.title.isNotBlank()) {
-                            Text(entry.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = entry.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = if (isExpanded) Int.MAX_VALUE else 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         if (entry.text.isNotBlank()) {
-                            Text(entry.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = entry.text,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = if (isExpanded) Int.MAX_VALUE else 3,
+                                overflow = TextOverflow.Ellipsis,
+                                onTextLayout = { layout ->
+                                    if (!isExpanded) {
+                                        bodyOverflows = layout.hasVisualOverflow
+                                    }
+                                }
+                            )
+                            if (compactMode && (bodyOverflows || expandedIds[entry.id] == true)) {
+                                Text(
+                                    text = if (isExpanded) "Show less" else "Show more",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                         if (!entry.matchedRuleName.isNullOrBlank()) {
                             Text(

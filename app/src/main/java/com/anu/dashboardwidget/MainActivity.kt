@@ -158,6 +158,7 @@ class MainActivity : ComponentActivity() {
             var showForecastSheet by remember { mutableStateOf(false) }
             var ruleSeedFromHistory by remember { mutableStateOf<NotificationRule?>(null) }
             var installedApps by remember { mutableStateOf(cachedInstalledApps.orEmpty()) }
+            var appLoadRequestTick by remember { mutableIntStateOf(0) }
 
             LaunchedEffect(Unit) {
                 val hasWidgets = DashboardWidgetUpdater.hasActiveWidgets(applicationContext)
@@ -171,10 +172,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(selectedTab) {
-                if (selectedTab == TAB_RULES && installedApps.isEmpty()) {
-                    val loaded = withContext(Dispatchers.IO) { loadInstalledApps() }
-                    cachedInstalledApps = loaded
+            LaunchedEffect(selectedTab, appLoadRequestTick) {
+                val needsApps = selectedTab == TAB_RULES ||
+                    (selectedTab == TAB_WIDGET && (appLoadRequestTick > 0 || settings.excludedPackages.isNotEmpty()))
+                if (needsApps && installedApps.isEmpty()) {
+                    val loaded = withContext(Dispatchers.IO) { loadInstalledAppsCached(applicationContext) }
                     installedApps = loaded
                 }
             }
@@ -297,6 +299,9 @@ class MainActivity : ComponentActivity() {
                             TAB_WIDGET -> WidgetSettingsTabContent(
                                 settings = settings,
                                 onUpdateSettings = { block -> applySettingsUpdate(debounceWidgetRedraw = true, block = block) },
+                                installedApps = installedApps,
+                                activeNotifications = rawNotifications,
+                                onRequestLoadInstalledApps = { appLoadRequestTick++ },
                                 onExportBackup = {
                                     exportBackupLauncher.launch(BackupManager.suggestedFileName())
                                 },
@@ -418,28 +423,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun loadInstalledApps(): List<InstalledAppEntry> {
-        val pm = packageManager
-        val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val resolved = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(0L))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.queryIntentActivities(mainIntent, 0)
-            }
-        }.getOrDefault(emptyList())
-        return resolved
-            .mapNotNull { ri ->
-                val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
-                if (pkg == packageName) return@mapNotNull null
-                val label = ri.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
-                InstalledAppEntry(pkg, label)
-            }
-            .distinctBy { it.packageName }
-            .sortedBy { it.label.lowercase() }
-    }
-
     private fun showToast(msg: String) {
         Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
     }
@@ -450,6 +433,33 @@ class MainActivity : ComponentActivity() {
 
         fun clearInstalledAppsCache() {
             cachedInstalledApps = null
+        }
+
+        fun loadInstalledAppsCached(context: Context): List<InstalledAppEntry> {
+            cachedInstalledApps?.let { return it }
+            val appCtx = context.applicationContext
+            val pm = appCtx.packageManager
+            val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val resolved = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(0L))
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.queryIntentActivities(mainIntent, 0)
+                }
+            }.getOrDefault(emptyList())
+            val selfPkg = appCtx.packageName
+            val list = resolved
+                .mapNotNull { ri ->
+                    val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
+                    if (pkg == selfPkg) return@mapNotNull null
+                    val label = ri.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
+                    InstalledAppEntry(pkg, label)
+                }
+                .distinctBy { it.packageName }
+                .sortedBy { it.label.lowercase() }
+            cachedInstalledApps = list
+            return list
         }
 
         const val EXTRA_TAB = "extra_tab"

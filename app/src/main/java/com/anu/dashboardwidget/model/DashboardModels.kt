@@ -128,6 +128,7 @@ object DashboardDefaults {
     const val MIN_CARD_CORNER_DP = 0
     const val MAX_CARD_CORNER_DP = 28
     const val DEFAULT_CARD_CORNER_DP = 12
+    const val DEFAULT_CARD_OPACITY_PERCENT = 88
     const val DEFAULT_HIGHLIGHT_COLOR_ARGB: Int = 0xFF5B9BFF.toInt()
 
     // Individual text size defaults (sp)
@@ -341,6 +342,7 @@ data class DashboardSettings(
     val quickPillPosition: QuickPillPosition = QuickPillPosition.RIGHT,
     val showWidgetBackground: Boolean = true,
     val backgroundOpacityPercent: Int = 82,
+    val cardOpacityPercent: Int = DashboardDefaults.DEFAULT_CARD_OPACITY_PERCENT,
     val cornerRadiusDp: Int = 20,
     val cardCornerRadiusDp: Int = DashboardDefaults.DEFAULT_CARD_CORNER_DP,
     val showWidgetBorder: Boolean = true,
@@ -428,6 +430,7 @@ data class DashboardSettings(
             DashboardDefaults.MAX_HISTORY_LIMIT
         ),
         backgroundOpacityPercent = backgroundOpacityPercent.coerceIn(0, 100),
+        cardOpacityPercent = cardOpacityPercent.coerceIn(0, 100),
         cornerRadiusDp = cornerRadiusDp.coerceIn(0, 32),
         cardCornerRadiusDp = cardCornerRadiusDp.coerceIn(
             DashboardDefaults.MIN_CARD_CORNER_DP,

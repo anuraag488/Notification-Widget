@@ -17,15 +17,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.dashboardwidget.data.SettingsStore
+import com.anu.dashboardwidget.model.InstalledAppEntry
+import com.anu.dashboardwidget.service.NotificationHub
 import com.anu.dashboardwidget.ui.DashboardAppTheme
 import com.anu.dashboardwidget.ui.WidgetSettingsTabContent
 import com.anu.dashboardwidget.widget.DashboardWidgetProvider
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class WidgetConfigActivity : ComponentActivity() {
 
@@ -51,6 +60,17 @@ class WidgetConfigActivity : ComponentActivity() {
         setContent {
             val persisted by SettingsStore.stateFlow.collectAsStateWithLifecycle()
             val settings = persisted.settings
+            val rawNotifications by NotificationHub.notifications.collectAsStateWithLifecycle()
+            var installedApps by remember { mutableStateOf<List<InstalledAppEntry>>(emptyList()) }
+            var appLoadTick by remember { mutableIntStateOf(0) }
+
+            LaunchedEffect(appLoadTick, settings.excludedPackages.isNotEmpty()) {
+                if ((appLoadTick > 0 || settings.excludedPackages.isNotEmpty()) && installedApps.isEmpty()) {
+                    installedApps = withContext(Dispatchers.IO) {
+                        MainActivity.loadInstalledAppsCached(applicationContext)
+                    }
+                }
+            }
 
             DashboardAppTheme(themeMode = settings.themeMode, accent = settings.accentOption) {
                 Scaffold(
@@ -81,7 +101,10 @@ class WidgetConfigActivity : ComponentActivity() {
                                 SettingsStore.updateSettings(appCtx, block)
                                 val next = SettingsStore.stateFlow.value.settings
                                 DashboardWidgetUpdater.onSettingsUpdated(appCtx, prev, next)
-                            }
+                            },
+                            installedApps = installedApps,
+                            activeNotifications = rawNotifications,
+                            onRequestLoadInstalledApps = { appLoadTick++ }
                         )
                     }
                 }

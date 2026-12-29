@@ -190,7 +190,7 @@ private fun NotificationCardPreviewSection(settings: DashboardSettings) {
     val emptyColor = scheme.emptyNotifsColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF64748B) else Color(0xFF94A3B8)
     val cardFillColor = (scheme.cardBgColorArgb?.let { Color(it) }
         ?: if (isLight) Color.White else if (settings.themeMode == WidgetThemeMode.AMOLED) Color(0xFF11141C) else Color(0xFF1E2534))
-        .copy(alpha = 0xE0 / 255f)
+        .copy(alpha = settings.cardOpacityPercent.coerceIn(0, 100) / 100f)
 
     val widgetBaseBg = scheme.widgetBgColorArgb?.let { Color(it) }
         ?: if (isLight) Color(0xFFF4F7FC) else if (settings.themeMode == WidgetThemeMode.AMOLED) Color.Black else Color(0xFF141822)

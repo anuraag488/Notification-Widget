@@ -136,13 +136,16 @@ internal object WidgetCardDrawables {
         settings.darkColors.cardBgColorArgb
             ?: if (settings.themeMode == WidgetThemeMode.AMOLED) 0xFF11141C.toInt() else 0xFF1E2534.toInt()
 
+    fun cardAlpha(settings: DashboardSettings): Int =
+        ((settings.cardOpacityPercent.coerceIn(0, 100) / 100f) * 255f).roundToInt().coerceIn(0, 255)
+
     fun applyCardFill(
         rv: RemoteViews,
         viewId: Int,
         radiusDp: Int,
         settings: DashboardSettings,
         isLight: Boolean,
-        alpha: Int = 0xE0
+        alpha: Int = cardAlpha(settings)
     ) {
         rv.setImageViewResource(viewId, solidCard(radiusDp))
         WidgetThemeColor.setColorFilter(
