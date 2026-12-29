@@ -12,7 +12,6 @@ import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import com.anu.dashboardwidget.DirectReplyActivity
-import com.anu.dashboardwidget.ForecastActivity
 import com.anu.dashboardwidget.MainActivity
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.core.runQuietly
@@ -75,13 +74,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = true)
             }
             ACTION_OPEN_FORECAST -> {
-                DashboardSnapshotStore.ensureLoaded(context)
-                val target = if (DashboardSnapshotStore.currentWeatherSnapshot() != null) {
-                    ForecastActivity.createIntent(context)
-                } else {
-                    MainActivity.createTabIntent(context, MainActivity.TAB_WEATHER)
-                }
-                runQuietly { context.startActivity(target) }
+                openWeatherTarget(context)
             }
             ACTION_OPEN_WEATHER_SETTINGS -> {
                 runQuietly { context.startActivity(MainActivity.createTabIntent(context, MainActivity.TAB_WEATHER)) }
@@ -168,6 +161,9 @@ class DashboardWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        private const val GOOGLE_WEATHER_DYNACT_URI = "dynact://velour/weather/ProxyActivity"
+        private const val FALLBACK_WEATHER_WEB_URL = "https://weather.com"
+
         const val ACTION_REFRESH = "com.anu.dashboardwidget.ACTION_REFRESH"
         const val ACTION_DISMISS_NOTIFICATION = "com.anu.dashboardwidget.ACTION_DISMISS_NOTIFICATION"
         const val ACTION_SNOOZE_NOTIFICATION = "com.anu.dashboardwidget.ACTION_SNOOZE_NOTIFICATION"
@@ -199,6 +195,34 @@ class DashboardWidgetProvider : AppWidgetProvider() {
 
         fun updateObservedSystemNightMode(nightMode: Int) {
             observedSystemNightMode = nightMode
+        }
+
+        fun buildWeatherLaunchIntent(context: Context): Intent {
+            val dynactIntent = Intent(Intent.ACTION_VIEW, Uri.parse(GOOGLE_WEATHER_DYNACT_URI)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (dynactIntent.resolveActivity(context.packageManager) != null) {
+                return dynactIntent
+            }
+            return Intent(Intent.ACTION_VIEW, Uri.parse(FALLBACK_WEATHER_WEB_URL)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+
+        fun openWeatherTarget(context: Context) {
+            val dynactIntent = Intent(Intent.ACTION_VIEW, Uri.parse(GOOGLE_WEATHER_DYNACT_URI)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val launchedDynact = runCatching {
+                context.startActivity(dynactIntent)
+                true
+            }.getOrDefault(false)
+            if (!launchedDynact) {
+                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(FALLBACK_WEATHER_WEB_URL)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runQuietly { context.startActivity(webIntent) }
+            }
         }
 
         fun resolveIsLight(context: Context, mode: WidgetThemeMode): Boolean = when (mode) {
@@ -234,7 +258,8 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220).coerceIn(100, 1000)
 
             val dividerColor = if (isLight) 0x220F172A else 0x28FFFFFF
-            val mutedText = if (isLight) 0xFF475569.toInt() else 0xFFB8C4D8.toInt()
+            val defaultMuted = if (isLight) 0xFF475569.toInt() else 0xFFB8C4D8.toInt()
+            val barColor = settings.bottomBarColorArgb ?: defaultMuted
 
             if (settings.showWidgetBackground) {
                 val aspect = widthDp.toFloat() / heightDp.toFloat()
@@ -346,47 +371,68 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val templatePi = PendingIntent.getBroadcast(context, 900 + appWidgetId, templateIntent, templateFlags)
             views.setPendingIntentTemplate(R.id.widget_notifications_list, templatePi)
 
-            // Bottom Bar (Clear All | History | Settings)
+            // Centered Bottom Action Bar (Actual Count + Icons Only)
             views.setInt(R.id.widget_bottom_divider, "setBackgroundColor", dividerColor)
-            val showLabels = widthDp >= 230
-            val bbIconDp = settings.bottomBarIconSizeDp.toFloat()
+            val bbIconBoxDp = (settings.bottomBarIconSizeDp + 10).coerceIn(22, 42).toFloat()
             val bbTextSp = settings.bottomBarTextSp.toFloat()
 
-            val visibleNotifs = if (settings.showNotificationsSection) {
-                NotificationHub.visibleNotificationsForWidget(context)
+            val batch = if (settings.showNotificationsSection) {
+                NotificationHub.widgetNotificationBatch(context)
             } else {
-                emptyList()
+                NotificationHub.WidgetNotificationBatch(emptyList(), 0, 0, false)
             }
-            val hasClearable = visibleNotifs.any { it.isClearable && !it.isOngoing && !it.isMedia }
 
-            views.setViewVisibility(
-                R.id.widget_bb_clear_all,
-                if (settings.showNotificationsSection) View.VISIBLE else View.GONE
+            if (settings.showNotificationsSection) {
+                views.setViewVisibility(R.id.widget_bb_count, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_bb_clear_all, View.VISIBLE)
+                views.setTextViewText(R.id.widget_bb_count, "${batch.totalCount}")
+                views.setTextColor(R.id.widget_bb_count, barColor)
+                views.setInt(
+                    R.id.widget_bb_count,
+                    "setBackgroundResource",
+                    if (isLight) R.drawable.widget_pill_bg_light else R.drawable.widget_pill_bg_dark
+                )
+                WidgetScaleHelper.setTextSp(views, R.id.widget_bb_count, bbTextSp)
+
+                views.setInt(R.id.widget_bb_clear_all, "setColorFilter", barColor)
+                views.setInt(R.id.widget_bb_clear_all, "setImageAlpha", if (batch.hasClearable) 255 else 95)
+            } else {
+                views.setViewVisibility(R.id.widget_bb_count, View.GONE)
+                views.setViewVisibility(R.id.widget_bb_clear_all, View.GONE)
+            }
+
+            views.setInt(R.id.widget_bb_history, "setColorFilter", barColor)
+            views.setInt(R.id.widget_bb_settings, "setColorFilter", barColor)
+
+            val showBottomRefresh = !settings.showWeatherSection && !settings.showCalendarSection
+            views.setViewVisibility(R.id.widget_bb_refresh, if (showBottomRefresh) View.VISIBLE else View.GONE)
+            if (showBottomRefresh) {
+                views.setInt(R.id.widget_bb_refresh, "setColorFilter", barColor)
+                WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_refresh, bbIconBoxDp)
+                views.setOnClickPendingIntent(
+                    R.id.widget_bb_refresh,
+                    PendingIntent.getBroadcast(
+                        context,
+                        1400 + appWidgetId,
+                        Intent(context, DashboardWidgetProvider::class.java).apply { action = ACTION_REFRESH },
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                )
+            }
+
+            WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_clear_all, bbIconBoxDp)
+            WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_history, bbIconBoxDp)
+            WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_settings, bbIconBoxDp)
+
+            views.setOnClickPendingIntent(
+                R.id.widget_bb_count,
+                PendingIntent.getActivity(
+                    context,
+                    1050 + appWidgetId,
+                    MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
             )
-            val clearAlpha = if (hasClearable) 255 else 95
-            val clearTextColor = if (hasClearable) mutedText else (mutedText and 0x00FFFFFF) or (0x5A shl 24)
-            views.setInt(R.id.widget_bb_clear_icon, "setColorFilter", mutedText)
-            views.setInt(R.id.widget_bb_clear_icon, "setImageAlpha", clearAlpha)
-            views.setTextColor(R.id.widget_bb_clear_label, clearTextColor)
-
-            views.setInt(R.id.widget_bb_history_icon, "setColorFilter", mutedText)
-            views.setTextColor(R.id.widget_bb_history_label, mutedText)
-
-            views.setInt(R.id.widget_bb_settings_icon, "setColorFilter", mutedText)
-            views.setTextColor(R.id.widget_bb_settings_label, mutedText)
-
-            val labelVis = if (showLabels) View.VISIBLE else View.GONE
-            views.setViewVisibility(R.id.widget_bb_clear_label, labelVis)
-            views.setViewVisibility(R.id.widget_bb_history_label, labelVis)
-            views.setViewVisibility(R.id.widget_bb_settings_label, labelVis)
-
-            WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_clear_icon, bbIconDp)
-            WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_history_icon, bbIconDp)
-            WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_settings_icon, bbIconDp)
-            WidgetScaleHelper.setTextSp(views, R.id.widget_bb_clear_label, bbTextSp)
-            WidgetScaleHelper.setTextSp(views, R.id.widget_bb_history_label, bbTextSp)
-            WidgetScaleHelper.setTextSp(views, R.id.widget_bb_settings_label, bbTextSp)
-
             views.setOnClickPendingIntent(
                 R.id.widget_bb_clear_all,
                 PendingIntent.getBroadcast(
@@ -424,13 +470,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             reqCode: Int
         ): PendingIntent {
             val targetIntent = when (actionIntent.action) {
-                ACTION_OPEN_FORECAST -> {
-                    if (DashboardSnapshotStore.currentWeatherSnapshot() != null) {
-                        ForecastActivity.createIntent(context)
-                    } else {
-                        MainActivity.createTabIntent(context, MainActivity.TAB_WEATHER)
-                    }
-                }
+                ACTION_OPEN_FORECAST -> buildWeatherLaunchIntent(context)
                 ACTION_OPEN_WEATHER_SETTINGS -> MainActivity.createTabIntent(context, MainActivity.TAB_WEATHER)
                 ACTION_OPEN_SETTINGS -> MainActivity.createTabIntent(context, MainActivity.TAB_WIDGET)
                 ACTION_OPEN_HISTORY -> MainActivity.createTabIntent(context, MainActivity.TAB_HISTORY)

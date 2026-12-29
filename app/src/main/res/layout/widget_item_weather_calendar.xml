@@ -10,7 +10,7 @@
         android:layout_height="match_parent"
         android:contentDescription="@null"
         android:scaleType="fitXY"
-        android:src="@drawable/widget_wc_card_dark" />
+        android:src="@drawable/widget_wc_card_dark_r12" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -20,7 +20,7 @@
         android:paddingHorizontal="9dp"
         android:paddingVertical="7dp">
 
-        <!-- Left Pane (50%): Weather (matching Minimal Launcher WeatherSidePane) -->
+        <!-- Left Pane (50%): Weather -->
         <LinearLayout
             android:id="@+id/wc_weather_pane"
             android:layout_width="0dp"
@@ -90,7 +90,7 @@
                 </LinearLayout>
 
                 <TextView
-                    android:id="@+id/wc_weather_condition"
+                    android:id="@+id/wc_weather_line0"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
@@ -105,7 +105,7 @@
                     android:id="@+id/wc_weather_line1"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="1.5dp"
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="#FFCBD5E1"
@@ -116,7 +116,29 @@
                     android:id="@+id/wc_weather_line2"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
+                    android:layout_marginTop="1.5dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="#FF94A3B8"
+                    android:textSize="10sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/wc_weather_line3"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1.5dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="#FF94A3B8"
+                    android:textSize="10sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/wc_weather_line4"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1.5dp"
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="#FF94A3B8"
@@ -134,7 +156,7 @@
             android:background="#2AFFFFFF"
             android:contentDescription="@null" />
 
-        <!-- Right Pane (50%): Calendar (matching Minimal Launcher CalendarSidePane) -->
+        <!-- Right Pane (50%): Calendar -->
         <LinearLayout
             android:id="@+id/wc_calendar_pane"
             android:layout_width="0dp"

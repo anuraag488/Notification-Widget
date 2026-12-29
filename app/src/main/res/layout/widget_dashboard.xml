@@ -14,7 +14,7 @@
         android:focusable="false"
         android:scaleType="fitXY" />
 
-    <!-- Layer 2: Strictly inset content container so scrolling clips cleanly inside the border -->
+    <!-- Layer 2: Strictly inset content container -->
     <LinearLayout
         android:id="@+id/widget_content_container"
         android:layout_width="match_parent"
@@ -25,7 +25,7 @@
         android:paddingEnd="10dp"
         android:paddingBottom="8dp">
 
-        <!-- Optional pinned Weather-Calendar card (shown when pinWeatherCalendarToTop is true) -->
+        <!-- Optional pinned Weather-Calendar card -->
         <include
             layout="@layout/widget_item_weather_calendar"
             android:layout_width="match_parent"
@@ -37,7 +37,7 @@
             android:layout_height="6dp"
             android:visibility="gone" />
 
-        <!-- Scrolling content area (strictly bounded between top/pinned card and bottom bar) -->
+        <!-- Scrolling content area -->
         <ListView
             android:id="@+id/widget_notifications_list"
             android:layout_width="match_parent"
@@ -51,7 +51,7 @@
             android:requiresFadingEdge="vertical"
             android:scrollbars="none" />
 
-        <!-- Bottom Bar Divider + Bottom Action Bar (Clear All, History, Settings) -->
+        <!-- Bottom Bar Divider -->
         <ImageView
             android:id="@+id/widget_bottom_divider"
             android:layout_width="match_parent"
@@ -61,109 +61,74 @@
             android:background="#26FFFFFF"
             android:contentDescription="@null" />
 
+        <!-- Centered Bottom Action Bar: Actual Count + Icons Only -->
         <LinearLayout
             android:id="@+id/widget_bottom_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
+            android:gravity="center"
             android:orientation="horizontal">
 
-            <LinearLayout
+            <TextView
+                android:id="@+id/widget_bb_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/widget_pill_bg_dark"
+                android:gravity="center"
+                android:maxLines="1"
+                android:minWidth="22dp"
+                android:paddingHorizontal="7dp"
+                android:paddingVertical="2dp"
+                android:text="0"
+                android:textColor="#FFB8C4D8"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <ImageView
                 android:id="@+id/widget_bb_clear_all"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:paddingHorizontal="4dp"
-                android:paddingVertical="4dp">
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginHorizontal="4dp"
+                android:contentDescription="Clear all"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_clear_all" />
 
-                <ImageView
-                    android:id="@+id/widget_bb_clear_icon"
-                    android:layout_width="17dp"
-                    android:layout_height="17dp"
-                    android:contentDescription="Clear all"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_clear_all" />
-
-                <TextView
-                    android:id="@+id/widget_bb_clear_label"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Clear all"
-                    android:textColor="#FFB8C4D8"
-                    android:textSize="10.5sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
+            <ImageView
                 android:id="@+id/widget_bb_history"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:paddingHorizontal="4dp"
-                android:paddingVertical="4dp">
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginHorizontal="4dp"
+                android:contentDescription="History"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_history" />
 
-                <ImageView
-                    android:id="@+id/widget_bb_history_icon"
-                    android:layout_width="17dp"
-                    android:layout_height="17dp"
-                    android:contentDescription="History"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_history" />
-
-                <TextView
-                    android:id="@+id/widget_bb_history_label"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="History"
-                    android:textColor="#FFB8C4D8"
-                    android:textSize="10.5sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
+            <ImageView
                 android:id="@+id/widget_bb_settings"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:paddingHorizontal="4dp"
-                android:paddingVertical="4dp">
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginHorizontal="4dp"
+                android:contentDescription="Settings"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_settings" />
 
-                <ImageView
-                    android:id="@+id/widget_bb_settings_icon"
-                    android:layout_width="17dp"
-                    android:layout_height="17dp"
-                    android:contentDescription="Settings"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_settings" />
-
-                <TextView
-                    android:id="@+id/widget_bb_settings_label"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Settings"
-                    android:textColor="#FFB8C4D8"
-                    android:textSize="10.5sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
+            <ImageView
+                android:id="@+id/widget_bb_refresh"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginHorizontal="4dp"
+                android:contentDescription="Refresh"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_refresh"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Layer 3: Subtle rounded border stroke always rendered cleanly ON TOP of scrolling content -->
+    <!-- Layer 3: Subtle rounded border stroke always on top -->
     <ImageView
         android:id="@+id/widget_bg_border"
         android:layout_width="match_parent"

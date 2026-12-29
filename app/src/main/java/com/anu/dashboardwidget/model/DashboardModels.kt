@@ -17,6 +17,17 @@ enum class WeatherProviderOption(
 }
 
 @Serializable
+enum class WeatherInfoField(val label: String) {
+    CONDITION("Condition"),
+    FEELS_LIKE("Feels like"),
+    HIGH_LOW("High / Low"),
+    PRECIPITATION("Precipitation %"),
+    HUMIDITY("Humidity %"),
+    WIND("Wind speed"),
+    SUNRISE_SUNSET("Sunrise / Sunset")
+}
+
+@Serializable
 enum class QuickPillPosition(val label: String) {
     LEFT("Left"),
     RIGHT("Right")
@@ -101,7 +112,35 @@ object DashboardDefaults {
     const val DEFAULT_NOTIF_TITLE_SP = 12
     const val DEFAULT_NOTIF_BODY_SP = 11
     const val DEFAULT_NOTIF_META_SP = 10
+    const val DEFAULT_NOTIF_ACTION_SP = 10
     const val DEFAULT_BOTTOM_BAR_SP = 10
+
+    val TEXT_COLOR_PRESETS: List<Int> = listOf(
+        0xFFF8FAFC.toInt(), // Snow White
+        0xFFCBD5E1.toInt(), // Silver
+        0xFF94A3B8.toInt(), // Slate
+        0xFF334155.toInt(), // Dark Slate
+        0xFF0F172A.toInt(), // Ink Black
+        0xFF5B9BFF.toInt(), // Cobalt
+        0xFF38BDF8.toInt(), // Sky
+        0xFF34D399.toInt(), // Emerald
+        0xFFFBBF24.toInt(), // Amber
+        0xFFFB7185.toInt(), // Rose
+        0xFFA78BFA.toInt(), // Violet
+        0xFF22D3EE.toInt()  // Cyan
+    )
+
+    val ACTION_BG_PRESETS: List<Int> = listOf(
+        0x26FFFFFF.toInt(), // Frost Light
+        0x220F172A.toInt(), // Frost Dark
+        0x3D5B9BFF.toInt(), // Cobalt Tint
+        0x3D10B981.toInt(), // Emerald Tint
+        0x3DF59E0B.toInt(), // Amber Tint
+        0x3DF43F5E.toInt(), // Rose Tint
+        0x3D8B5CF6.toInt(), // Violet Tint
+        0xCC1E293B.toInt(), // Solid Slate
+        0xE6F8FAFC.toInt()  // Solid White
+    )
 
     // Individual image/icon size defaults (dp)
     const val DEFAULT_WEATHER_ICON_DP = 30
@@ -210,12 +249,14 @@ data class DashboardSettings(
     val manualLocation: String = "",
     val useFahrenheit: Boolean = false,
     val weatherUpdateIntervalMinutes: Int = DashboardDefaults.DEFAULT_UPDATE_MINUTES,
+    val showCondition: Boolean = true,
     val showFeelsLike: Boolean = false,
     val showHighLow: Boolean = true,
     val showHumidity: Boolean = false,
     val showPrecipitation: Boolean = true,
     val showWind: Boolean = false,
     val showSunriseSunset: Boolean = false,
+    val weatherInfoOrder: List<WeatherInfoField> = WeatherInfoField.entries.toList(),
     val calendarEventCount: Int = DashboardDefaults.DEFAULT_CALENDAR_EVENTS,
     val hideOngoingNotifications: Boolean = true,
     val showFullNotificationText: Boolean = false,
@@ -243,7 +284,19 @@ data class DashboardSettings(
     val notifTitleTextSp: Int = DashboardDefaults.DEFAULT_NOTIF_TITLE_SP,
     val notifBodyTextSp: Int = DashboardDefaults.DEFAULT_NOTIF_BODY_SP,
     val notifMetaTextSp: Int = DashboardDefaults.DEFAULT_NOTIF_META_SP,
+    val notifActionTextSp: Int = DashboardDefaults.DEFAULT_NOTIF_ACTION_SP,
     val bottomBarTextSp: Int = DashboardDefaults.DEFAULT_BOTTOM_BAR_SP,
+    // Individual text & action button colors (null = Auto theme color)
+    val weatherTempColorArgb: Int? = null,
+    val weatherInfoColorArgb: Int? = null,
+    val calendarDateColorArgb: Int? = null,
+    val calendarEventColorArgb: Int? = null,
+    val notifTitleColorArgb: Int? = null,
+    val notifBodyColorArgb: Int? = null,
+    val notifMetaColorArgb: Int? = null,
+    val notifActionTextColorArgb: Int? = null,
+    val notifActionBgColorArgb: Int? = null,
+    val bottomBarColorArgb: Int? = null,
     // Individual image/icon sizes (dp)
     val weatherIconSizeDp: Int = DashboardDefaults.DEFAULT_WEATHER_ICON_DP,
     val calendarIconSizeDp: Int = DashboardDefaults.DEFAULT_CALENDAR_ICON_DP,
@@ -294,7 +347,12 @@ data class DashboardSettings(
         notifTitleTextSp = notifTitleTextSp.coerceIn(9, 20),
         notifBodyTextSp = notifBodyTextSp.coerceIn(8, 18),
         notifMetaTextSp = notifMetaTextSp.coerceIn(8, 16),
+        notifActionTextSp = notifActionTextSp.coerceIn(8, 16),
         bottomBarTextSp = bottomBarTextSp.coerceIn(8, 16),
+        weatherInfoOrder = buildList {
+            weatherInfoOrder.forEach { if (it !in this) add(it) }
+            WeatherInfoField.entries.forEach { if (it !in this) add(it) }
+        },
         weatherIconSizeDp = weatherIconSizeDp.coerceIn(18, 52),
         calendarIconSizeDp = calendarIconSizeDp.coerceIn(10, 26),
         notifAppIconSizeDp = notifAppIconSizeDp.coerceIn(14, 40),
@@ -313,6 +371,7 @@ data class DashboardSettings(
         notifTitleTextSp = DashboardDefaults.DEFAULT_NOTIF_TITLE_SP,
         notifBodyTextSp = DashboardDefaults.DEFAULT_NOTIF_BODY_SP,
         notifMetaTextSp = DashboardDefaults.DEFAULT_NOTIF_META_SP,
+        notifActionTextSp = DashboardDefaults.DEFAULT_NOTIF_ACTION_SP,
         bottomBarTextSp = DashboardDefaults.DEFAULT_BOTTOM_BAR_SP,
         weatherIconSizeDp = DashboardDefaults.DEFAULT_WEATHER_ICON_DP,
         calendarIconSizeDp = DashboardDefaults.DEFAULT_CALENDAR_ICON_DP,
@@ -322,6 +381,49 @@ data class DashboardSettings(
         notifBigPictureHeightDp = DashboardDefaults.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP,
         bottomBarIconSizeDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_ICON_DP
     )
+
+    fun resetColorsToDefaults(): DashboardSettings = copy(
+        weatherTempColorArgb = null,
+        weatherInfoColorArgb = null,
+        calendarDateColorArgb = null,
+        calendarEventColorArgb = null,
+        notifTitleColorArgb = null,
+        notifBodyColorArgb = null,
+        notifMetaColorArgb = null,
+        notifActionTextColorArgb = null,
+        notifActionBgColorArgb = null,
+        bottomBarColorArgb = null
+    )
+
+    fun isWeatherInfoEnabled(field: WeatherInfoField): Boolean = when (field) {
+        WeatherInfoField.CONDITION -> showCondition
+        WeatherInfoField.FEELS_LIKE -> showFeelsLike
+        WeatherInfoField.HIGH_LOW -> showHighLow
+        WeatherInfoField.PRECIPITATION -> showPrecipitation
+        WeatherInfoField.HUMIDITY -> showHumidity
+        WeatherInfoField.WIND -> showWind
+        WeatherInfoField.SUNRISE_SUNSET -> showSunriseSunset
+    }
+
+    fun withWeatherInfoEnabled(field: WeatherInfoField, enabled: Boolean): DashboardSettings = when (field) {
+        WeatherInfoField.CONDITION -> copy(showCondition = enabled)
+        WeatherInfoField.FEELS_LIKE -> copy(showFeelsLike = enabled)
+        WeatherInfoField.HIGH_LOW -> copy(showHighLow = enabled)
+        WeatherInfoField.PRECIPITATION -> copy(showPrecipitation = enabled)
+        WeatherInfoField.HUMIDITY -> copy(showHumidity = enabled)
+        WeatherInfoField.WIND -> copy(showWind = enabled)
+        WeatherInfoField.SUNRISE_SUNSET -> copy(showSunriseSunset = enabled)
+    }
+
+    fun moveWeatherInfoField(field: WeatherInfoField, delta: Int): DashboardSettings {
+        val list = sanitized().weatherInfoOrder.toMutableList()
+        val idx = list.indexOf(field)
+        val target = idx + delta
+        if (idx < 0 || target !in list.indices) return this
+        val item = list.removeAt(idx)
+        list.add(target, item)
+        return copy(weatherInfoOrder = list)
+    }
 }
 
 @Immutable
@@ -403,7 +505,8 @@ data class NotificationActionItem(
     val title: String,
     val actionIntent: PendingIntent,
     val remoteInputs: List<RemoteInput> = emptyList(),
-    val replyPlaceholder: String? = null
+    val replyPlaceholder: String? = null,
+    val iconBitmap: Bitmap? = null
 ) {
     val hasRemoteInput: Boolean get() = remoteInputs.isNotEmpty()
 }

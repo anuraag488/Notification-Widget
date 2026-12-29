@@ -728,7 +728,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             return ParseOutcome.Ignore
         }
 
-        val actions = extractActions(notif)
+        val actions = extractActions(notif, sbn.packageName, isMedia)
         val iconBmp = getCachedAppIconBitmap(sbn.packageName)
 
         // Resolve notification color; fall back to media album art or app icon dominant color
@@ -1313,21 +1313,32 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         }.getOrNull()
     }
 
-    private fun extractActions(notif: Notification): List<NotificationActionItem> {
+    private fun extractActions(
+        notif: Notification,
+        sourcePkg: String,
+        isMedia: Boolean
+    ): List<NotificationActionItem> {
         val raw = notif.actions ?: return emptyList()
         return raw.mapNotNull { act ->
             val pi = act.actionIntent ?: return@mapNotNull null
             val title = act.title?.toString()?.trim().orEmpty()
             val remoteInputs = act.remoteInputs?.toList().orEmpty()
-            if (title.isEmpty() && remoteInputs.isEmpty()) return@mapNotNull null
+            val actIcon = act.getIcon()
+            val iconBmp = if (isMedia && actIcon != null) {
+                loadIconBitmapScaled(actIcon, sourcePkg, 64)
+            } else {
+                null
+            }
+            if (title.isEmpty() && remoteInputs.isEmpty() && iconBmp == null) return@mapNotNull null
             val placeholder = remoteInputs.firstOrNull()?.label?.toString()?.trim()?.takeIf { it.isNotEmpty() }
             NotificationActionItem(
-                title = title.ifEmpty { "Reply" },
+                title = title.ifEmpty { if (remoteInputs.isNotEmpty()) "Reply" else "" },
                 actionIntent = pi,
                 remoteInputs = remoteInputs,
-                replyPlaceholder = placeholder
+                replyPlaceholder = placeholder,
+                iconBitmap = iconBmp
             )
-        }.take(5)
+        }.take(6)
     }
 
     private fun publishSnapshot(): List<ActiveNotificationItem> {

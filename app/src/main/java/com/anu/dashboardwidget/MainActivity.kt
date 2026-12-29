@@ -121,8 +121,8 @@ class MainActivity : ComponentActivity() {
             val hasCalendarPerm = remember(permissionTick) { CalendarRepository.hasCalendarPermission(this) }
             val hasLocationPerm = remember(permissionTick) { WeatherRepository.hasLocationPermission(this) }
             val widgetCount = remember(permissionTick) { DashboardWidgetUpdater.getWidgetIds(this).size }
-            val visibleNotifs = remember(rawNotifications, settings, rules) {
-                NotificationHub.visibleNotificationsForWidget(this)
+            val notifBatch = remember(rawNotifications, settings, rules) {
+                NotificationHub.widgetNotificationBatch(this)
             }
 
             DashboardAppTheme(themeMode = settings.themeMode, accent = settings.accentOption) {
@@ -184,7 +184,9 @@ class MainActivity : ComponentActivity() {
                                 settings = settings,
                                 weatherState = weatherState,
                                 events = events,
-                                notifications = visibleNotifs,
+                                notifications = notifBatch.visible,
+                                totalNotificationCount = notifBatch.totalCount,
+                                hiddenNotificationCount = notifBatch.hiddenCount,
                                 hasNotificationAccess = hasNotifAccess,
                                 hasCalendarPermission = hasCalendarPerm,
                                 hasLocationPermission = hasLocationPerm,
@@ -195,7 +197,9 @@ class MainActivity : ComponentActivity() {
                                     DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(this@MainActivity, forceWeather = true)
                                     showToast("Refreshing widget…")
                                 },
-                                onOpenForecast = { showForecastSheet = true },
+                                onOpenWeatherTarget = {
+                                    DashboardWidgetProvider.openWeatherTarget(this@MainActivity)
+                                },
                                 onRequestNotificationAccess = {
                                     runQuietly { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                                 },
@@ -217,7 +221,7 @@ class MainActivity : ComponentActivity() {
                                 onUpdateSettings = { block ->
                                     SettingsStore.updateSettings(this@MainActivity, block)
                                     DashboardWidgetUpdater.schedulePeriodicRefresh(this@MainActivity)
-                                    DashboardWidgetUpdater.updateAllWidgets(this@MainActivity, notifyListDataChanged = false)
+                                    DashboardWidgetUpdater.updateAllWidgets(this@MainActivity, notifyListDataChanged = true)
                                 },
                                 onRefreshWeatherNow = {
                                     DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(this@MainActivity, forceWeather = true)

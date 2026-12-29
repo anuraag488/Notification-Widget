@@ -25,9 +25,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -60,6 +60,7 @@ import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import com.anu.dashboardwidget.model.WeatherProviderOption
 import com.anu.dashboardwidget.model.WeatherUiState
 import com.anu.dashboardwidget.widget.DashboardWidgetProvider
+import com.anu.dashboardwidget.widget.WeatherCalendarBinder
 import com.anu.dashboardwidget.widget.WeatherIconRenderer
 import java.time.LocalDate
 
@@ -69,13 +70,15 @@ fun OverviewTabContent(
     weatherState: WeatherUiState,
     events: List<UpcomingCalendarEvent>,
     notifications: List<ActiveNotificationItem>,
+    totalNotificationCount: Int,
+    hiddenNotificationCount: Int,
     hasNotificationAccess: Boolean,
     hasCalendarPermission: Boolean,
     hasLocationPermission: Boolean,
     widgetCount: Int,
     onPinWidget: () -> Unit,
     onRefreshAll: () -> Unit,
-    onOpenForecast: () -> Unit,
+    onOpenWeatherTarget: () -> Unit,
     onRequestNotificationAccess: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
     onRequestLocationPermission: () -> Unit,
@@ -152,7 +155,7 @@ fun OverviewTabContent(
             )
         }
 
-        // Live Preview matching the real 50/50 Weather-Calendar + bordered Notifications + top-right pill
+        // Live Preview matching the real widget layout
         SectionCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -171,6 +174,14 @@ fun OverviewTabContent(
             }
 
             val cardCorner = settings.cardCornerRadiusDp.dp
+            val weatherTempColor = settings.weatherTempColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
+            val weatherInfoColor = settings.weatherInfoColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
+            val calDateColor = settings.calendarDateColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
+            val calEventColor = settings.calendarEventColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
+            val notifTitleColor = settings.notifTitleColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
+            val notifBodyColor = settings.notifBodyColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
+            val notifMetaColor = settings.notifMetaColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
+            val barColor = settings.bottomBarColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant
 
             if (settings.showWeatherSection || settings.showCalendarSection) {
                 val isLightPreview = DashboardWidgetProvider.resolveIsLight(context, settings.themeMode)
@@ -188,13 +199,13 @@ fun OverviewTabContent(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable(enabled = snap != null, onClick = onOpenForecast)
+                                .clickable(onClick = onOpenWeatherTarget)
                                 .padding(end = if (settings.showCalendarSection) 8.dp else 0.dp)
                         ) {
                             Text(
                                 text = snap?.locationName?.ifBlank { "Weather" } ?: "Weather",
                                 fontSize = settings.weatherInfoTextSp.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = weatherInfoColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -213,20 +224,36 @@ fun OverviewTabContent(
                                 Text(
                                     text = snap?.temperatureDisplay ?: "--°",
                                     fontSize = settings.weatherTempTextSp.sp,
+                                    color = weatherTempColor,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            Text(
-                                text = when {
-                                    snap != null -> snap.conditionText
-                                    weatherState is WeatherUiState.Error -> weatherState.message
-                                    weatherState is WeatherUiState.Loading -> "Updating…"
-                                    else -> "Configure Weather"
-                                },
-                                fontSize = settings.weatherInfoTextSp.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (snap != null) {
+                                val ordered = remember(snap, settings.weatherInfoOrder, settings.showCondition, settings.showFeelsLike, settings.showHighLow, settings.showPrecipitation, settings.showHumidity, settings.showWind, settings.showSunriseSunset) {
+                                    WeatherCalendarBinder.buildOrderedWeatherInfoItems(snap, settings)
+                                }
+                                ordered.take(4).forEach { (_, text) ->
+                                    Text(
+                                        text = text,
+                                        fontSize = settings.weatherInfoTextSp.sp,
+                                        color = weatherInfoColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = when (weatherState) {
+                                        is WeatherUiState.Error -> weatherState.message
+                                        is WeatherUiState.Loading -> "Updating…"
+                                        else -> "Tap to open weather"
+                                    },
+                                    fontSize = settings.weatherInfoTextSp.sp,
+                                    color = weatherInfoColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
 
@@ -250,13 +277,14 @@ fun OverviewTabContent(
                                 Icon(
                                     painterResource(R.drawable.ic_calendar),
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = settings.calendarDateColorArgb?.let { Color(it) } ?: MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(settings.calendarIconSizeDp.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = CalendarRepository.formatDayMonthDay(LocalDate.now()),
                                     fontSize = settings.calendarDateTextSp.sp,
+                                    color = calDateColor,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -266,7 +294,7 @@ fun OverviewTabContent(
                                 Text(
                                     text = if (hasCalendarPermission) "No upcoming events" else "Allow Calendar",
                                     fontSize = settings.calendarEventTextSp.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = calEventColor.copy(alpha = 0.72f)
                                 )
                             } else {
                                 events.take(settings.calendarEventCount).forEach { ev ->
@@ -282,6 +310,7 @@ fun OverviewTabContent(
                                         Text(
                                             text = ev.title,
                                             fontSize = settings.calendarEventTextSp.sp,
+                                            color = calEventColor,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
@@ -290,7 +319,7 @@ fun OverviewTabContent(
                                         Text(
                                             text = CalendarRepository.formatCompactEventSchedule(ev, is24h),
                                             fontSize = (settings.calendarEventTextSp - 1).coerceAtLeast(8).sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = calEventColor.copy(alpha = 0.72f)
                                         )
                                     }
                                 }
@@ -301,17 +330,11 @@ fun OverviewTabContent(
             }
 
             if (settings.showNotificationsSection) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-                Text(
-                    text = "Active Notifications (${notifications.size})",
-                    fontSize = (settings.notifMetaTextSp + 1).sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 if (notifications.isEmpty()) {
                     Text(
                         text = if (hasNotificationAccess) "All caught up" else "Enable Notification access above",
                         fontSize = settings.notifBodyTextSp.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = notifBodyColor
                     )
                 } else {
                     val isLeftPill = settings.quickPillPosition == QuickPillPosition.LEFT
@@ -374,7 +397,8 @@ fun OverviewTabContent(
                                 Text(
                                     text = "${if (item.isRulePinned) "★ " else ""}${item.appName}",
                                     fontSize = settings.notifMetaTextSp.sp,
-                                    color = if (item.isRulePinned) borderColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = settings.notifMetaColorArgb?.let { Color(it) }
+                                        ?: if (item.isRulePinned) borderColor else notifMetaColor,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -388,6 +412,7 @@ fun OverviewTabContent(
                             Text(
                                 text = item.title,
                                 fontSize = settings.notifTitleTextSp.sp,
+                                color = notifTitleColor,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = if (settings.showFullNotificationText) 6 else 1,
                                 overflow = TextOverflow.Ellipsis
@@ -396,7 +421,7 @@ fun OverviewTabContent(
                                 Text(
                                     text = item.text,
                                     fontSize = settings.notifBodyTextSp.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = notifBodyColor,
                                     maxLines = if (settings.showFullNotificationText) 20 else 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -407,45 +432,70 @@ fun OverviewTabContent(
                                 val frac = (mp.positionMs.toFloat() / mp.durationMs.toFloat()).coerceIn(0f, 1f)
                                 LinearProgressIndicator(
                                     progress = { frac },
-                                    color = borderColor,
                                     modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp))
                                 )
                             } else if (sp != null && !sp.indeterminate && sp.max > 0) {
                                 val frac = (sp.progress.toFloat() / sp.max.toFloat()).coerceIn(0f, 1f)
                                 LinearProgressIndicator(
                                     progress = { frac },
-                                    color = borderColor,
                                     modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(99.dp))
                                 )
                             }
                         }
                     }
+
+                    if (hiddenNotificationCount > 0) {
+                        Text(
+                            text = "$hiddenNotificationCount more notification${if (hiddenNotificationCount == 1) "" else "s"}",
+                            fontSize = (settings.notifMetaTextSp + 1).sp,
+                            color = notifMetaColor,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.align(Alignment.CenterHorizontally)
+                        )
+                    }
                 }
             }
 
+            // Centered Count + Icons-Only Bottom Bar Preview
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (settings.showNotificationsSection) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_clear_all), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(settings.bottomBarIconSizeDp.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Clear all", fontSize = settings.bottomBarTextSp.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "$totalNotificationCount",
+                            fontSize = settings.bottomBarTextSp.sp,
+                            color = barColor,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
+                    Icon(
+                        painterResource(R.drawable.ic_clear_all),
+                        contentDescription = "Clear all",
+                        tint = barColor,
+                        modifier = Modifier.size(settings.bottomBarIconSizeDp.dp)
+                    )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_history), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(settings.bottomBarIconSizeDp.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("History", fontSize = settings.bottomBarTextSp.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_settings), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(settings.bottomBarIconSizeDp.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Settings", fontSize = settings.bottomBarTextSp.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-                }
+                Icon(
+                    painterResource(R.drawable.ic_history),
+                    contentDescription = "History",
+                    tint = barColor,
+                    modifier = Modifier.size(settings.bottomBarIconSizeDp.dp)
+                )
+                Icon(
+                    painterResource(R.drawable.ic_settings),
+                    contentDescription = "Settings",
+                    tint = barColor,
+                    modifier = Modifier.size(settings.bottomBarIconSizeDp.dp)
+                )
             }
         }
     }
@@ -462,6 +512,7 @@ fun WeatherAndCalendarTabContent(
     var manualCity by remember(settings.manualLocation) { mutableStateOf(settings.manualLocation) }
     var googleKey by remember(settings.googleWeatherApiKey) { mutableStateOf(settings.googleWeatherApiKey) }
     var owmKey by remember(settings.openWeatherApiKey) { mutableStateOf(settings.openWeatherApiKey) }
+    val orderedFields = remember(settings.weatherInfoOrder) { settings.sanitized().weatherInfoOrder }
 
     Column(
         modifier = Modifier
@@ -548,7 +599,7 @@ fun WeatherAndCalendarTabContent(
 
         SectionCard {
             Text(
-                text = "Weather Display",
+                text = "Weather Units & Refresh",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary
@@ -570,12 +621,59 @@ fun WeatherAndCalendarTabContent(
                     }
                 }
             )
-            ToggleSettingRow("Show High / Low", settings.showHighLow) { onUpdateSettings { copy(showHighLow = it) } }
-            ToggleSettingRow("Show Feels Like", settings.showFeelsLike) { onUpdateSettings { copy(showFeelsLike = it) } }
-            ToggleSettingRow("Show Precipitation %", settings.showPrecipitation) { onUpdateSettings { copy(showPrecipitation = it) } }
-            ToggleSettingRow("Show Humidity %", settings.showHumidity) { onUpdateSettings { copy(showHumidity = it) } }
-            ToggleSettingRow("Show Wind Speed", settings.showWind) { onUpdateSettings { copy(showWind = it) } }
-            ToggleSettingRow("Show Sunrise / Sunset", settings.showSunriseSunset) { onUpdateSettings { copy(showSunriseSunset = it) } }
+        }
+
+        SectionCard {
+            Text(
+                text = "Weather Info & Display Order",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "Toggle details and use arrows to reorder how they appear on the widget",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            orderedFields.forEachIndexed { idx, field ->
+                val enabled = settings.isWeatherInfoEnabled(field)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = field.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = { onUpdateSettings { moveWeatherInfoField(field, -1) } },
+                        enabled = idx > 0,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_arrow_up),
+                            contentDescription = "Move up",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { onUpdateSettings { moveWeatherInfoField(field, +1) } },
+                        enabled = idx < orderedFields.lastIndex,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_arrow_down),
+                            contentDescription = "Move down",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = { on -> onUpdateSettings { withWeatherInfoEnabled(field, on) } }
+                    )
+                }
+            }
         }
 
         SectionCard {

@@ -8,25 +8,36 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.QuickPillPosition
@@ -39,6 +50,12 @@ fun WidgetSettingsTabContent(
     settings: DashboardSettings,
     onUpdateSettings: (DashboardSettings.() -> DashboardSettings) -> Unit
 ) {
+    var expandWeatherStyle by remember { mutableStateOf(true) }
+    var expandCalendarStyle by remember { mutableStateOf(false) }
+    var expandNotifStyle by remember { mutableStateOf(false) }
+    var expandActionStyle by remember { mutableStateOf(false) }
+    var expandBottomBarStyle by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -159,6 +176,7 @@ fun WidgetSettingsTabContent(
             )
         }
 
+        // Grouped Text Size, Text Color, and Image/Icon Size controls
         SectionCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -166,69 +184,125 @@ fun WidgetSettingsTabContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Individual Text Sizes",
+                    text = "Text Size, Color & Image Size",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
-                TextButton(onClick = { onUpdateSettings { resetSizesToDefaults() } }) {
+                TextButton(onClick = { onUpdateSettings { resetSizesToDefaults().resetColorsToDefaults() } }) {
                     Text("Reset All")
                 }
             }
 
-            SizeSliderRow("Weather Temperature", "${settings.weatherTempTextSp}sp", settings.weatherTempTextSp.toFloat(), 14f..32f) {
-                onUpdateSettings { copy(weatherTempTextSp = it.roundToInt()) }
+            // Group 1: Weather
+            ExpandableStyleGroupHeader("Weather", expandWeatherStyle) { expandWeatherStyle = !expandWeatherStyle }
+            if (expandWeatherStyle) {
+                SizeSliderRow("Temperature Size", "${settings.weatherTempTextSp}sp", settings.weatherTempTextSp.toFloat(), 14f..32f) {
+                    onUpdateSettings { copy(weatherTempTextSp = it.roundToInt()) }
+                }
+                ColorSwatchPickerRow("Temperature Color", settings.weatherTempColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
+                    onUpdateSettings { copy(weatherTempColorArgb = it) }
+                }
+                SizeSliderRow("Location & Info Size", "${settings.weatherInfoTextSp}sp", settings.weatherInfoTextSp.toFloat(), 8f..18f) {
+                    onUpdateSettings { copy(weatherInfoTextSp = it.roundToInt()) }
+                }
+                ColorSwatchPickerRow("Location & Info Color", settings.weatherInfoColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
+                    onUpdateSettings { copy(weatherInfoColorArgb = it) }
+                }
+                SizeSliderRow("Weather Icon Size", "${settings.weatherIconSizeDp}dp", settings.weatherIconSizeDp.toFloat(), 18f..52f) {
+                    onUpdateSettings { copy(weatherIconSizeDp = it.roundToInt()) }
+                }
             }
-            SizeSliderRow("Weather Location & Details", "${settings.weatherInfoTextSp}sp", settings.weatherInfoTextSp.toFloat(), 8f..18f) {
-                onUpdateSettings { copy(weatherInfoTextSp = it.roundToInt()) }
-            }
-            SizeSliderRow("Calendar Date Header", "${settings.calendarDateTextSp}sp", settings.calendarDateTextSp.toFloat(), 9f..20f) {
-                onUpdateSettings { copy(calendarDateTextSp = it.roundToInt()) }
-            }
-            SizeSliderRow("Calendar Events", "${settings.calendarEventTextSp}sp", settings.calendarEventTextSp.toFloat(), 8f..18f) {
-                onUpdateSettings { copy(calendarEventTextSp = it.roundToInt()) }
-            }
-            SizeSliderRow("Notification Title", "${settings.notifTitleTextSp}sp", settings.notifTitleTextSp.toFloat(), 9f..20f) {
-                onUpdateSettings { copy(notifTitleTextSp = it.roundToInt()) }
-            }
-            SizeSliderRow("Notification Body", "${settings.notifBodyTextSp}sp", settings.notifBodyTextSp.toFloat(), 8f..18f) {
-                onUpdateSettings { copy(notifBodyTextSp = it.roundToInt()) }
-            }
-            SizeSliderRow("App Name, Time & Chips", "${settings.notifMetaTextSp}sp", settings.notifMetaTextSp.toFloat(), 8f..16f) {
-                onUpdateSettings { copy(notifMetaTextSp = it.roundToInt()) }
-            }
-            SizeSliderRow("Bottom Bar Labels", "${settings.bottomBarTextSp}sp", settings.bottomBarTextSp.toFloat(), 8f..16f) {
-                onUpdateSettings { copy(bottomBarTextSp = it.roundToInt()) }
-            }
-        }
 
-        SectionCard {
-            Text(
-                text = "Individual Image & Icon Sizes",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            SizeSliderRow("Weather Condition Icon", "${settings.weatherIconSizeDp}dp", settings.weatherIconSizeDp.toFloat(), 18f..52f) {
-                onUpdateSettings { copy(weatherIconSizeDp = it.roundToInt()) }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
+            // Group 2: Calendar
+            ExpandableStyleGroupHeader("Calendar", expandCalendarStyle) { expandCalendarStyle = !expandCalendarStyle }
+            if (expandCalendarStyle) {
+                SizeSliderRow("Date Header Size", "${settings.calendarDateTextSp}sp", settings.calendarDateTextSp.toFloat(), 9f..20f) {
+                    onUpdateSettings { copy(calendarDateTextSp = it.roundToInt()) }
+                }
+                ColorSwatchPickerRow("Date Header Color", settings.calendarDateColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
+                    onUpdateSettings { copy(calendarDateColorArgb = it) }
+                }
+                SizeSliderRow("Events Text Size", "${settings.calendarEventTextSp}sp", settings.calendarEventTextSp.toFloat(), 8f..18f) {
+                    onUpdateSettings { copy(calendarEventTextSp = it.roundToInt()) }
+                }
+                ColorSwatchPickerRow("Events Text Color", settings.calendarEventColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
+                    onUpdateSettings { copy(calendarEventColorArgb = it) }
+                }
+                SizeSliderRow("Calendar Icon Size", "${settings.calendarIconSizeDp}dp", settings.calendarIconSizeDp.toFloat(), 10f..26f) {
+                    onUpdateSettings { copy(calendarIconSizeDp = it.roundToInt()) }
+                }
             }
-            SizeSliderRow("Calendar Icon", "${settings.calendarIconSizeDp}dp", settings.calendarIconSizeDp.toFloat(), 10f..26f) {
-                onUpdateSettings { copy(calendarIconSizeDp = it.roundToInt()) }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
+            // Group 3: Notifications
+            ExpandableStyleGroupHeader("Notifications", expandNotifStyle) { expandNotifStyle = !expandNotifStyle }
+            if (expandNotifStyle) {
+                SizeSliderRow("Title Size", "${settings.notifTitleTextSp}sp", settings.notifTitleTextSp.toFloat(), 9f..20f) {
+                    onUpdateSettings { copy(notifTitleTextSp = it.roundToInt()) }
+                }
+                ColorSwatchPickerRow("Title Color", settings.notifTitleColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
+                    onUpdateSettings { copy(notifTitleColorArgb = it) }
+                }
+                SizeSliderRow("Body Size", "${settings.notifBodyTextSp}sp", settings.notifBodyTextSp.toFloat(), 8f..18f) {
+                    onUpdateSettings { copy(notifBodyTextSp = it.roundToInt()) }
+                }
+                ColorSwatchPickerRow("Body Color", settings.notifBodyColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
+                    onUpdateSettings { copy(notifBodyColorArgb = it) }
+                }
+                SizeSliderRow("App Name & Time Size", "${settings.notifMetaTextSp}sp", settings.notifMetaTextSp.toFloat(), 8f..16f) {
+                    onUpdateSettings { copy(notifMetaTextSp = it.roundToInt()) }
+                }
+                ColorSwatchPickerRow("App Name & Time Color", settings.notifMetaColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
+                    onUpdateSettings { copy(notifMetaColorArgb = it) }
+                }
+                SizeSliderRow("App Icon Size", "${settings.notifAppIconSizeDp}dp", settings.notifAppIconSizeDp.toFloat(), 14f..40f) {
+                    onUpdateSettings { copy(notifAppIconSizeDp = it.roundToInt()) }
+                }
+                SizeSliderRow("Snooze / Dismiss & Media Icon Size", "${settings.notifQuickPillIconSizeDp}dp", settings.notifQuickPillIconSizeDp.toFloat(), 14f..32f) {
+                    onUpdateSettings { copy(notifQuickPillIconSizeDp = it.roundToInt()) }
+                }
+                SizeSliderRow("Album Art / Avatar Size", "${settings.notifLargeIconSizeDp}dp", settings.notifLargeIconSizeDp.toFloat(), 24f..64f) {
+                    onUpdateSettings { copy(notifLargeIconSizeDp = it.roundToInt()) }
+                }
+                SizeSliderRow("Big Picture Height", "${settings.notifBigPictureHeightDp}dp", settings.notifBigPictureHeightDp.toFloat(), 64f..220f) {
+                    onUpdateSettings { copy(notifBigPictureHeightDp = it.roundToInt()) }
+                }
             }
-            SizeSliderRow("Notification App Icon", "${settings.notifAppIconSizeDp}dp", settings.notifAppIconSizeDp.toFloat(), 14f..40f) {
-                onUpdateSettings { copy(notifAppIconSizeDp = it.roundToInt()) }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
+            // Group 4: Notification Action Buttons
+            ExpandableStyleGroupHeader("Notification Action Buttons", expandActionStyle) { expandActionStyle = !expandActionStyle }
+            if (expandActionStyle) {
+                SizeSliderRow("Action Button Text Size", "${settings.notifActionTextSp}sp", settings.notifActionTextSp.toFloat(), 8f..16f) {
+                    onUpdateSettings { copy(notifActionTextSp = it.roundToInt()) }
+                }
+                ColorSwatchPickerRow("Action Button Text / Icon Color", settings.notifActionTextColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
+                    onUpdateSettings { copy(notifActionTextColorArgb = it) }
+                }
+                ColorSwatchPickerRow("Action Button Background", settings.notifActionBgColorArgb, DashboardDefaults.ACTION_BG_PRESETS) {
+                    onUpdateSettings { copy(notifActionBgColorArgb = it) }
+                }
             }
-            SizeSliderRow("Snooze / Dismiss & Media Icons", "${settings.notifQuickPillIconSizeDp}dp", settings.notifQuickPillIconSizeDp.toFloat(), 14f..32f) {
-                onUpdateSettings { copy(notifQuickPillIconSizeDp = it.roundToInt()) }
-            }
-            SizeSliderRow("Album Art / Avatar Thumbnail", "${settings.notifLargeIconSizeDp}dp", settings.notifLargeIconSizeDp.toFloat(), 24f..64f) {
-                onUpdateSettings { copy(notifLargeIconSizeDp = it.roundToInt()) }
-            }
-            SizeSliderRow("Big Picture Preview Height", "${settings.notifBigPictureHeightDp}dp", settings.notifBigPictureHeightDp.toFloat(), 64f..220f) {
-                onUpdateSettings { copy(notifBigPictureHeightDp = it.roundToInt()) }
-            }
-            SizeSliderRow("Bottom Bar Icons", "${settings.bottomBarIconSizeDp}dp", settings.bottomBarIconSizeDp.toFloat(), 12f..28f) {
-                onUpdateSettings { copy(bottomBarIconSizeDp = it.roundToInt()) }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
+            // Group 5: Bottom Action Bar
+            ExpandableStyleGroupHeader("Bottom Action Bar", expandBottomBarStyle) { expandBottomBarStyle = !expandBottomBarStyle }
+            if (expandBottomBarStyle) {
+                SizeSliderRow("Count Text Size", "${settings.bottomBarTextSp}sp", settings.bottomBarTextSp.toFloat(), 8f..16f) {
+                    onUpdateSettings { copy(bottomBarTextSp = it.roundToInt()) }
+                }
+                ColorSwatchPickerRow("Count & Icons Color", settings.bottomBarColorArgb, DashboardDefaults.TEXT_COLOR_PRESETS) {
+                    onUpdateSettings { copy(bottomBarColorArgb = it) }
+                }
+                SizeSliderRow("Bottom Bar Icon Size", "${settings.bottomBarIconSizeDp}dp", settings.bottomBarIconSizeDp.toFloat(), 12f..28f) {
+                    onUpdateSettings { copy(bottomBarIconSizeDp = it.roundToInt()) }
+                }
             }
         }
 
@@ -325,6 +399,88 @@ fun WidgetSettingsTabContent(
                 }
             )
         }
+    }
+}
+
+@Composable
+private fun ExpandableStyleGroupHeader(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onToggle)
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+        Icon(
+            painter = painterResource(if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down),
+            contentDescription = if (expanded) "Collapse" else "Expand",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun ColorSwatchPickerRow(
+    label: String,
+    selectedColorArgb: Int?,
+    presets: List<Int>,
+    onSelect: (Int?) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(text = label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val isAuto = selectedColorArgb == null
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (isAuto) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                    .border(
+                        width = if (isAuto) 1.5.dp else 1.dp,
+                        color = if (isAuto) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        shape = RoundedCornerShape(999.dp)
+                    )
+                    .clickable { onSelect(null) }
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "Auto",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isAuto) FontWeight.Bold else FontWeight.Medium
+                )
+            }
+            presets.forEach { argb ->
+                val selected = selectedColorArgb == argb
+                Box(
+                    modifier = Modifier
+                        .size(if (selected) 28.dp else 24.dp)
+                        .clip(CircleShape)
+                        .background(Color(argb))
+                        .border(
+                            width = if (selected) 2.5.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            shape = CircleShape
+                        )
+                        .clickable { onSelect(argb) }
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(2.dp))
     }
 }
 

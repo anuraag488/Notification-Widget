@@ -280,18 +280,27 @@
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_media_next" />
 
-            <TextView
-                android:id="@+id/row_media_extra_action"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/widget_chip_bg"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:maxWidth="105dp"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="4dp"
-                android:textColor="#FFF8FAFC"
-                android:textSize="10sp"
+            <ImageView
+                android:id="@+id/row_media_extra_1"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/widget_pill_bg_dark"
+                android:contentDescription="Media action"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_media_more"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/row_media_extra_2"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="@drawable/widget_pill_bg_dark"
+                android:contentDescription="Media action"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_media_more"
                 android:visibility="gone" />
         </LinearLayout>
 

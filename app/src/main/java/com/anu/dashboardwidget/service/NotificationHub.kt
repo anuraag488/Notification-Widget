@@ -71,7 +71,14 @@ object NotificationHub {
         }
     }
 
-    fun visibleNotificationsForWidget(context: Context): List<ActiveNotificationItem> {
+    data class WidgetNotificationBatch(
+        val visible: List<ActiveNotificationItem>,
+        val totalCount: Int,
+        val hiddenCount: Int,
+        val hasClearable: Boolean
+    )
+
+    fun widgetNotificationBatch(context: Context): WidgetNotificationBatch {
         val persisted = SettingsStore.ensureLoaded(context)
         val settings = persisted.settings
         val rules = persisted.notificationRules
@@ -79,7 +86,7 @@ object NotificationHub {
         val nowMs = System.currentTimeMillis()
         val raw = _notifications.value
 
-        return raw
+        val allMatching = raw
             .asSequence()
             .filterNot { it.packageName in excluded }
             .map { notif ->
@@ -110,9 +117,19 @@ object NotificationHub {
                     .thenByDescending { it.isMedia }
                     .thenByDescending { it.postTime }
             )
-            .take(settings.maxVisibleNotifications)
             .toList()
+
+        val visible = allMatching.take(settings.maxVisibleNotifications)
+        return WidgetNotificationBatch(
+            visible = visible,
+            totalCount = allMatching.size,
+            hiddenCount = (allMatching.size - visible.size).coerceAtLeast(0),
+            hasClearable = allMatching.any { it.isClearable && !it.isOngoing && !it.isMedia }
+        )
     }
+
+    fun visibleNotificationsForWidget(context: Context): List<ActiveNotificationItem> =
+        widgetNotificationBatch(context).visible
 
     fun findNotificationByKey(key: String): ActiveNotificationItem? =
         _notifications.value.firstOrNull { it.key == key }
