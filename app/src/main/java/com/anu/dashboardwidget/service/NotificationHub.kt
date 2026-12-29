@@ -297,6 +297,22 @@ object NotificationHub {
         }
     }
 
+    fun triggerContentViewClick(
+        context: Context,
+        key: String,
+        clickIndex: Int,
+        fallbackPackageName: String? = null
+    ) {
+        val pi = findNotificationByKey(key)?.contentView?.clicks?.getOrNull(clickIndex)
+            ?: return openNotification(context, key, fallbackPackageName)
+        try {
+            PendingIntentCompat.send(pi, context)
+        } catch (err: Throwable) {
+            AppLogger.w(TAG, "Content view click failed", err)
+            openNotification(context, key, fallbackPackageName)
+        }
+    }
+
     fun triggerAction(context: Context, key: String, actionIndex: Int) {
         val item = findNotificationByKey(key) ?: return
         val action = item.actions.getOrNull(actionIndex) ?: return

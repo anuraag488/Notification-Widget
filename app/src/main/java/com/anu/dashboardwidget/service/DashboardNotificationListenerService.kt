@@ -342,6 +342,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     it.mediaProgress != null ||
                     it.progress != null ||
                     it.chronometer != null ||
+                    it.contentView != null ||
                     it.actions.any { act -> act.iconBitmap != null }
                 if (hasVisuals) {
                     val lightActions = if (it.actions.any { act -> act.iconBitmap != null }) {
@@ -358,6 +359,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                             progress = null,
                             chronometer = null,
                             mediaProgress = null,
+                            contentView = null,
                             actions = lightActions
                         )
                     )
@@ -594,7 +596,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         filtered.forEach { sbn ->
             val gid = NotificationContentExtractor.groupIdOf(sbn)
             if (NotificationContentExtractor.isGroupSummary(sbn) && gid != null && gid in groupsWithChildren) return@forEach
-            when (val outcome = parseSingle(sbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals, loadStandardActionIcons = settings.showNotificationActionIcons)) {
+            when (val outcome = parseSingle(sbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals, loadStandardActionIcons = settings.showNotificationActionIcons, showCustomContentViews = settings.showCustomContentViews)) {
                 is ParseOutcome.Published -> {
                     parsedByKey[sbn.key] = outcome.record
                     if (hasNotifWidget && !screenOn) visualsDeferred.set(true)
@@ -722,7 +724,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 unregisterMediaSession(sbn.key)
                 return@forEach
             }
-            when (val outcome = parseSingle(sbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals, loadStandardActionIcons = settings.showNotificationActionIcons)) {
+            when (val outcome = parseSingle(sbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals, loadStandardActionIcons = settings.showNotificationActionIcons, showCustomContentViews = settings.showCustomContentViews)) {
                 is ParseOutcome.Published -> {
                     val rec = outcome.record
                     parsedByKey[sbn.key] = rec
@@ -774,7 +776,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                         NotificationContentExtractor.groupIdOf(sbn) == gid &&
                         sbn.key !in parsedByKey
                 }.forEach { summarySbn ->
-                    when (val outcome = parseSingle(summarySbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals, loadStandardActionIcons = settings.showNotificationActionIcons)) {
+                    when (val outcome = parseSingle(summarySbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals, loadStandardActionIcons = settings.showNotificationActionIcons, showCustomContentViews = settings.showCustomContentViews)) {
                         is ParseOutcome.Published -> {
                             parsedByKey[summarySbn.key] = outcome.record
                             if (hasNotifWidget && !screenOn) visualsDeferred.set(true)
@@ -862,7 +864,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         hideOngoingForHistory: Boolean,
         rules: List<NotificationRule>,
         loadVisuals: Boolean = true,
-        loadStandardActionIcons: Boolean = true
+        loadStandardActionIcons: Boolean = true,
+        showCustomContentViews: Boolean = true
     ): ParseOutcome {
         if (sbn.packageName == packageName) return ParseOutcome.Ignore
         val notif = sbn.notification ?: return ParseOutcome.Ignore
@@ -892,20 +895,40 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0
             )
 
-        val rawTitle = extras?.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString()?.trim().orEmpty()
+        val hasCustomView = !isMedia && callInfo == null && NotificationContentViews.hasContentView(notif)
+        // Media and calls keep their native rows.
+        val useContentView = hasCustomView && showCustomContentViews
+
+        val rawTitleExtra = extras?.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString()?.trim().orEmpty()
             .ifEmpty { extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty() }
+        val bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
+        val plainText = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        val textLines = extras?.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+            ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
+            .orEmpty()
+
+        // Lightweight text fallback (RemoteViews setText actions / tickerText) so custom-view-only
+        // notifications still populate History, keyword/OTP Rules, and budget-exhausted fallback rows.
+        val fallbackLines = if (hasCustomView && rawTitleExtra.isBlank() && bigText.isBlank() && plainText.isBlank() && textLines.isEmpty() && lightConversation.messages.isEmpty()) {
+            NotificationContentViews.extractFallbackLines(notif)
+        } else {
+            emptyList()
+        }
+        val rawTitle = rawTitleExtra.ifEmpty {
+            if (fallbackLines.size > 1) fallbackLines.first() else ""
+        }
+        val fallbackBody = when {
+            fallbackLines.size > 1 -> fallbackLines.drop(1).joinToString("\n")
+            fallbackLines.size == 1 -> fallbackLines.first()
+            else -> ""
+        }
+
         val resolvedTitle = when {
             lightConversation.conversationTitle.isNotBlank() -> lightConversation.conversationTitle
             rawTitle.isNotBlank() -> rawTitle
             !callInfo?.callerName.isNullOrBlank() -> callInfo!!.callerName!!
             else -> appName
         }
-
-        val bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty()
-        val plainText = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-        val textLines = extras?.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-            ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
-            .orEmpty()
 
         fun resolveBodyText(conv: ParsedConversation): String = when {
             conv.messages.isNotEmpty() -> {
@@ -919,12 +942,13 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             bigText.isNotBlank() -> bigText
             textLines.isNotEmpty() -> textLines.joinToString("\n")
             plainText.isNotBlank() -> plainText
+            fallbackBody.isNotBlank() -> fallbackBody
             callInfo != null -> if (callInfo.isVideo) "Video call" else "Voice call"
             else -> ""
         }
 
         val lightBody = resolveBodyText(lightConversation)
-        if (rawTitle.isBlank() && lightBody.isBlank() && !hasRawBigPic && !lightConversation.hasMediaAttachment && !isMedia && callInfo == null && !hasRawProgress) {
+        if (!useContentView && rawTitle.isBlank() && lightBody.isBlank() && !hasRawBigPic && !lightConversation.hasMediaAttachment && !isMedia && callInfo == null && !hasRawProgress) {
             return ParseOutcome.Ignore
         }
 
@@ -1047,12 +1071,21 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 forceInclude
             )
 
-        val styleBigPic = if (willRenderOnWidget && hasRawBigPic) {
+        val extractedContentView = if (willRenderOnWidget && useContentView) {
+            NotificationContentViews.extract(sbn.key, sbn.packageName, notif)
+        } else {
+            null
+        }
+        val usingCustomContent = extractedContentView != null
+        // Preserve custom-view-only notifications arriving while screen is off so screen-on hydrates them.
+        val deferredCustomContent = useContentView && !willRenderOnWidget
+
+        val styleBigPic = if (willRenderOnWidget && !usingCustomContent && hasRawBigPic) {
             NotificationContentExtractor.extractBigPictureBitmap(applicationContext, extras, sbn.packageName)
         } else {
             null
         }
-        val conversation = if (willRenderOnWidget && lightConversation.hasMediaAttachment) {
+        val conversation = if (willRenderOnWidget && !usingCustomContent && lightConversation.hasMediaAttachment) {
             NotificationContentExtractor.extractMessagingConversation(
                 context = applicationContext,
                 extras = extras,
@@ -1065,7 +1098,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         val bigPictureBmp = styleBigPic ?: conversation.latestPhotoBitmap
         val body = if (conversation === lightConversation) lightBody else resolveBodyText(conversation)
 
-        val progress = if (willRenderOnWidget && hasRawProgress) {
+        val progress = if (willRenderOnWidget && !usingCustomContent && hasRawProgress) {
             NotificationContentExtractor.extractNotificationProgress(extras)
         } else {
             null
@@ -1080,11 +1113,11 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         } else {
             null
         }
-        if (rawTitle.isBlank() && body.isBlank() && bigPictureBmp == null && !isMedia && callInfo == null && progress == null) {
+        if (!usingCustomContent && !deferredCustomContent && rawTitle.isBlank() && body.isBlank() && bigPictureBmp == null && !isMedia && callInfo == null && progress == null) {
             return ParseOutcome.Ignore
         }
 
-        val largeIconBmp = if (willRenderOnWidget && bigPictureBmp == null) {
+        val largeIconBmp = if (willRenderOnWidget && !usingCustomContent && bigPictureBmp == null) {
             val mediaMeta = if (isMedia) mediaSessions[sbn.key]?.controller?.metadata else null
             NotificationContentExtractor.extractLargeIconBitmap(
                 context = applicationContext,
@@ -1097,7 +1130,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             null
         }
 
-        val actions = if (willRenderOnWidget && (isMedia || loadStandardActionIcons) && lightActions.isNotEmpty()) {
+        val loadActionIconsForRow = isMedia || (loadStandardActionIcons && (extractedContentView == null || extractedContentView.isDecorated))
+        val actions = if (willRenderOnWidget && loadActionIconsForRow && lightActions.isNotEmpty()) {
             NotificationContentExtractor.extractActions(
                 context = applicationContext,
                 notif = notif,
@@ -1157,7 +1191,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             isRulePinned = pinned,
             ruleHighlightColorArgb = highlightColor,
             isRuleForceIncluded = forceInclude,
-            isRuleHiddenFromWidget = effectiveHidden
+            isRuleHiddenFromWidget = effectiveHidden,
+            contentView = extractedContentView
         )
 
         return ParseOutcome.Published(

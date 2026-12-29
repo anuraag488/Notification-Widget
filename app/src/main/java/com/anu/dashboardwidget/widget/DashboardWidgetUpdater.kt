@@ -207,6 +207,7 @@ object DashboardWidgetUpdater {
         val needsNotifResync = prev.hideOngoingNotifications != next.hideOngoingNotifications ||
             prev.showNotificationsSection != next.showNotificationsSection ||
             prev.showNotificationActionIcons != next.showNotificationActionIcons ||
+            prev.showCustomContentViews != next.showCustomContentViews ||
             prev.notificationHistoryEnabled != next.notificationHistoryEnabled ||
             prev.notificationHistoryLimit != next.notificationHistoryLimit
 

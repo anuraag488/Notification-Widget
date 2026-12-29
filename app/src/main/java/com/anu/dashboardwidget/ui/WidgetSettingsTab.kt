@@ -555,6 +555,11 @@ private fun BehaviorSettingsPage(
                 subtitle = "Display each button's icon next to its label when the app provides one"
             ) { onUpdateSettings { copy(showNotificationActionIcons = it) } }
         }
+        ToggleSettingRow(
+            title = "Show apps' custom notification layouts",
+            checked = settings.showCustomContentViews,
+            subtitle = "Render an app's custom content view inside the card when provided"
+        ) { onUpdateSettings { copy(showCustomContentViews = it) } }
         ToggleSettingRow("Show Snooze button", settings.showSnoozeButton) { onUpdateSettings { copy(showSnoozeButton = it) } }
 
         Text("Snooze + Dismiss pill side", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

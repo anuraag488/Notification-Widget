@@ -25,6 +25,7 @@ import com.anu.dashboardwidget.model.WeatherSnapshot
 import com.anu.dashboardwidget.model.WeatherUiState
 import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.service.NotificationContentExtractor
+import com.anu.dashboardwidget.service.NotificationContentViews
 import com.anu.dashboardwidget.service.NotificationHub
 import java.util.IdentityHashMap
 import kotlin.math.roundToInt
@@ -82,6 +83,16 @@ internal class CollectionBitmapBudget(private val maxBytes: Int) {
         seen[bitmap] = true
         usedBytes += bytes
         return bitmap
+    }
+
+    fun canFitBytes(bytes: Int): Boolean =
+        bytes > 0 && (usedBytes + bytes) <= maxBytes
+
+    fun tryTakeBytes(bytes: Int): Boolean {
+        if (bytes <= 0) return false
+        if (usedBytes + bytes > maxBytes) return false
+        usedBytes += bytes
+        return true
     }
 }
 
@@ -393,90 +404,117 @@ internal object WidgetRowBuilder {
             rv.setViewVisibility(R.id.row_quick_pill_right, View.GONE)
         }
 
-        // Title + Body
-        val fullText = settings.showFullNotificationText
-        WidgetTextStyler.setText(rv, R.id.row_title, item.title, font, settings.notifTitleStyle)
-        WidgetThemeColor.setTextColor(rv, R.id.row_title, mode, isLight, lTitle, dTitle)
-        WidgetScaleHelper.setTextSp(rv, R.id.row_title, titleSp)
-        rv.setInt(R.id.row_title, "setMaxLines", if (fullText) 6 else 1)
-
-        val formattedBody = formatBodyText(item, fullText)
-        if (formattedBody.isNotBlank()) {
-            rv.setViewVisibility(R.id.row_text, View.VISIBLE)
-            WidgetTextStyler.setText(rv, R.id.row_text, formattedBody, font, settings.notifBodyStyle)
-            WidgetThemeColor.setTextColor(rv, R.id.row_text, mode, isLight, lBody, dBody)
-            WidgetScaleHelper.setTextSp(rv, R.id.row_text, bodySp)
-            rv.setInt(R.id.row_text, "setMaxLines", if (fullText) 40 else if (item.messages.size > 1) 4 else 2)
-        } else {
-            rv.setViewVisibility(R.id.row_text, View.GONE)
+        // Custom layout replaces the rebuilt title, body, images and progress bar.
+        // Copy per bind so parceling a parent RemoteViews never mutates a shared BitmapCache.
+        val candidateCustom = item.contentView?.takeIf { settings.showCustomContentViews && it.parcelSizeBytes > 0 }
+        val copiedCustomViews = candidateCustom?.let { cv ->
+            if (budget == null || budget.canFitBytes(cv.parcelSizeBytes)) {
+                runCatching { NotificationContentViews.copyRemoteViews(cv.views) }.getOrNull()?.also {
+                    budget?.tryTakeBytes(cv.parcelSizeBytes)
+                }
+            } else {
+                null
+            }
         }
-
-        // Large icon / album art / contact avatar
-        val largeIcon = if (budget != null) budget.tryTake(item.largeIconBitmap) else item.largeIconBitmap
-        if (largeIcon != null) {
-            rv.setViewVisibility(R.id.row_large_icon, View.VISIBLE)
-            rv.setImageViewBitmap(R.id.row_large_icon, largeIcon)
-            WidgetScaleHelper.setSquareDp(rv, R.id.row_large_icon, largeIconDp)
-        } else {
-            rv.setViewVisibility(R.id.row_large_icon, View.GONE)
-        }
-
-        // BigPictureStyle image preview
-        val bigPic = if (budget != null) budget.tryTake(item.bigPictureBitmap) else item.bigPictureBitmap
-        if (bigPic != null) {
-            rv.setViewVisibility(R.id.row_big_picture, View.VISIBLE)
-            rv.setImageViewBitmap(R.id.row_big_picture, bigPic)
-            WidgetScaleHelper.setHeightDp(rv, R.id.row_big_picture, bigPicHeightDp)
-        } else {
-            rv.setViewVisibility(R.id.row_big_picture, View.GONE)
-        }
-
-        // Progress Bar (Media playback progress OR standard notification progress)
+        val custom = if (copiedCustomViews != null) candidateCustom else null
         val mediaProg = item.mediaProgress
         val stdProg = item.progress
-        if (item.isMedia && mediaProg != null && mediaProg.durationMs > 0L) {
-            val nowElapsed = SystemClock.elapsedRealtime()
-            val currentPos = mediaProg.currentPositionMs(nowElapsed)
-            val maxScaled = 1000
-            val curScaled = ((currentPos.toDouble() / mediaProg.durationMs.toDouble()) * maxScaled).toInt().coerceIn(0, maxScaled)
-            rv.setViewVisibility(R.id.row_progress_section, View.VISIBLE)
-            rv.setProgressBar(R.id.row_progress_bar, maxScaled, curScaled, false)
-            tintProgressBar(rv, accentColor)
 
-            rv.setViewVisibility(R.id.row_progress_labels, View.VISIBLE)
-            WidgetThemeColor.setTextColor(rv, R.id.row_progress_start_label, mode, isLight, lMeta, dMeta)
-            WidgetThemeColor.setTextColor(rv, R.id.row_progress_end_label, mode, isLight, lMeta, dMeta)
-            WidgetScaleHelper.setTextSp(rv, R.id.row_progress_start_label, (metaSp - 0.5f).coerceAtLeast(8f))
-            WidgetScaleHelper.setTextSp(rv, R.id.row_progress_end_label, (metaSp - 0.5f).coerceAtLeast(8f))
-            if (mediaProg.isTimeBased) {
-                val stateTag = if (mediaProg.isPlaying) "Playing • " else "Paused • "
-                WidgetTextStyler.setText(rv, R.id.row_progress_start_label, "$stateTag${DashboardDefaults.formatDurationMs(currentPos)}", font, settings.notifMetaStyle)
-                WidgetTextStyler.setText(rv, R.id.row_progress_end_label, DashboardDefaults.formatDurationMs(mediaProg.durationMs), font, settings.notifMetaStyle)
-            } else {
-                val pct = ((currentPos * 100L) / mediaProg.durationMs).toInt().coerceIn(0, 100)
-                WidgetTextStyler.setText(rv, R.id.row_progress_start_label, "$pct%", font, settings.notifMetaStyle)
-                rv.setTextViewText(R.id.row_progress_end_label, "")
-            }
-        } else if (stdProg != null) {
-            rv.setViewVisibility(R.id.row_progress_section, View.VISIBLE)
-            rv.setProgressBar(R.id.row_progress_bar, stdProg.max.coerceAtLeast(1), stdProg.progress, stdProg.indeterminate)
-            tintProgressBar(rv, accentColor)
-
-            rv.setViewVisibility(R.id.row_progress_labels, View.VISIBLE)
-            WidgetThemeColor.setTextColor(rv, R.id.row_progress_start_label, mode, isLight, lMeta, dMeta)
-            WidgetThemeColor.setTextColor(rv, R.id.row_progress_end_label, mode, isLight, lMeta, dMeta)
-            WidgetScaleHelper.setTextSp(rv, R.id.row_progress_start_label, (metaSp - 0.5f).coerceAtLeast(8f))
-            WidgetScaleHelper.setTextSp(rv, R.id.row_progress_end_label, (metaSp - 0.5f).coerceAtLeast(8f))
-            if (stdProg.indeterminate) {
-                WidgetTextStyler.setText(rv, R.id.row_progress_start_label, "In progress…", font, settings.notifMetaStyle)
-                rv.setTextViewText(R.id.row_progress_end_label, "")
-            } else {
-                val pct = ((stdProg.progress * 100L) / stdProg.max.coerceAtLeast(1)).toInt().coerceIn(0, 100)
-                WidgetTextStyler.setText(rv, R.id.row_progress_start_label, "$pct%", font, settings.notifMetaStyle)
-                WidgetTextStyler.setText(rv, R.id.row_progress_end_label, "${stdProg.progress}/${stdProg.max}", font, settings.notifMetaStyle)
-            }
-        } else {
+        rv.removeAllViews(R.id.row_content_view)
+        if (copiedCustomViews != null) {
+            rv.setViewVisibility(R.id.row_main_body, View.GONE)
+            rv.setViewVisibility(R.id.row_big_picture, View.GONE)
             rv.setViewVisibility(R.id.row_progress_section, View.GONE)
+            rv.setViewVisibility(R.id.row_content_view, View.VISIBLE)
+            rv.addView(R.id.row_content_view, copiedCustomViews)
+        } else {
+            rv.setViewVisibility(R.id.row_content_view, View.GONE)
+            rv.setViewVisibility(R.id.row_main_body, View.VISIBLE)
+            rv.setViewVisibility(R.id.row_title, View.VISIBLE)
+
+            // Title + Body
+            val fullText = settings.showFullNotificationText
+            WidgetTextStyler.setText(rv, R.id.row_title, item.title, font, settings.notifTitleStyle)
+            WidgetThemeColor.setTextColor(rv, R.id.row_title, mode, isLight, lTitle, dTitle)
+            WidgetScaleHelper.setTextSp(rv, R.id.row_title, titleSp)
+            rv.setInt(R.id.row_title, "setMaxLines", if (fullText) 6 else 1)
+
+            val formattedBody = formatBodyText(item, fullText)
+            if (formattedBody.isNotBlank()) {
+                rv.setViewVisibility(R.id.row_text, View.VISIBLE)
+                WidgetTextStyler.setText(rv, R.id.row_text, formattedBody, font, settings.notifBodyStyle)
+                WidgetThemeColor.setTextColor(rv, R.id.row_text, mode, isLight, lBody, dBody)
+                WidgetScaleHelper.setTextSp(rv, R.id.row_text, bodySp)
+                rv.setInt(R.id.row_text, "setMaxLines", if (fullText) 40 else if (item.messages.size > 1) 4 else 2)
+            } else {
+                rv.setViewVisibility(R.id.row_text, View.GONE)
+            }
+
+            // Large icon / album art / contact avatar
+            val largeIcon = if (budget != null) budget.tryTake(item.largeIconBitmap) else item.largeIconBitmap
+            if (largeIcon != null) {
+                rv.setViewVisibility(R.id.row_large_icon, View.VISIBLE)
+                rv.setImageViewBitmap(R.id.row_large_icon, largeIcon)
+                WidgetScaleHelper.setSquareDp(rv, R.id.row_large_icon, largeIconDp)
+            } else {
+                rv.setViewVisibility(R.id.row_large_icon, View.GONE)
+            }
+
+            // BigPictureStyle image preview
+            val bigPic = if (budget != null) budget.tryTake(item.bigPictureBitmap) else item.bigPictureBitmap
+            if (bigPic != null) {
+                rv.setViewVisibility(R.id.row_big_picture, View.VISIBLE)
+                rv.setImageViewBitmap(R.id.row_big_picture, bigPic)
+                WidgetScaleHelper.setHeightDp(rv, R.id.row_big_picture, bigPicHeightDp)
+            } else {
+                rv.setViewVisibility(R.id.row_big_picture, View.GONE)
+            }
+
+            // Progress Bar (Media playback progress OR standard notification progress)
+            if (item.isMedia && mediaProg != null && mediaProg.durationMs > 0L) {
+                val nowElapsed = SystemClock.elapsedRealtime()
+                val currentPos = mediaProg.currentPositionMs(nowElapsed)
+                val maxScaled = 1000
+                val curScaled = ((currentPos.toDouble() / mediaProg.durationMs.toDouble()) * maxScaled).toInt().coerceIn(0, maxScaled)
+                rv.setViewVisibility(R.id.row_progress_section, View.VISIBLE)
+                rv.setProgressBar(R.id.row_progress_bar, maxScaled, curScaled, false)
+                tintProgressBar(rv, accentColor)
+
+                rv.setViewVisibility(R.id.row_progress_labels, View.VISIBLE)
+                WidgetThemeColor.setTextColor(rv, R.id.row_progress_start_label, mode, isLight, lMeta, dMeta)
+                WidgetThemeColor.setTextColor(rv, R.id.row_progress_end_label, mode, isLight, lMeta, dMeta)
+                WidgetScaleHelper.setTextSp(rv, R.id.row_progress_start_label, (metaSp - 0.5f).coerceAtLeast(8f))
+                WidgetScaleHelper.setTextSp(rv, R.id.row_progress_end_label, (metaSp - 0.5f).coerceAtLeast(8f))
+                if (mediaProg.isTimeBased) {
+                    val stateTag = if (mediaProg.isPlaying) "Playing • " else "Paused • "
+                    WidgetTextStyler.setText(rv, R.id.row_progress_start_label, "$stateTag${DashboardDefaults.formatDurationMs(currentPos)}", font, settings.notifMetaStyle)
+                    WidgetTextStyler.setText(rv, R.id.row_progress_end_label, DashboardDefaults.formatDurationMs(mediaProg.durationMs), font, settings.notifMetaStyle)
+                } else {
+                    val pct = ((currentPos * 100L) / mediaProg.durationMs).toInt().coerceIn(0, 100)
+                    WidgetTextStyler.setText(rv, R.id.row_progress_start_label, "$pct%", font, settings.notifMetaStyle)
+                    rv.setTextViewText(R.id.row_progress_end_label, "")
+                }
+            } else if (stdProg != null) {
+                rv.setViewVisibility(R.id.row_progress_section, View.VISIBLE)
+                rv.setProgressBar(R.id.row_progress_bar, stdProg.max.coerceAtLeast(1), stdProg.progress, stdProg.indeterminate)
+                tintProgressBar(rv, accentColor)
+
+                rv.setViewVisibility(R.id.row_progress_labels, View.VISIBLE)
+                WidgetThemeColor.setTextColor(rv, R.id.row_progress_start_label, mode, isLight, lMeta, dMeta)
+                WidgetThemeColor.setTextColor(rv, R.id.row_progress_end_label, mode, isLight, lMeta, dMeta)
+                WidgetScaleHelper.setTextSp(rv, R.id.row_progress_start_label, (metaSp - 0.5f).coerceAtLeast(8f))
+                WidgetScaleHelper.setTextSp(rv, R.id.row_progress_end_label, (metaSp - 0.5f).coerceAtLeast(8f))
+                if (stdProg.indeterminate) {
+                    WidgetTextStyler.setText(rv, R.id.row_progress_start_label, "In progress…", font, settings.notifMetaStyle)
+                    rv.setTextViewText(R.id.row_progress_end_label, "")
+                } else {
+                    val pct = ((stdProg.progress * 100L) / stdProg.max.coerceAtLeast(1)).toInt().coerceIn(0, 100)
+                    WidgetTextStyler.setText(rv, R.id.row_progress_start_label, "$pct%", font, settings.notifMetaStyle)
+                    WidgetTextStyler.setText(rv, R.id.row_progress_end_label, "${stdProg.progress}/${stdProg.max}", font, settings.notifMetaStyle)
+                }
+            } else {
+                rv.setViewVisibility(R.id.row_progress_section, View.GONE)
+            }
         }
 
         // Media Playback Controls Bar: 100% ICON-ONLY buttons
@@ -598,7 +636,8 @@ internal object WidgetRowBuilder {
         rv.setOnClickFillInIntent(R.id.row_root, openFillIn)
 
         // Bottom standard action buttons: Divider Line + Equal-Width Icon + Label Buttons Separated by Dots
-        val showStandardActions = settings.showNotificationActions && !item.isMedia && !hasCallButtons
+        // Only keep the separate action row on custom layouts that opt into DecoratedCustomViewStyle.
+        val showStandardActions = settings.showNotificationActions && !item.isMedia && !hasCallButtons && (custom == null || custom.isDecorated)
         val resolvedActions: List<Pair<Int, String>> = if (showStandardActions) {
             buildList {
                 val replyIdx = item.actions.indexOfFirst { it.hasRemoteInput }

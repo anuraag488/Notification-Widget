@@ -175,6 +175,7 @@
 
         <!-- Main Body Row: Text Column + Optional Large Icon / Album Art / Contact Avatar -->
         <LinearLayout
+            android:id="@+id/row_main_body"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
@@ -219,6 +220,14 @@
                 android:scaleType="centerCrop"
                 android:visibility="gone" />
         </LinearLayout>
+
+        <!-- The source app's own notification layout -->
+        <FrameLayout
+            android:id="@+id/row_content_view"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:visibility="gone" />
 
         <!-- Optional BigPictureStyle Preview Image -->
         <ImageView

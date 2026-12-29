@@ -148,6 +148,14 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                     NotificationHub.openNotification(context, key.orEmpty(), pkg)
                 }
             }
+            ACTION_CONTENT_VIEW_CLICK -> {
+                val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
+                val pkg = intent.getStringExtra(EXTRA_PACKAGE_NAME)
+                val idx = intent.getIntExtra(EXTRA_ACTION_INDEX, -1)
+                if (!key.isNullOrBlank() || !pkg.isNullOrBlank()) {
+                    NotificationHub.triggerContentViewClick(context, key.orEmpty(), idx, pkg)
+                }
+            }
             ACTION_TRIGGER_NOTIF_ACTION -> {
                 val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
                 val idx = intent.getIntExtra(EXTRA_ACTION_INDEX, -1)
@@ -211,6 +219,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         const val ACTION_SNOOZE_NOTIFICATION = "com.anu.dashboardwidget.ACTION_SNOOZE_NOTIFICATION"
         const val ACTION_CLEAR_ALL = "com.anu.dashboardwidget.ACTION_CLEAR_ALL"
         const val ACTION_OPEN_NOTIFICATION = "com.anu.dashboardwidget.ACTION_OPEN_NOTIFICATION"
+        const val ACTION_CONTENT_VIEW_CLICK = "com.anu.dashboardwidget.ACTION_CONTENT_VIEW_CLICK"
         const val ACTION_TRIGGER_NOTIF_ACTION = "com.anu.dashboardwidget.ACTION_TRIGGER_NOTIF_ACTION"
         const val ACTION_OPEN_EVENT = "com.anu.dashboardwidget.ACTION_OPEN_EVENT"
         const val ACTION_OPEN_CALENDAR = "com.anu.dashboardwidget.ACTION_OPEN_CALENDAR"

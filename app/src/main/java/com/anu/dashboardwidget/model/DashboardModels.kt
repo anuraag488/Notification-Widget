@@ -3,6 +3,7 @@ package com.anu.dashboardwidget.model
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.graphics.Bitmap
+import android.widget.RemoteViews
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
@@ -334,6 +335,7 @@ data class DashboardSettings(
     val maxVisibleNotifications: Int = DashboardDefaults.DEFAULT_NOTIF_COUNT,
     val showNotificationActions: Boolean = true,
     val showNotificationActionIcons: Boolean = true,
+    val showCustomContentViews: Boolean = true,
     val showSnoozeButton: Boolean = true,
     val defaultSnoozeMinutes: Int = DashboardDefaults.DEFAULT_SNOOZE_MINUTES,
     val notificationHistoryEnabled: Boolean = true,
@@ -753,7 +755,17 @@ data class ActiveNotificationItem(
     val isRulePinned: Boolean = false,
     val ruleHighlightColorArgb: Int? = null,
     val isRuleForceIncluded: Boolean = false,
-    val isRuleHiddenFromWidget: Boolean = false
+    val isRuleHiddenFromWidget: Boolean = false,
+    val contentView: NotificationContentView? = null
+)
+
+/** An app's own notification layout, plus the clicks that were rewired inside it. */
+@Immutable
+class NotificationContentView(
+    val views: RemoteViews,
+    val clicks: List<PendingIntent>,
+    val isDecorated: Boolean = false,
+    val parcelSizeBytes: Int = 0
 )
 
 @Immutable
