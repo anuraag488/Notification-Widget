@@ -259,4 +259,30 @@ object CalendarRepository {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
+
+    fun computeNextBoundaryMillis(
+        events: List<UpcomingCalendarEvent>,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long {
+        val zone = ZoneId.systemDefault()
+        val nextMidnight = Instant.ofEpochMilli(nowMillis)
+            .atZone(zone)
+            .toLocalDate()
+            .plusDays(1)
+            .atStartOfDay(zone)
+            .toInstant()
+            .toEpochMilli()
+
+        var earliest = nextMidnight
+        for (ev in events) {
+            if (ev.allDay) continue
+            if (ev.beginMillis > nowMillis && ev.beginMillis < earliest) {
+                earliest = ev.beginMillis
+            }
+            if (ev.endMillis > nowMillis && ev.endMillis < earliest) {
+                earliest = ev.endMillis
+            }
+        }
+        return earliest
+    }
 }

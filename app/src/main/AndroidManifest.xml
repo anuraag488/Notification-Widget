@@ -73,25 +73,6 @@
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="com.anu.dashboardwidget.ACTION_REFRESH" />
-                <action android:name="com.anu.dashboardwidget.ACTION_DISMISS_NOTIFICATION" />
-                <action android:name="com.anu.dashboardwidget.ACTION_SNOOZE_NOTIFICATION" />
-                <action android:name="com.anu.dashboardwidget.ACTION_CLEAR_ALL" />
-                <action android:name="com.anu.dashboardwidget.ACTION_OPEN_NOTIFICATION" />
-                <action android:name="com.anu.dashboardwidget.ACTION_TRIGGER_NOTIF_ACTION" />
-                <action android:name="com.anu.dashboardwidget.ACTION_OPEN_EVENT" />
-                <action android:name="com.anu.dashboardwidget.ACTION_OPEN_CALENDAR" />
-                <action android:name="com.anu.dashboardwidget.ACTION_OPEN_FORECAST" />
-                <action android:name="com.anu.dashboardwidget.ACTION_OPEN_WEATHER_SETTINGS" />
-                <action android:name="com.anu.dashboardwidget.ACTION_OPEN_SETTINGS" />
-                <action android:name="com.anu.dashboardwidget.ACTION_OPEN_HISTORY" />
-                <action android:name="com.anu.dashboardwidget.ACTION_OPEN_OVERVIEW" />
-                <action android:name="com.anu.dashboardwidget.ACTION_MEDIA_PREV" />
-                <action android:name="com.anu.dashboardwidget.ACTION_MEDIA_PLAY_PAUSE" />
-                <action android:name="com.anu.dashboardwidget.ACTION_MEDIA_NEXT" />
-                <action android:name="com.anu.dashboardwidget.ACTION_CALL_ANSWER" />
-                <action android:name="com.anu.dashboardwidget.ACTION_CALL_DECLINE" />
-                <action android:name="com.anu.dashboardwidget.ACTION_CALL_HANGUP" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

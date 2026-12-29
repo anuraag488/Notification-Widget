@@ -26,7 +26,9 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.dashboardwidget.core.AppCoroutineScopes
@@ -79,6 +82,7 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         permissionTick++
         if (granted) {
+            DashboardWidgetUpdater.schedulePeriodicRefresh(applicationContext)
             DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = false)
         } else {
             showToast("Calendar permission denied")
@@ -153,11 +157,26 @@ class MainActivity : ComponentActivity() {
 
             var showForecastSheet by remember { mutableStateOf(false) }
             var ruleSeedFromHistory by remember { mutableStateOf<NotificationRule?>(null) }
-            var installedApps by remember { mutableStateOf<List<InstalledAppEntry>>(emptyList()) }
+            var installedApps by remember { mutableStateOf(cachedInstalledApps.orEmpty()) }
 
             LaunchedEffect(Unit) {
-                DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = false)
-                installedApps = withContext(Dispatchers.IO) { loadInstalledApps() }
+                val hasWidgets = DashboardWidgetUpdater.hasActiveWidgets(applicationContext)
+                if (hasWidgets || settings.showWeatherSection) {
+                    DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(
+                        context = applicationContext,
+                        forceWeather = false,
+                        forceWidgetRedraw = hasWidgets,
+                        includeCalendar = hasWidgets
+                    )
+                }
+            }
+
+            LaunchedEffect(selectedTab) {
+                if (selectedTab == TAB_RULES && installedApps.isEmpty()) {
+                    val loaded = withContext(Dispatchers.IO) { loadInstalledApps() }
+                    cachedInstalledApps = loaded
+                    installedApps = loaded
+                }
             }
 
             val currentWeatherSnapshot = remember(weatherState) {
@@ -189,42 +208,50 @@ class MainActivity : ComponentActivity() {
                                         TAB_RULES -> "Notification Rules"
                                         else -> "Notification History"
                                     },
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.background,
+                                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            )
                         )
                     },
                     bottomBar = {
-                        NavigationBar {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        ) {
                             NavigationBarItem(
                                 selected = selectedTab == TAB_OVERVIEW,
                                 onClick = { selectedTab = TAB_OVERVIEW },
                                 icon = { Icon(painterResource(R.drawable.ic_widgets), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                label = { Text("Home") }
+                                label = { Text("Home", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                             )
                             NavigationBarItem(
                                 selected = selectedTab == TAB_WEATHER,
                                 onClick = { selectedTab = TAB_WEATHER },
                                 icon = { Icon(painterResource(R.drawable.ic_weather), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                label = { Text("Weather") }
+                                label = { Text("Weather", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                             )
                             NavigationBarItem(
                                 selected = selectedTab == TAB_WIDGET,
                                 onClick = { selectedTab = TAB_WIDGET },
                                 icon = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                label = { Text("Widget") }
+                                label = { Text("Widget", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                             )
                             NavigationBarItem(
                                 selected = selectedTab == TAB_RULES,
                                 onClick = { selectedTab = TAB_RULES },
                                 icon = { Icon(painterResource(R.drawable.ic_rule), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                label = { Text("Rules") }
+                                label = { Text("Rules", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                             )
                             NavigationBarItem(
                                 selected = selectedTab == TAB_HISTORY,
                                 onClick = { selectedTab = TAB_HISTORY },
                                 icon = { Icon(painterResource(R.drawable.ic_history), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                label = { Text("History") }
+                                label = { Text("History", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                             )
                         }
                     }
@@ -366,6 +393,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         permissionTick++
+        NotificationSnoozeStore.pruneExpired(applicationContext)
     }
 
     private fun applySettingsUpdate(
@@ -417,6 +445,13 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        @Volatile
+        private var cachedInstalledApps: List<InstalledAppEntry>? = null
+
+        fun clearInstalledAppsCache() {
+            cachedInstalledApps = null
+        }
+
         const val EXTRA_TAB = "extra_tab"
         const val TAB_OVERVIEW = 0
         const val TAB_WEATHER = 1

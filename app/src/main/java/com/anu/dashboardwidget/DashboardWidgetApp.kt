@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import com.anu.dashboardwidget.core.AppCoroutineScopes
+import com.anu.dashboardwidget.core.ScreenStateMonitor
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
 import com.anu.dashboardwidget.data.NotificationHistoryStore
 import com.anu.dashboardwidget.data.NotificationSnoozeStore
@@ -23,6 +24,11 @@ class DashboardWidgetApp : Application() {
         super.onCreate()
         lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         DashboardWidgetProvider.updateObservedSystemNightMode(lastNightMode)
+        ScreenStateMonitor.register(
+            context = this,
+            onScreenOn = { DashboardWidgetUpdater.onScreenTurnedOn(this) },
+            onScreenOff = { DashboardWidgetUpdater.onScreenTurnedOff() }
+        )
         SettingsStore.ensureLoaded(this)
         AppCoroutineScopes.io.launch {
             DashboardSnapshotStore.ensureLoaded(this@DashboardWidgetApp)
@@ -48,6 +54,7 @@ class DashboardWidgetApp : Application() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             WeatherIconRenderer.clearCache()
             NotificationHub.clearBatchCache()
+            MainActivity.clearInstalledAppsCache()
         }
     }
 }

@@ -5,38 +5,69 @@ import android.app.job.JobService
 import com.anu.dashboardwidget.core.AppCoroutineScopes
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 class WeatherRefreshJobService : JobService() {
 
-    @Volatile
-    private var activeJob: Job? = null
+    private val activeJobs = ConcurrentHashMap<Int, Job>()
 
     override fun onStartJob(params: JobParameters?): Boolean {
+        if (params == null) return false
         val appCtx = applicationContext
-        activeJob?.cancel()
+        val jobId = params.jobId
+        activeJobs.remove(jobId)?.cancel()
+
         val job = AppCoroutineScopes.io.launch {
             try {
-                DashboardWidgetUpdater.refreshWeatherAndCalendarSuspended(
-                    context = appCtx,
-                    forceWeather = false,
-                    forceWidgetRedraw = false,
-                    requireActiveWidgets = true
-                )
+                when (jobId) {
+                    DashboardWidgetUpdater.CALENDAR_OBSERVER_JOB_ID -> {
+                        DashboardWidgetUpdater.refreshCalendarOnlySuspended(
+                            context = appCtx,
+                            forceWidgetRedraw = false,
+                            requireActiveWidgets = true
+                        )
+                    }
+                    DashboardWidgetUpdater.CALENDAR_BOUNDARY_JOB_ID -> {
+                        DashboardWidgetUpdater.refreshCalendarOnlySuspended(
+                            context = appCtx,
+                            forceWidgetRedraw = true,
+                            requireActiveWidgets = true
+                        )
+                    }
+                    DashboardWidgetUpdater.WEATHER_RETRY_JOB_ID -> {
+                        DashboardWidgetUpdater.refreshWeatherOnlySuspended(
+                            context = appCtx,
+                            forceWeather = true,
+                            forceWidgetRedraw = false,
+                            requireActiveWidgets = true
+                        )
+                    }
+                    else -> {
+                        DashboardWidgetUpdater.refreshWeatherOnlySuspended(
+                            context = appCtx,
+                            forceWeather = false,
+                            forceWidgetRedraw = false,
+                            requireActiveWidgets = true
+                        )
+                    }
+                }
             } finally {
-                if (activeJob === coroutineContext[Job]) {
-                    activeJob = null
+                val cur = coroutineContext[Job]
+                if (cur != null) {
+                    activeJobs.remove(jobId, cur)
                 }
                 jobFinished(params, false)
             }
         }
-        activeJob = job
+        activeJobs[jobId] = job
         return true
     }
 
     override fun onStopJob(params: JobParameters?): Boolean {
-        val wasRunning = activeJob?.isActive == true
-        activeJob?.cancel()
-        activeJob = null
+        val jobId = params?.jobId ?: return false
+        val job = activeJobs.remove(jobId)
+        val wasRunning = job?.isActive == true
+        job?.cancel()
         return wasRunning
     }
 }

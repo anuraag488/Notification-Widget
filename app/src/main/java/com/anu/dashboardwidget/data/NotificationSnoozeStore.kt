@@ -95,4 +95,8 @@ object NotificationSnoozeStore {
             }
         }
     }
+
+    fun pruneExpired(context: Context) {
+        pruneExpiredOrReappeared(emptySet(), context)
+    }
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -186,6 +187,8 @@ fun RulesTabContent(
 
             FloatingActionButton(
                 onClick = { editingRule = NotificationRule(id = UUID.randomUUID().toString(), name = "") },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
             ) {
                 Icon(painterResource(R.drawable.ic_add), contentDescription = "Add Rule")
@@ -280,9 +283,15 @@ private fun RuleEditorDialog(
                         text = if (draft.effectiveAppLabels.isEmpty()) "Apps: Any app"
                         else "Apps: ${draft.effectiveAppLabels.take(2).joinToString(", ")}${if (draft.effectiveAppLabels.size > 2) " +${draft.effectiveAppLabels.size - 2}" else ""}",
                         style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    OutlinedButton(onClick = { showAppPicker = true }) {
+                    OutlinedButton(
+                        onClick = { showAppPicker = true },
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        modifier = Modifier.heightIn(min = 36.dp)
+                    ) {
                         Text("Pick Apps")
                     }
                 }

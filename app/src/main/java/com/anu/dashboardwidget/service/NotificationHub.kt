@@ -112,6 +112,9 @@ object NotificationHub {
         activeService?.onWidgetsDisabled()
     }
 
+    internal fun onScreenTurnedOn(): Boolean =
+        activeService?.onScreenTurnedOn() == true
+
     fun widgetNotificationBatch(context: Context): WidgetNotificationBatch {
         val persisted = SettingsStore.ensureLoaded(context)
         val settings = persisted.settings

@@ -291,7 +291,7 @@ fun WidgetSettingsTabContent(
         SectionCard {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Text Size, Colors & Image Size", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                TextButton(onClick = { onUpdateSettings { resetSizesToDefaults().resetColorsToDefaults() } }) { Text("Reset All") }
+                TextButton(onClick = { onUpdateSettings { resetSizesToDefaults().resetColorsToDefaults().copy(emptyNotifsText = DashboardDefaults.DEFAULT_EMPTY_NOTIFS_TEXT) } }) { Text("Reset All") }
             }
             Text("Tap any color row to edit both Dark & Light colors together", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 

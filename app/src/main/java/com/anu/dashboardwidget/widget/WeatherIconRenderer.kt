@@ -10,12 +10,15 @@ import android.util.LruCache
 
 object WeatherIconRenderer {
 
+    private val cacheLock = Any()
     private val bgCache = LruCache<String, Bitmap>(6)
     private val iconCache = LruCache<String, Bitmap>(24)
 
     fun clearCache() {
-        bgCache.evictAll()
-        iconCache.evictAll()
+        synchronized(cacheLock) {
+            bgCache.evictAll()
+            iconCache.evictAll()
+        }
     }
 
     fun renderWidgetBackgroundMask(
@@ -27,7 +30,7 @@ object WeatherIconRenderer {
         val w = widthPx.coerceIn(64, 480)
         val h = heightPx.coerceIn(64, 480)
         val key = "fill:$w:$h:${(cornerRadiusPx * 10).toInt()}:${(insetPx * 10).toInt()}"
-        bgCache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+        synchronized(cacheLock) { bgCache.get(key)?.takeIf { !it.isRecycled }?.let { return it } }
 
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -39,7 +42,13 @@ object WeatherIconRenderer {
             color = Color.WHITE
         }
         canvas.drawRoundRect(rect, radius, radius, fillPaint)
-        bgCache.put(key, bmp)
+        synchronized(cacheLock) {
+            bgCache.get(key)?.takeIf { !it.isRecycled }?.let { existing ->
+                bmp.recycle()
+                return existing
+            }
+            bgCache.put(key, bmp)
+        }
         return bmp
     }
 
@@ -52,7 +61,7 @@ object WeatherIconRenderer {
         val w = widthPx.coerceIn(64, 480)
         val h = heightPx.coerceIn(64, 480)
         val key = "border:$w:$h:${(cornerRadiusPx * 10).toInt()}:${(borderWidthPx * 10).toInt()}"
-        bgCache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+        synchronized(cacheLock) { bgCache.get(key)?.takeIf { !it.isRecycled }?.let { return it } }
 
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -67,7 +76,13 @@ object WeatherIconRenderer {
             }
             canvas.drawRoundRect(rect, radius, radius, strokePaint)
         }
-        bgCache.put(key, bmp)
+        synchronized(cacheLock) {
+            bgCache.get(key)?.takeIf { !it.isRecycled }?.let { existing ->
+                bmp.recycle()
+                return existing
+            }
+            bgCache.put(key, bmp)
+        }
         return bmp
     }
 
@@ -79,7 +94,7 @@ object WeatherIconRenderer {
     ): Bitmap {
         val type = conditionType?.uppercase().orEmpty()
         val key = "$type:$isDaytime:$isLightSurface:$sizePx"
-        iconCache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+        synchronized(cacheLock) { iconCache.get(key)?.takeIf { !it.isRecycled }?.let { return it } }
 
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -185,7 +200,13 @@ object WeatherIconRenderer {
                 if (isDaytime) drawSun(s * 0.50f, s * 0.50f, s * 0.23f) else drawMoon(s * 0.50f, s * 0.50f, s * 0.25f)
             }
         }
-        iconCache.put(key, bmp)
+        synchronized(cacheLock) {
+            iconCache.get(key)?.takeIf { !it.isRecycled }?.let { existing ->
+                bmp.recycle()
+                return existing
+            }
+            iconCache.put(key, bmp)
+        }
         return bmp
     }
 }

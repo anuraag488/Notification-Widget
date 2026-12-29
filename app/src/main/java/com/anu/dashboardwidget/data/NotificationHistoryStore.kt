@@ -94,9 +94,11 @@ object NotificationHistoryStore {
             }
 
             val indexByKey = HashMap<HistoryDedupKey, Int>(current.size * 2 + 16)
+            val indexByPostTitle = HashMap<Triple<String, Long, String>, Int>(current.size * 2 + 16)
             for (i in current.indices) {
                 val e = current[i]
                 indexByKey.putIfAbsent(HistoryDedupKey(e.notificationKey, e.postTime, e.title, e.text), i)
+                indexByPostTitle.putIfAbsent(Triple(e.notificationKey, e.postTime, e.title), i)
             }
 
             fun upsert(item: ActiveNotificationItem, markDismissed: Boolean) {
@@ -106,7 +108,11 @@ object NotificationHistoryStore {
                 if (cleanTitle.isEmpty() && cleanText.isEmpty()) return
                 val key = HistoryDedupKey(item.key, item.postTime, cleanTitle, cleanText)
                 val ruleMatch = ruleMatchesByKey[item.key]
-                val idx = indexByKey[key]
+                val idx = indexByKey[key] ?: if (cleanText.isEmpty() && item.bigPictureBitmap != null) {
+                    indexByPostTitle[Triple(item.key, item.postTime, cleanTitle)]
+                } else {
+                    null
+                }
                 if (idx == null) {
                     current.add(
                         NotificationHistoryEntry(
@@ -124,6 +130,7 @@ object NotificationHistoryStore {
                         )
                     )
                     indexByKey[key] = current.lastIndex
+                    indexByPostTitle.putIfAbsent(Triple(item.key, item.postTime, cleanTitle), current.lastIndex)
                     changed = true
                 } else {
                     val old = current[idx]

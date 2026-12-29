@@ -18,6 +18,7 @@ import android.util.LruCache
 import android.widget.Toast
 import com.anu.dashboardwidget.core.AppLogger
 import com.anu.dashboardwidget.core.PendingIntentCompat
+import com.anu.dashboardwidget.core.ScreenStateMonitor
 import com.anu.dashboardwidget.core.SerializedIoQueue
 import com.anu.dashboardwidget.core.SharedMainHandler
 import com.anu.dashboardwidget.core.runQuietly
@@ -97,6 +98,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
     private val connectionEpoch = AtomicLong(0L)
     private val syncPending = AtomicBoolean(false)
     private val flushPending = AtomicBoolean(false)
+    private val visualsDeferred = AtomicBoolean(false)
+    private val mediaRefreshDeferred = AtomicBoolean(false)
 
     @Volatile
     private var isConnected = false
@@ -186,7 +189,25 @@ class DashboardNotificationListenerService : NotificationListenerService() {
 
     private fun scheduleMediaKeyUpdate(sbnKey: String, delayMs: Long = MEDIA_UPDATE_DEBOUNCE_MS) {
         pendingMediaKeys.add(sbnKey)
+        if (!ScreenStateMonitor.isScreenOn(applicationContext)) {
+            mediaRefreshDeferred.set(true)
+            return
+        }
         scheduleIncrementalFlush(delayMs)
+    }
+
+    internal fun onScreenTurnedOn(): Boolean {
+        if (!isConnected || isDestroyed) return false
+        if (visualsDeferred.compareAndSet(true, false)) {
+            mediaRefreshDeferred.set(false)
+            scheduleSync(0L)
+            return true
+        }
+        if (mediaRefreshDeferred.compareAndSet(true, false) || pendingMediaKeys.isNotEmpty()) {
+            scheduleIncrementalFlush(0L)
+            return true
+        }
+        return false
     }
 
     override fun onCreate() {
@@ -212,6 +233,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         initialSyncDone = false
         syncPending.set(false)
         flushPending.set(false)
+        visualsDeferred.set(false)
+        mediaRefreshDeferred.set(false)
         clearAllMediaSessions()
         pendingDeltas.clear()
         pendingMediaKeys.clear()
@@ -263,6 +286,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         isConnected = false
         syncPending.set(false)
         flushPending.set(false)
+        visualsDeferred.set(false)
+        mediaRefreshDeferred.set(false)
         connectionEpoch.incrementAndGet()
         clearAllMediaSessions()
         evictCaches()
@@ -296,6 +321,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
     }
 
     internal fun onWidgetsDisabled() {
+        visualsDeferred.set(false)
+        mediaRefreshDeferred.set(false)
         clearAllMediaSessions()
         pendingMediaKeys.clear()
         synchronized(cacheLock) {
@@ -522,6 +549,12 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         }
 
         val hasWidgets = DashboardWidgetUpdater.hasActiveWidgets(applicationContext)
+        val screenOn = ScreenStateMonitor.isScreenOn(applicationContext)
+        val loadVisuals = hasWidgets && screenOn
+        if (loadVisuals) {
+            visualsDeferred.set(false)
+            mediaRefreshDeferred.set(false)
+        }
         val filtered = rawList.filterNot { pendingCancelKeys.containsKey(it.key) }
         activeMetaByKey.clear()
         retainedSbnByKey.clear()
@@ -545,9 +578,10 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         filtered.forEach { sbn ->
             val gid = NotificationContentExtractor.groupIdOf(sbn)
             if (NotificationContentExtractor.isGroupSummary(sbn) && gid != null && gid in groupsWithChildren) return@forEach
-            when (val outcome = parseSingle(sbn, settings.hideOngoingNotifications, rules, loadVisuals = hasWidgets)) {
+            when (val outcome = parseSingle(sbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals)) {
                 is ParseOutcome.Published -> {
                     parsedByKey[sbn.key] = outcome.record
+                    if (hasWidgets && !screenOn) visualsDeferred.set(true)
                     if (outcome.record.item.isMedia) activeMediaKeys.add(sbn.key)
                     outcome.record.ruleMatch?.let { ruleMatchesByKey[sbn.key] = it }
                 }
@@ -625,6 +659,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         if (posted.isEmpty() && removed.isEmpty() && drainedMedia.isEmpty()) return
 
         val hasWidgets = DashboardWidgetUpdater.hasActiveWidgets(applicationContext)
+        val screenOn = ScreenStateMonitor.isScreenOn(applicationContext)
+        val loadVisuals = hasWidgets && screenOn
         val persisted = SettingsStore.ensureLoaded(applicationContext)
         val settings = persisted.settings
         val rules = persisted.notificationRules
@@ -668,10 +704,11 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 unregisterMediaSession(sbn.key)
                 return@forEach
             }
-            when (val outcome = parseSingle(sbn, settings.hideOngoingNotifications, rules, loadVisuals = hasWidgets)) {
+            when (val outcome = parseSingle(sbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals)) {
                 is ParseOutcome.Published -> {
                     val rec = outcome.record
                     parsedByKey[sbn.key] = rec
+                    if (hasWidgets && !screenOn) visualsDeferred.set(true)
                     if (!rec.item.isMedia) unregisterMediaSession(sbn.key)
                     rec.ruleMatch?.let { ruleMatchesByKey[sbn.key] = it }
                     if (!rec.skipHistory && !(settings.hideOngoingNotifications && (rec.item.isOngoing || !rec.item.isClearable))) {
@@ -719,9 +756,10 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                         NotificationContentExtractor.groupIdOf(sbn) == gid &&
                         sbn.key !in parsedByKey
                 }.forEach { summarySbn ->
-                    when (val outcome = parseSingle(summarySbn, settings.hideOngoingNotifications, rules, loadVisuals = hasWidgets)) {
+                    when (val outcome = parseSingle(summarySbn, settings.hideOngoingNotifications, rules, loadVisuals = loadVisuals)) {
                         is ParseOutcome.Published -> {
                             parsedByKey[summarySbn.key] = outcome.record
+                            if (hasWidgets && !screenOn) visualsDeferred.set(true)
                             changed = true
                         }
                         is ParseOutcome.RuleHandled -> {
@@ -736,6 +774,11 @@ class DashboardNotificationListenerService : NotificationListenerService() {
 
         if (!hasWidgets) {
             clearAllMediaSessions()
+        } else if (!screenOn) {
+            if (drainedMedia.isNotEmpty()) {
+                pendingMediaKeys.addAll(drainedMedia)
+                mediaRefreshDeferred.set(true)
+            }
         } else drainedMedia.forEach { key ->
             if (key in posted || key in removed) return@forEach
             val existing = parsedByKey[key] ?: return@forEach

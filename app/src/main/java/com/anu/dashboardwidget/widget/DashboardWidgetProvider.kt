@@ -15,6 +15,7 @@ import android.widget.RemoteViews
 import com.anu.dashboardwidget.DirectReplyActivity
 import com.anu.dashboardwidget.MainActivity
 import com.anu.dashboardwidget.R
+import com.anu.dashboardwidget.core.AppCoroutineScopes
 import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
@@ -24,6 +25,8 @@ import com.anu.dashboardwidget.service.CallActionKind
 import com.anu.dashboardwidget.service.MediaTransportCommand
 import com.anu.dashboardwidget.service.NotificationHub
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.sqrt
 
 class DashboardWidgetProvider : AppWidgetProvider() {
@@ -74,39 +77,52 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    private fun runAsyncBroadcast(timeoutMs: Long = 12_000L, block: suspend () -> Unit) {
+        val pendingResult = goAsync()
+        AppCoroutineScopes.io.launch {
+            try {
+                withTimeoutOrNull(timeoutMs) { block() }
+            } finally {
+                runQuietly { pendingResult.finish() }
+            }
+        }
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
+        val appCtx = context.applicationContext
         when (intent.action) {
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_BOOT_COMPLETED -> {
-                if (DashboardWidgetUpdater.hasActiveWidgets(context, forceQuery = true)) {
-                    DashboardWidgetUpdater.schedulePeriodicRefresh(context)
-                    DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(
-                        context,
-                        forceWeather = false,
-                        requireActiveWidgets = true
-                    )
-                } else {
-                    DashboardWidgetUpdater.cancelPeriodicRefresh(context)
+                runAsyncBroadcast {
+                    if (DashboardWidgetUpdater.hasActiveWidgets(appCtx, forceQuery = true)) {
+                        DashboardWidgetUpdater.schedulePeriodicRefresh(appCtx)
+                        DashboardWidgetUpdater.refreshWeatherAndCalendarSuspended(
+                            context = appCtx,
+                            forceWeather = false,
+                            forceWidgetRedraw = true,
+                            requireActiveWidgets = true
+                        )
+                    } else {
+                        DashboardWidgetUpdater.cancelPeriodicRefresh(appCtx)
+                    }
                 }
             }
             ACTION_REFRESH -> {
                 NotificationHub.refresh()
-                DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = true)
+                runAsyncBroadcast {
+                    DashboardWidgetUpdater.refreshWeatherAndCalendarSuspended(
+                        context = appCtx,
+                        forceWeather = true,
+                        forceWidgetRedraw = true,
+                        allowWhenScreenOff = true
+                    )
+                }
             }
             ACTION_OPEN_FORECAST -> {
                 openWeatherTarget(context)
-            }
-            ACTION_OPEN_WEATHER_SETTINGS -> {
-                runQuietly { context.startActivity(MainActivity.createTabIntent(context, MainActivity.TAB_WEATHER)) }
-            }
-            ACTION_OPEN_SETTINGS -> {
-                runQuietly { context.startActivity(MainActivity.createTabIntent(context, MainActivity.TAB_WIDGET)) }
-            }
-            ACTION_OPEN_HISTORY -> {
-                runQuietly { context.startActivity(MainActivity.createTabIntent(context, MainActivity.TAB_HISTORY)) }
             }
             ACTION_OPEN_OVERVIEW -> {
                 runQuietly { context.startActivity(MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW)) }
@@ -196,9 +212,6 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         const val ACTION_OPEN_EVENT = "com.anu.dashboardwidget.ACTION_OPEN_EVENT"
         const val ACTION_OPEN_CALENDAR = "com.anu.dashboardwidget.ACTION_OPEN_CALENDAR"
         const val ACTION_OPEN_FORECAST = "com.anu.dashboardwidget.ACTION_OPEN_FORECAST"
-        const val ACTION_OPEN_WEATHER_SETTINGS = "com.anu.dashboardwidget.ACTION_OPEN_WEATHER_SETTINGS"
-        const val ACTION_OPEN_SETTINGS = "com.anu.dashboardwidget.ACTION_OPEN_SETTINGS"
-        const val ACTION_OPEN_HISTORY = "com.anu.dashboardwidget.ACTION_OPEN_HISTORY"
         const val ACTION_OPEN_OVERVIEW = "com.anu.dashboardwidget.ACTION_OPEN_OVERVIEW"
         const val ACTION_MEDIA_PREV = "com.anu.dashboardwidget.ACTION_MEDIA_PREV"
         const val ACTION_MEDIA_PLAY_PAUSE = "com.anu.dashboardwidget.ACTION_MEDIA_PLAY_PAUSE"
@@ -508,9 +521,6 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         ): PendingIntent {
             val targetIntent = when (actionIntent.action) {
                 ACTION_OPEN_FORECAST -> buildWeatherLaunchIntent(context)
-                ACTION_OPEN_WEATHER_SETTINGS -> MainActivity.createTabIntent(context, MainActivity.TAB_WEATHER)
-                ACTION_OPEN_SETTINGS -> MainActivity.createTabIntent(context, MainActivity.TAB_WIDGET)
-                ACTION_OPEN_HISTORY -> MainActivity.createTabIntent(context, MainActivity.TAB_HISTORY)
                 ACTION_OPEN_OVERVIEW -> MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW)
                 ACTION_OPEN_EVENT -> {
                     val eventId = actionIntent.getLongExtra(EXTRA_EVENT_ID, -1L)

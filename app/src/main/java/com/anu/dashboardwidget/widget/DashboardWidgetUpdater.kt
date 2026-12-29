@@ -6,23 +6,42 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.os.Build
+import android.provider.CalendarContract
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.core.AppCoroutineScopes
 import com.anu.dashboardwidget.core.AppLogger
+import com.anu.dashboardwidget.core.ScreenStateMonitor
+import com.anu.dashboardwidget.core.SerializedIoQueue
 import com.anu.dashboardwidget.core.SharedMainHandler
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.data.WeatherRepository
 import com.anu.dashboardwidget.model.DashboardSettings
+import com.anu.dashboardwidget.model.UpcomingCalendarEvent
+import com.anu.dashboardwidget.model.WeatherUiState
 import com.anu.dashboardwidget.service.NotificationHub
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 
 object DashboardWidgetUpdater {
     private const val TAG = "WidgetUpdater"
-    private const val WEATHER_JOB_ID = 4201
+    internal const val WEATHER_JOB_ID = 4201
+    internal const val CALENDAR_OBSERVER_JOB_ID = 4202
+    internal const val CALENDAR_BOUNDARY_JOB_ID = 4203
+    internal const val WEATHER_RETRY_JOB_ID = 4204
     private const val DEBOUNCE_MS = 140L
+    private const val MIN_BOUNDARY_DELAY_MS = 5_000L
+    private const val WEATHER_RETRY_MIN_DELAY_MS = 15_000L
+
+    private val widgetUpdateQueue = SerializedIoQueue()
+    private val debounceScheduled = AtomicBoolean(false)
+    private val pendingWidgetRedraw = AtomicBoolean(false)
+    private val pendingCalendarRefresh = AtomicBoolean(false)
+    private val pendingWeatherRefresh = AtomicBoolean(false)
+    private val pendingWeatherForce = AtomicBoolean(false)
 
     @Volatile
     private var appCtxForDebounce: Context? = null
@@ -31,11 +50,20 @@ object DashboardWidgetUpdater {
     @Volatile
     private var lastRenderedDateEpochDay: Long = -1L
     @Volatile
+    private var lastScheduledBoundaryMs: Long = -1L
+    @Volatile
     private var cachedHasWidgets: Boolean? = null
 
     private val debouncedNotifRefresh = Runnable {
+        debounceScheduled.set(false)
         val ctx = appCtxForDebounce ?: return@Runnable
-        updateAllWidgets(ctx, notifyListDataChanged = true)
+        if (!ScreenStateMonitor.isScreenOn(ctx)) {
+            pendingWidgetRedraw.set(true)
+            return@Runnable
+        }
+        widgetUpdateQueue.execute {
+            updateAllWidgetsImmediate(ctx, notifyListDataChanged = true)
+        }
     }
 
     fun getWidgetIds(context: Context): IntArray {
@@ -56,18 +84,91 @@ object DashboardWidgetUpdater {
         val prev = cachedHasWidgets
         cachedHasWidgets = hasWidgets
         if (hasWidgets && prev == false) {
-            // Transitioned from zero-widget idle mode -> re-sync notifications with bitmaps & MediaControllers
             NotificationHub.refresh()
         } else if (!hasWidgets && prev != false) {
+            clearDeferredFlags()
             NotificationHub.onWidgetsDisabled()
+        }
+    }
+
+    fun onScreenTurnedOff() {
+        if (debounceScheduled.getAndSet(false)) {
+            SharedMainHandler.removeCallbacks(debouncedNotifRefresh)
+            pendingWidgetRedraw.set(true)
+        }
+    }
+
+    fun onScreenTurnedOn(context: Context) {
+        val appCtx = context.applicationContext
+        if (!hasActiveWidgets(appCtx)) {
+            clearDeferredFlags()
+            return
+        }
+        val settings = SettingsStore.ensureLoaded(appCtx).settings
+        val todayEpochDay = LocalDate.now().toEpochDay()
+        val dateRolledOver = lastRenderedDateEpochDay != -1L && todayEpochDay != lastRenderedDateEpochDay
+
+        val needCal = (pendingCalendarRefresh.getAndSet(false) || dateRolledOver) && settings.showCalendarSection
+        val needWeather = pendingWeatherRefresh.getAndSet(false) && settings.showWeatherSection
+        val needWeatherForce = pendingWeatherForce.getAndSet(false)
+        val notifHydrating = NotificationHub.onScreenTurnedOn()
+        val needRedraw = pendingWidgetRedraw.getAndSet(false) || dateRolledOver
+
+        if (needCal || needWeather) {
+            // If notifications changed while asleep and only weather is fetching over the network,
+            // paint the cached widget immediately so the user does not see stale notifications.
+            if (needRedraw && !notifHydrating && !needCal) {
+                updateAllWidgets(appCtx, notifyListDataChanged = true)
+            }
+            AppCoroutineScopes.io.launch {
+                when {
+                    needCal && needWeather -> {
+                        refreshWeatherAndCalendarSuspended(
+                            context = appCtx,
+                            forceWeather = needWeatherForce,
+                            forceWidgetRedraw = needRedraw && !notifHydrating,
+                            requireActiveWidgets = true,
+                            includeCalendar = true,
+                            allowWhenScreenOff = true
+                        )
+                    }
+                    needCal -> {
+                        refreshCalendarOnlySuspended(
+                            context = appCtx,
+                            forceWidgetRedraw = needRedraw && !notifHydrating,
+                            requireActiveWidgets = true,
+                            allowWhenScreenOff = true
+                        )
+                    }
+                    else -> {
+                        refreshWeatherOnlySuspended(
+                            context = appCtx,
+                            forceWeather = needWeatherForce,
+                            forceWidgetRedraw = false,
+                            requireActiveWidgets = true,
+                            allowWhenScreenOff = true
+                        )
+                    }
+                }
+            }
+        } else if (needRedraw && !notifHydrating) {
+            updateAllWidgets(appCtx, notifyListDataChanged = true)
         }
     }
 
     fun requestNotificationsRefresh(context: Context) {
         val appCtx = context.applicationContext
         if (!hasActiveWidgets(appCtx)) return
+        if (!ScreenStateMonitor.isScreenOn(appCtx)) {
+            pendingWidgetRedraw.set(true)
+            if (debounceScheduled.getAndSet(false)) {
+                SharedMainHandler.removeCallbacks(debouncedNotifRefresh)
+            }
+            return
+        }
         appCtxForDebounce = appCtx
         SharedMainHandler.removeCallbacks(debouncedNotifRefresh)
+        debounceScheduled.set(true)
         SharedMainHandler.postDelayed(debouncedNotifRefresh, DEBOUNCE_MS)
     }
 
@@ -97,9 +198,19 @@ object DashboardWidgetUpdater {
         if (needsJobReschedule) schedulePeriodicRefresh(appCtx)
         if (needsNotifResync) NotificationHub.refresh()
         if (needsWeatherForce) {
-            refreshWeatherAndCalendarAsync(appCtx, forceWeather = true, forceWidgetRedraw = hasWidgets)
+            refreshWeatherAndCalendarAsync(
+                context = appCtx,
+                forceWeather = true,
+                forceWidgetRedraw = hasWidgets,
+                allowWhenScreenOff = true
+            )
         } else if (needsDataReload && hasWidgets) {
-            refreshWeatherAndCalendarAsync(appCtx, forceWeather = false, forceWidgetRedraw = true)
+            refreshWeatherAndCalendarAsync(
+                context = appCtx,
+                forceWeather = false,
+                forceWidgetRedraw = true,
+                allowWhenScreenOff = true
+            )
         }
 
         if (!hasWidgets) return
@@ -112,9 +223,25 @@ object DashboardWidgetUpdater {
 
     fun updateAllWidgets(context: Context, notifyListDataChanged: Boolean = true) {
         val appCtx = context.applicationContext
+        if (!hasActiveWidgets(appCtx)) return
+        if (!ScreenStateMonitor.isScreenOn(appCtx)) {
+            pendingWidgetRedraw.set(true)
+            return
+        }
+        widgetUpdateQueue.execute {
+            updateAllWidgetsImmediate(appCtx, notifyListDataChanged)
+        }
+    }
+
+    private fun updateAllWidgetsImmediate(appCtx: Context, notifyListDataChanged: Boolean) {
+        if (!ScreenStateMonitor.isScreenOn(appCtx)) {
+            pendingWidgetRedraw.set(true)
+            return
+        }
         val mgr = AppWidgetManager.getInstance(appCtx)
         val ids = getWidgetIds(appCtx)
         if (ids.isEmpty()) return
+        pendingWidgetRedraw.set(false)
         lastRenderedDateEpochDay = LocalDate.now().toEpochDay()
         ids.forEach { id ->
             DashboardWidgetProvider.updateSingleWidget(appCtx, mgr, id)
@@ -125,11 +252,11 @@ object DashboardWidgetUpdater {
         }
     }
 
-    suspend fun refreshWeatherAndCalendarSuspended(
+    suspend fun refreshCalendarOnlySuspended(
         context: Context,
-        forceWeather: Boolean = false,
-        forceWidgetRedraw: Boolean = true,
-        requireActiveWidgets: Boolean = false
+        forceWidgetRedraw: Boolean = false,
+        requireActiveWidgets: Boolean = true,
+        allowWhenScreenOff: Boolean = false
     ) {
         val appCtx = context.applicationContext
         if (requireActiveWidgets && !hasActiveWidgets(appCtx, forceQuery = true)) {
@@ -137,17 +264,114 @@ object DashboardWidgetUpdater {
             return
         }
         val settings = SettingsStore.ensureLoaded(appCtx).settings
+        if (!settings.showCalendarSection) {
+            cancelCalendarJobs(appCtx)
+            return
+        }
+        if (!allowWhenScreenOff && !ScreenStateMonitor.isScreenOn(appCtx)) {
+            pendingCalendarRefresh.set(true)
+            if (forceWidgetRedraw) pendingWidgetRedraw.set(true)
+            return
+        }
         DashboardSnapshotStore.ensureLoaded(appCtx)
 
         val todayEpochDay = LocalDate.now().toEpochDay()
         var needsRedraw = forceWidgetRedraw || (todayEpochDay != lastRenderedDateEpochDay)
 
-        if (settings.showCalendarSection) {
+        val prevEvents = DashboardSnapshotStore.events.value
+        val events = CalendarRepository.loadUpcomingEvents(appCtx, limit = settings.calendarEventCount)
+        if (events != prevEvents) {
+            DashboardSnapshotStore.setEvents(appCtx, events)
+            needsRedraw = true
+        }
+
+        scheduleCalendarObserverJob(appCtx, settings)
+        scheduleCalendarBoundaryJob(appCtx, settings, events)
+
+        if (needsRedraw) {
+            updateAllWidgetsImmediate(appCtx, notifyListDataChanged = true)
+        }
+    }
+
+    suspend fun refreshWeatherOnlySuspended(
+        context: Context,
+        forceWeather: Boolean = false,
+        forceWidgetRedraw: Boolean = false,
+        requireActiveWidgets: Boolean = true,
+        allowWhenScreenOff: Boolean = false
+    ) {
+        val appCtx = context.applicationContext
+        if (requireActiveWidgets && !hasActiveWidgets(appCtx, forceQuery = true)) {
+            cancelPeriodicRefresh(appCtx)
+            return
+        }
+        val settings = SettingsStore.ensureLoaded(appCtx).settings
+        if (!settings.showWeatherSection) {
+            cancelWeatherJobs(appCtx)
+            return
+        }
+        if (!allowWhenScreenOff && !ScreenStateMonitor.isScreenOn(appCtx)) {
+            pendingWeatherRefresh.set(true)
+            if (forceWeather) pendingWeatherForce.set(true)
+            if (forceWidgetRedraw) pendingWidgetRedraw.set(true)
+            return
+        }
+        DashboardSnapshotStore.ensureLoaded(appCtx)
+
+        val prev = DashboardSnapshotStore.currentWeatherSnapshot()
+        val staleMs = settings.weatherUpdateIntervalMinutes.toLong() * 60_000L
+        val isStale = prev == null || (System.currentTimeMillis() - prev.fetchedAtMillis) >= staleMs
+        var needsRedraw = forceWidgetRedraw
+
+        if (forceWeather || isStale) {
+            val state = WeatherRepository.fetchCurrentWeather(appCtx, settings)
+            needsRedraw = true
+            handleWeatherRetryScheduling(appCtx, state)
+        }
+        if (needsRedraw && hasActiveWidgets(appCtx)) {
+            updateAllWidgetsImmediate(appCtx, notifyListDataChanged = true)
+        }
+    }
+
+    suspend fun refreshWeatherAndCalendarSuspended(
+        context: Context,
+        forceWeather: Boolean = false,
+        forceWidgetRedraw: Boolean = true,
+        requireActiveWidgets: Boolean = false,
+        includeCalendar: Boolean = true,
+        allowWhenScreenOff: Boolean = false
+    ) {
+        val appCtx = context.applicationContext
+        val hasWidgets = hasActiveWidgets(appCtx, forceQuery = requireActiveWidgets)
+        if (requireActiveWidgets && !hasWidgets) {
+            cancelPeriodicRefresh(appCtx)
+            return
+        }
+        val settings = SettingsStore.ensureLoaded(appCtx).settings
+        if (requireActiveWidgets && !allowWhenScreenOff && !ScreenStateMonitor.isScreenOn(appCtx)) {
+            if (includeCalendar && settings.showCalendarSection) pendingCalendarRefresh.set(true)
+            if (settings.showWeatherSection) {
+                pendingWeatherRefresh.set(true)
+                if (forceWeather) pendingWeatherForce.set(true)
+            }
+            if (forceWidgetRedraw) pendingWidgetRedraw.set(true)
+            return
+        }
+        DashboardSnapshotStore.ensureLoaded(appCtx)
+
+        val todayEpochDay = LocalDate.now().toEpochDay()
+        var needsRedraw = forceWidgetRedraw || (hasWidgets && todayEpochDay != lastRenderedDateEpochDay)
+
+        if (includeCalendar && settings.showCalendarSection) {
             val prevEvents = DashboardSnapshotStore.events.value
             val events = CalendarRepository.loadUpcomingEvents(appCtx, limit = settings.calendarEventCount)
             if (events != prevEvents) {
                 DashboardSnapshotStore.setEvents(appCtx, events)
                 needsRedraw = true
+            }
+            if (hasWidgets) {
+                scheduleCalendarObserverJob(appCtx, settings)
+                scheduleCalendarBoundaryJob(appCtx, settings, events)
             }
         }
 
@@ -156,12 +380,15 @@ object DashboardWidgetUpdater {
             val staleMs = settings.weatherUpdateIntervalMinutes.toLong() * 60_000L
             val isStale = prev == null || (System.currentTimeMillis() - prev.fetchedAtMillis) >= staleMs
             if (forceWeather || isStale) {
-                WeatherRepository.fetchCurrentWeather(appCtx, settings)
+                val state = WeatherRepository.fetchCurrentWeather(appCtx, settings)
                 needsRedraw = true
+                if (hasWidgets) {
+                    handleWeatherRetryScheduling(appCtx, state)
+                }
             }
         }
-        if (needsRedraw) {
-            updateAllWidgets(appCtx, notifyListDataChanged = true)
+        if (needsRedraw && hasWidgets) {
+            updateAllWidgetsImmediate(appCtx, notifyListDataChanged = true)
         }
     }
 
@@ -169,11 +396,20 @@ object DashboardWidgetUpdater {
         context: Context,
         forceWeather: Boolean = false,
         forceWidgetRedraw: Boolean = true,
-        requireActiveWidgets: Boolean = false
+        requireActiveWidgets: Boolean = false,
+        includeCalendar: Boolean = true,
+        allowWhenScreenOff: Boolean = false
     ) {
         val appCtx = context.applicationContext
         AppCoroutineScopes.io.launch {
-            refreshWeatherAndCalendarSuspended(appCtx, forceWeather, forceWidgetRedraw, requireActiveWidgets)
+            refreshWeatherAndCalendarSuspended(
+                context = appCtx,
+                forceWeather = forceWeather,
+                forceWidgetRedraw = forceWidgetRedraw,
+                requireActiveWidgets = requireActiveWidgets,
+                includeCalendar = includeCalendar,
+                allowWhenScreenOff = allowWhenScreenOff
+            )
         }
     }
 
@@ -183,40 +419,145 @@ object DashboardWidgetUpdater {
         val scheduler = appCtx.getSystemService(JobScheduler::class.java) ?: return
         val settings = SettingsStore.ensureLoaded(appCtx).settings
 
-        if (ids.isEmpty() || (!settings.showWeatherSection && !settings.showCalendarSection)) {
-            if (scheduler.getPendingJob(WEATHER_JOB_ID) != null) {
-                scheduler.cancel(WEATHER_JOB_ID)
+        if (ids.isEmpty()) {
+            cancelPeriodicRefresh(appCtx)
+            return
+        }
+
+        // 1. Weather periodic job — ONLY when Weather section is enabled
+        if (settings.showWeatherSection) {
+            val intervalMs = (settings.weatherUpdateIntervalMinutes.coerceAtLeast(15).toLong()) * 60_000L
+            val existing = scheduler.getPendingJob(WEATHER_JOB_ID)
+            if (existing == null || lastScheduledIntervalMs != intervalMs || existing.intervalMillis != intervalMs) {
+                val info = JobInfo.Builder(
+                    WEATHER_JOB_ID,
+                    ComponentName(appCtx, WeatherRefreshJobService::class.java)
+                )
+                    .setPeriodic(intervalMs)
+                    .setPersisted(true)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .build()
+                val result = scheduler.schedule(info)
+                if (result == JobScheduler.RESULT_SUCCESS) {
+                    lastScheduledIntervalMs = intervalMs
+                }
+                AppLogger.d(TAG, "Scheduled periodic weather refresh (${settings.weatherUpdateIntervalMinutes}m): result=$result")
             }
-            lastScheduledIntervalMs = -1L
-            return
+        } else {
+            cancelWeatherJobs(appCtx)
         }
 
-        val intervalMs = (settings.weatherUpdateIntervalMinutes.coerceAtLeast(15).toLong()) * 60_000L
-        val existing = scheduler.getPendingJob(WEATHER_JOB_ID)
-        if (existing != null && lastScheduledIntervalMs == intervalMs && existing.intervalMillis == intervalMs) {
+        // 2. Event-driven Calendar observer + exact event/midnight boundary job
+        if (settings.showCalendarSection) {
+            scheduleCalendarObserverJob(appCtx, settings)
+            scheduleCalendarBoundaryJob(appCtx, settings, DashboardSnapshotStore.events.value)
+        } else {
+            cancelCalendarJobs(appCtx)
+        }
+    }
+
+    internal fun scheduleCalendarObserverJob(context: Context, settings: DashboardSettings) {
+        val appCtx = context.applicationContext
+        val scheduler = appCtx.getSystemService(JobScheduler::class.java) ?: return
+        if (!hasActiveWidgets(appCtx) || !settings.showCalendarSection || !CalendarRepository.hasCalendarPermission(appCtx)) {
+            scheduler.cancel(CALENDAR_OBSERVER_JOB_ID)
             return
         }
-
-        val builder = JobInfo.Builder(
-            WEATHER_JOB_ID,
+        if (scheduler.getPendingJob(CALENDAR_OBSERVER_JOB_ID) != null) return
+        val info = JobInfo.Builder(
+            CALENDAR_OBSERVER_JOB_ID,
             ComponentName(appCtx, WeatherRefreshJobService::class.java)
         )
-            .setPeriodic(intervalMs)
-            .setPersisted(true)
-        if (settings.showWeatherSection) {
-            builder.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .addTriggerContentUri(
+                JobInfo.TriggerContentUri(
+                    CalendarContract.CONTENT_URI,
+                    JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS
+                )
+            )
+            .setTriggerContentUpdateDelay(1_500L)
+            .setTriggerContentMaxDelay(10_000L)
+            .build()
+        scheduler.schedule(info)
+    }
+
+    private fun scheduleCalendarBoundaryJob(
+        context: Context,
+        settings: DashboardSettings,
+        events: List<UpcomingCalendarEvent>
+    ) {
+        val appCtx = context.applicationContext
+        val scheduler = appCtx.getSystemService(JobScheduler::class.java) ?: return
+        if (!hasActiveWidgets(appCtx) || !settings.showCalendarSection) {
+            scheduler.cancel(CALENDAR_BOUNDARY_JOB_ID)
+            lastScheduledBoundaryMs = -1L
+            return
         }
-        val result = scheduler.schedule(builder.build())
-        if (result == JobScheduler.RESULT_SUCCESS) {
-            lastScheduledIntervalMs = intervalMs
+        val nowMs = System.currentTimeMillis()
+        val targetMs = CalendarRepository.computeNextBoundaryMillis(events, nowMs)
+        val existing = scheduler.getPendingJob(CALENDAR_BOUNDARY_JOB_ID)
+        if (existing != null && abs(lastScheduledBoundaryMs - targetMs) < 5_000L) return
+
+        val delayMs = (targetMs - nowMs).coerceAtLeast(MIN_BOUNDARY_DELAY_MS)
+        val info = JobInfo.Builder(
+            CALENDAR_BOUNDARY_JOB_ID,
+            ComponentName(appCtx, WeatherRefreshJobService::class.java)
+        )
+            .setMinimumLatency(delayMs)
+            .setOverrideDeadline(delayMs + 60_000L)
+            .build()
+        if (scheduler.schedule(info) == JobScheduler.RESULT_SUCCESS) {
+            lastScheduledBoundaryMs = targetMs
         }
-        AppLogger.d(TAG, "Scheduled periodic widget refresh (${settings.weatherUpdateIntervalMinutes}m): result=$result")
+    }
+
+    private fun handleWeatherRetryScheduling(context: Context, state: WeatherUiState) {
+        val scheduler = context.applicationContext.getSystemService(JobScheduler::class.java) ?: return
+        if (state is WeatherUiState.Loaded) {
+            scheduler.cancel(WEATHER_RETRY_JOB_ID)
+            return
+        }
+        if (state is WeatherUiState.Error && !WeatherRepository.isNetworkAvailable(context)) {
+            if (scheduler.getPendingJob(WEATHER_RETRY_JOB_ID) != null) return
+            val info = JobInfo.Builder(
+                WEATHER_RETRY_JOB_ID,
+                ComponentName(context.applicationContext, WeatherRefreshJobService::class.java)
+            )
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setMinimumLatency(WEATHER_RETRY_MIN_DELAY_MS)
+                .build()
+            scheduler.schedule(info)
+        }
+    }
+
+    private fun cancelWeatherJobs(context: Context) {
+        lastScheduledIntervalMs = -1L
+        context.applicationContext.getSystemService(JobScheduler::class.java)?.let { s ->
+            s.cancel(WEATHER_JOB_ID)
+            s.cancel(WEATHER_RETRY_JOB_ID)
+        }
+    }
+
+    private fun cancelCalendarJobs(context: Context) {
+        lastScheduledBoundaryMs = -1L
+        context.applicationContext.getSystemService(JobScheduler::class.java)?.let { s ->
+            s.cancel(CALENDAR_OBSERVER_JOB_ID)
+            s.cancel(CALENDAR_BOUNDARY_JOB_ID)
+        }
+    }
+
+    private fun clearDeferredFlags() {
+        debounceScheduled.set(false)
+        pendingWidgetRedraw.set(false)
+        pendingCalendarRefresh.set(false)
+        pendingWeatherRefresh.set(false)
+        pendingWeatherForce.set(false)
     }
 
     fun cancelPeriodicRefresh(context: Context) {
         SharedMainHandler.removeCallbacks(debouncedNotifRefresh)
         appCtxForDebounce = null
-        lastScheduledIntervalMs = -1L
-        context.applicationContext.getSystemService(JobScheduler::class.java)?.cancel(WEATHER_JOB_ID)
+        clearDeferredFlags()
+        cancelWeatherJobs(context)
+        cancelCalendarJobs(context)
     }
 }

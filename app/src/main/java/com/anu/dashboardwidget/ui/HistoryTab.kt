@@ -8,6 +8,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +51,7 @@ import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.NotificationRuleEngine
+import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.model.NotificationHistoryEntry
 import com.anu.dashboardwidget.model.SnoozedNotificationEntry
 
@@ -92,10 +96,21 @@ fun HistoryTabContent(
         }
     }
 
-    val filteredSnoozed = remember(snoozed, search) {
+    LaunchedEffect(filter) {
+        if (filter == HistoryFilter.SNOOZED) {
+            NotificationSnoozeStore.pruneExpired(context)
+        }
+    }
+
+    val activeSnoozed = remember(snoozed, filter) {
+        val now = System.currentTimeMillis()
+        snoozed.filter { it.wakeAtMillis > now }
+    }
+
+    val filteredSnoozed = remember(activeSnoozed, search) {
         val q = search.trim()
-        if (q.isEmpty()) snoozed
-        else snoozed.filter { s ->
+        if (q.isEmpty()) activeSnoozed
+        else activeSnoozed.filter { s ->
             s.appName.contains(q, true) ||
                 s.title.contains(q, true) ||
                 s.text.contains(q, true)
@@ -146,7 +161,7 @@ fun HistoryTabContent(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             HistoryFilter.entries.forEach { f ->
-                val lbl = if (f == HistoryFilter.SNOOZED && snoozed.isNotEmpty()) "${f.label} (${snoozed.size})" else f.label
+                val lbl = if (f == HistoryFilter.SNOOZED && activeSnoozed.isNotEmpty()) "${f.label} (${activeSnoozed.size})" else f.label
                 FilterChip(
                     selected = filter == f,
                     onClick = { filter = f },
@@ -159,7 +174,7 @@ fun HistoryTabContent(
             if (filteredSnoozed.isEmpty()) {
                 HistoryEmptyState(
                     iconRes = R.drawable.ic_snooze,
-                    message = if (snoozed.isEmpty()) "No snoozed notifications" else "No matching snoozed entries",
+                    message = if (activeSnoozed.isEmpty()) "No snoozed notifications" else "No matching snoozed entries",
                     modifier = Modifier.weight(1f)
                 )
             } else {
@@ -201,7 +216,11 @@ fun HistoryTabContent(
                                     )
                                 }
                             }
-                            OutlinedButton(onClick = { onRestoreSnoozed(s.key) }) {
+                            OutlinedButton(
+                                onClick = { onRestoreSnoozed(s.key) },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                modifier = Modifier.heightIn(min = 36.dp)
+                            ) {
                                 Text("Restore")
                             }
                         }
@@ -267,7 +286,7 @@ fun HistoryTabContent(
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (otp != null) {
