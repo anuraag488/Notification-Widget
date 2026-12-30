@@ -11,6 +11,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
@@ -887,13 +888,14 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         val (callInfo, callPersonIcon) = NotificationContentExtractor.extractCallInfo(notif, extras)
         val hasRawBigPic = extras != null && (
             extras.containsKey(Notification.EXTRA_PICTURE) ||
-                (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                     extras.containsKey(Notification.EXTRA_PICTURE_ICON))
             )
         val hasRawProgress = !isMedia && extras != null && (
             extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false) ||
                 extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0
             )
+        val isProgressNotif = hasRawProgress || NotificationContentExtractor.isProgressNotification(notif, extras, isMedia)
 
         val hasCustomView = !isMedia && callInfo == null && NotificationContentViews.hasContentView(notif)
         // Media and calls keep their native rows.
@@ -979,7 +981,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         var hideFromWidget = false
         var pinned = false
         var highlightColor: Int? = null
-        var skipHistory = false
+        var skipHistory = isProgressNotif
         var snoozeMins: Int? = null
         var autoDismiss = false
         val ruleSummary = matched.firstOrNull()?.let { r -> r.name to r.actionSummary() }
@@ -1328,7 +1330,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
 
     private fun markFingerprintOnce(key: String, postTime: Long, ruleId: String, payload: String): Boolean {
         val now = System.currentTimeMillis()
-        if (processedFingerprints.size > 256) {
+        if (processedFingerprints.size > 128) {
             processedFingerprints.entries.removeIf { now - it.value > 15 * 60_000L }
         }
         val fp = RuleActionFingerprint(key, postTime, ruleId, payload)

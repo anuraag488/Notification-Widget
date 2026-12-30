@@ -128,9 +128,9 @@ fun HistoryTabContent(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = if (historyEnabled) "History (${entries.size})" else "History (Paused)",
@@ -140,15 +140,23 @@ fun HistoryTabContent(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            TextButton(onClick = {
-                compactMode = !compactMode
-                expandedIds.clear()
-            }) {
-                Text(if (compactMode) "Full Text" else "Compact")
+            TextButton(
+                onClick = {
+                    compactMode = !compactMode
+                    expandedIds.clear()
+                },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.heightIn(min = 34.dp)
+            ) {
+                Text(if (compactMode) "Full Text" else "Compact", maxLines = 1, softWrap = false)
             }
             if (entries.isNotEmpty() && filter != HistoryFilter.SNOOZED) {
-                TextButton(onClick = { confirmClearAll = true }) {
-                    Text("Clear All", color = MaterialTheme.colorScheme.error)
+                TextButton(
+                    onClick = { confirmClearAll = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.heightIn(min = 34.dp)
+                ) {
+                    Text("Clear All", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -388,6 +396,7 @@ fun HistoryTabContent(
     if (confirmClearAll) {
         AlertDialog(
             onDismissRequest = { confirmClearAll = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Clear notification history?") },
             text = { Text("This will permanently remove all ${entries.size} recorded notification entries.") },
             confirmButton = {

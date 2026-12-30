@@ -106,20 +106,29 @@ fun RulesTabContent(
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { editingRule = NotificationRule(id = UUID.randomUUID().toString(), name = "") }) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = { editingRule = NotificationRule(id = UUID.randomUUID().toString(), name = "") },
+                        modifier = Modifier.heightIn(min = 40.dp)
+                    ) {
                         Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Create Rule")
+                        Text("Create Rule", maxLines = 1, softWrap = false)
                     }
-                    OutlinedButton(onClick = {
-                        editingRule = NotificationRule(
-                            id = UUID.randomUUID().toString(),
-                            name = "Hide Apps",
-                            actionHideFromWidget = true
-                        )
-                    }) {
-                        Text("Hide App")
+                    OutlinedButton(
+                        onClick = {
+                            editingRule = NotificationRule(
+                                id = UUID.randomUUID().toString(),
+                                name = "Hide Apps",
+                                actionHideFromWidget = true
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = 40.dp)
+                    ) {
+                        Text("Hide App", maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -270,6 +279,7 @@ private fun RuleEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text(if (initial.name.isBlank()) "Create Notification Rule" else "Edit Rule") },
         text = {
             Column(
@@ -546,6 +556,7 @@ private fun RuleEditorDialog(
         }
         AlertDialog(
             onDismissRequest = { showAppPicker = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text("Select Apps") },
             text = {
                 Column(modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp)) {

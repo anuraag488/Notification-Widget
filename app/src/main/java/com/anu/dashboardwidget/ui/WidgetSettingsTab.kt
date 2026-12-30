@@ -278,7 +278,7 @@ private fun LayoutSettingsPage(
                 onUpdateSettings
             )
             RenderSlider(
-                SliderSpec("Widget Corner Radius", "dp", 20, 0..32, get = { it.cornerRadiusDp }, set = { copy(cornerRadiusDp = it) }),
+                SliderSpec("Widget Corner Radius", "dp", 20, 0..32, stepSize = 4, get = { it.cornerRadiusDp }, set = { copy(cornerRadiusDp = it) }),
                 settings,
                 onUpdateSettings
             )
@@ -651,12 +651,12 @@ private fun BehaviorSettingsPage(
                 Button(onClick = onExportBackup, modifier = Modifier.weight(1f)) {
                     Icon(painterResource(R.drawable.ic_backup), contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Backup")
+                    Text("Backup", maxLines = 1, softWrap = false)
                 }
                 OutlinedButton(onClick = onRestoreBackup, modifier = Modifier.weight(1f)) {
                     Icon(painterResource(R.drawable.ic_restore), contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Restore")
+                    Text("Restore", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -670,12 +670,26 @@ private fun SectionHeaderWithReset(
     onReset: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-        TextButton(onClick = onReset) { Text(resetLabel) }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(
+            onClick = onReset,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            modifier = Modifier.heightIn(min = 32.dp)
+        ) {
+            Text(resetLabel, maxLines = 1, softWrap = false)
+        }
     }
 }
 

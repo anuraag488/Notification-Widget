@@ -6,10 +6,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
-import java.util.concurrent.atomic.AtomicBoolean
 
 object ScreenStateMonitor {
-    private val registered = AtomicBoolean(false)
+    private val lock = Any()
+    private var receiver: BroadcastReceiver? = null
 
     @Volatile
     private var powerManager: PowerManager? = null
@@ -23,27 +23,39 @@ object ScreenStateMonitor {
         if (powerManager == null) {
             powerManager = appCtx.getSystemService(PowerManager::class.java)
         }
-        if (!registered.compareAndSet(false, true)) return
-
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_SCREEN_OFF)
-        }
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context?, intent: Intent?) {
-                when (intent?.action) {
-                    Intent.ACTION_SCREEN_ON -> runQuietly(block = onScreenOn)
-                    Intent.ACTION_SCREEN_OFF -> runQuietly(block = onScreenOff)
+        synchronized(lock) {
+            if (receiver != null) return
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            }
+            val created = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    when (intent?.action) {
+                        Intent.ACTION_SCREEN_ON -> runQuietly(block = onScreenOn)
+                        Intent.ACTION_SCREEN_OFF -> runQuietly(block = onScreenOff)
+                    }
                 }
             }
+            val ok = runCatching {
+                ContextCompat.registerReceiver(
+                    appCtx,
+                    created,
+                    filter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                true
+            }.getOrDefault(false)
+            if (ok) receiver = created
         }
-        runQuietly {
-            ContextCompat.registerReceiver(
-                appCtx,
-                receiver,
-                filter,
-                ContextCompat.RECEIVER_NOT_EXPORTED
-            )
+    }
+
+    fun unregister(context: Context) {
+        val appCtx = context.applicationContext
+        synchronized(lock) {
+            val current = receiver ?: return
+            receiver = null
+            runQuietly { appCtx.unregisterReceiver(current) }
         }
     }
 

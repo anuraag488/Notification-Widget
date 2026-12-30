@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="@color/weather_icon_sun" android:pathData="M7.20,12.00a4.80,4.80 0 1,0 9.60,0a4.80,4.80 0 1,0 -9.60,0z" />
+    <path android:strokeColor="@color/weather_icon_sun_ray" android:strokeWidth="1.9" android:strokeLineCap="round" android:pathData="M19.00,12.00L21.20,12.00 M16.95,16.95L18.51,18.51 M12.00,19.00L12.00,21.20 M7.05,16.95L5.49,18.51 M5.00,12.00L2.80,12.00 M7.05,7.05L5.49,5.49 M12.00,5.00L12.00,2.80 M16.95,7.05L18.51,5.49" />
+</vector>

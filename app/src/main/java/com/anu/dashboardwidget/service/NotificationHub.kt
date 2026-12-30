@@ -67,7 +67,7 @@ object NotificationHub {
 
     internal fun publish(items: List<ActiveNotificationItem>) {
         _notifications.value = items
-        if (items.isEmpty()) clearBatchCache()
+        clearBatchCache()
     }
 
     internal fun removeKeys(keys: Set<String>) {
@@ -76,7 +76,7 @@ object NotificationHub {
         val next = current.filterNot { it.key in keys }
         if (next.size != current.size) {
             _notifications.value = next
-            if (next.isEmpty()) clearBatchCache()
+            clearBatchCache()
         }
     }
 

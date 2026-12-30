@@ -88,6 +88,16 @@ internal object NotificationContentExtractor {
             template.contains("MediaStyle", ignoreCase = true)
     }
 
+    fun isProgressNotification(notif: Notification, extras: Bundle?, isMedia: Boolean): Boolean {
+        if (isMedia) return false
+        if (notif.category == Notification.CATEGORY_PROGRESS) return true
+        if (extras == null) return false
+        if (extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)) return true
+        if (extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0) return true
+        val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        return template.contains("ProgressStyle", ignoreCase = true)
+    }
+
     fun groupIdOf(sbn: StatusBarNotification): Pair<String, String>? =
         sbn.groupKey?.let { sbn.packageName to it }
 

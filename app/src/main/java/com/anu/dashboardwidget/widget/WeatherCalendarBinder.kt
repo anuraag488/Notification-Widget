@@ -103,7 +103,7 @@ internal object WidgetThemeColor {
 }
 
 internal object WidgetCardDrawables {
-    private fun snapRadius(dp: Int): Int = ((dp.coerceIn(0, 28) + 2) / 4) * 4
+    private fun snapRadius(dp: Int): Int = ((dp.coerceIn(0, 32) + 2) / 4) * 4
 
     fun solidCard(radiusDp: Int): Int = when (snapRadius(radiusDp)) {
         0 -> R.drawable.widget_card_solid_r0
@@ -113,7 +113,8 @@ internal object WidgetCardDrawables {
         16 -> R.drawable.widget_card_solid_r16
         20 -> R.drawable.widget_card_solid_r20
         24 -> R.drawable.widget_card_solid_r24
-        else -> R.drawable.widget_card_solid_r28
+        28 -> R.drawable.widget_card_solid_r28
+        else -> R.drawable.widget_card_solid_r32
     }
 
     fun notifBorder(radiusDp: Int): Int = when (snapRadius(radiusDp)) {
@@ -124,7 +125,8 @@ internal object WidgetCardDrawables {
         16 -> R.drawable.widget_card_border_r16
         20 -> R.drawable.widget_card_border_r20
         24 -> R.drawable.widget_card_border_r24
-        else -> R.drawable.widget_card_border_r28
+        28 -> R.drawable.widget_card_border_r28
+        else -> R.drawable.widget_card_border_r32
     }
 
     fun bottomBarSolid(radiusDp: Int): Int =
@@ -403,8 +405,6 @@ internal object WeatherCalendarBinder {
 
     private const val LIGHT_PRIMARY = 0xFF0F172A.toInt()
     private const val DARK_PRIMARY = 0xFFF8FAFC.toInt()
-    private const val LIGHT_SECONDARY = 0xFF334155.toInt()
-    private const val DARK_SECONDARY = 0xFFCBD5E1.toInt()
     private const val LIGHT_MUTED = 0xFF64748B.toInt()
     private const val DARK_MUTED = 0xFF94A3B8.toInt()
 
@@ -516,14 +516,13 @@ internal object WeatherCalendarBinder {
                 false
             )
 
-            val iconSizePx = (iconDp * context.resources.displayMetrics.density).roundToInt().coerceIn(56, 180)
             val snap = weatherSnapshot
             if (snap != null) {
                 WidgetTextStyler.setText(rv, R.id.wc_weather_location, snap.locationName.ifBlank { "Weather" }, font, settings.weatherLocationStyle)
                 WidgetTextStyler.setText(rv, R.id.wc_weather_temp, snap.temperatureDisplay, font, settings.weatherTempStyle)
-                rv.setImageViewBitmap(
+                rv.setImageViewResource(
                     R.id.wc_weather_icon,
-                    WeatherIconRenderer.renderWeatherIcon(snap.conditionType, snap.isDaytime, isLight, iconSizePx)
+                    WeatherIconRenderer.resolveWeatherIconRes(snap.conditionType, snap.isDaytime, mode, isLight)
                 )
 
                 val orderedItems = buildOrderedWeatherInfoItems(snap, settings)
@@ -572,9 +571,9 @@ internal object WeatherCalendarBinder {
                 for (i in 1 until lineIds.size) {
                     rv.setViewVisibility(lineIds[i], View.GONE)
                 }
-                rv.setImageViewBitmap(
+                rv.setImageViewResource(
                     R.id.wc_weather_icon,
-                    WeatherIconRenderer.renderWeatherIcon("PARTLY_CLOUDY", true, isLight, iconSizePx)
+                    WeatherIconRenderer.resolveWeatherIconRes("PARTLY_CLOUDY", true, mode, isLight)
                 )
                 bindClick(
                     R.id.wc_weather_tap_area,

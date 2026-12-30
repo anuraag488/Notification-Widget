@@ -551,9 +551,6 @@ data class DashboardSettings(
         bottomBarCornerRadiusDp = DashboardDefaults.DEFAULT_BOTTOM_BAR_CORNER_DP
     )
 
-    fun resetSizesToDefaults(): DashboardSettings =
-        resetTypographyToDefaults().resetIconSizesToDefaults().resetSpacingToDefaults()
-
     fun activeColors(isLight: Boolean): WidgetColorScheme =
         if (isLight) lightColors else darkColors
 

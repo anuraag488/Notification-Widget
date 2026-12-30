@@ -11,8 +11,10 @@ import com.anu.dashboardwidget.core.AppLogger
 import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.model.NotificationContentView
 import com.anu.dashboardwidget.widget.DashboardWidgetProvider
+import java.lang.reflect.Field
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Prepares an app's custom notification layout for use inside a widget list row.
@@ -32,7 +34,20 @@ internal object NotificationContentViews {
     private const val MAX_PARCEL_BYTES = 250_000
     private const val MAX_FALLBACK_LINES = 6
 
-    private val VARIANT_SINGLE_FIELDS = arrayOf("mLandscape", "mPortrait")
+    private class FieldBox(val field: Field?)
+
+    private val actionsField: Field? by lazy { lookupField(RemoteViews::class.java, "mActions") }
+    private val landscapeField: Field? by lazy { lookupField(RemoteViews::class.java, "mLandscape") }
+    private val portraitField: Field? by lazy { lookupField(RemoteViews::class.java, "mPortrait") }
+    private val actionFieldCache = ConcurrentHashMap<Pair<Class<*>, String>, FieldBox>()
+
+    private fun lookupField(clazz: Class<*>, name: String): Field? =
+        runCatching { clazz.getDeclaredField(name).apply { isAccessible = true } }.getOrNull()
+
+    private fun cachedActionField(clazz: Class<*>, name: String): Field? {
+        val key = clazz to name
+        return actionFieldCache.getOrPut(key) { FieldBox(lookupField(clazz, name)) }.field
+    }
 
     fun hasContentView(notification: Notification): Boolean =
         @Suppress("DEPRECATION")
@@ -141,25 +156,19 @@ internal object NotificationContentViews {
             collectActionText(child, out, visited, depth + 1)
         }
 
-        val actionsField = runCatching {
-            RemoteViews::class.java.getDeclaredField("mActions").apply { isAccessible = true }
-        }.getOrNull() ?: return
-        val actions = (actionsField.get(views) as? List<*>)?.toList() ?: return
+        val field = actionsField ?: return
+        val actions = (field.get(views) as? List<*>)?.toList() ?: return
 
         for (action in actions) {
             if (action == null || out.size >= MAX_FALLBACK_LINES) continue
             when (action.javaClass.name) {
                 REFLECTION_ACTION -> {
                     val method = runCatching {
-                        action.javaClass.getDeclaredField("methodName")
-                            .apply { isAccessible = true }
-                            .get(action) as? String
+                        cachedActionField(action.javaClass, "methodName")?.get(action) as? String
                     }.getOrNull()
                     if (method == "setText") {
                         val value = runCatching {
-                            action.javaClass.getDeclaredField("value")
-                                .apply { isAccessible = true }
-                                .get(action) as? CharSequence
+                            cachedActionField(action.javaClass, "value")?.get(action) as? CharSequence
                         }.getOrNull()
                         val cleaned = value?.toString()?.trim().orEmpty()
                         if (cleaned.isNotEmpty()) out.add(cleaned)
@@ -167,9 +176,7 @@ internal object NotificationContentViews {
                 }
                 ADD_VIEW_ACTION -> {
                     val nested = runCatching {
-                        action.javaClass.getDeclaredField("mNestedViews")
-                            .apply { isAccessible = true }
-                            .get(action) as? RemoteViews
+                        cachedActionField(action.javaClass, "mNestedViews")?.get(action) as? RemoteViews
                     }.getOrNull() ?: continue
                     collectActionText(nested, out, visited, depth + 1)
                 }
@@ -187,15 +194,11 @@ internal object NotificationContentViews {
     ) {
         if (depth > MAX_DEPTH || !visited.add(views)) return
 
-        // Walk API 31+ multi-layout variants (landscape/portrait or size-bucket maps) when present.
         for (child in variantRemoteViews(views)) {
             rewireClicks(key, packageName, child, clicks, visited, depth + 1)
         }
 
-        val field = runCatching {
-            RemoteViews::class.java.getDeclaredField("mActions").apply { isAccessible = true }
-        }.getOrNull() ?: return
-
+        val field = actionsField ?: return
         val rawList = field.get(views) as? List<*> ?: return
         // Snapshot first because setOnClickFillInIntent appends to mActions.
         val snapshot = rawList.toList()
@@ -217,9 +220,7 @@ internal object NotificationContentViews {
                 }
                 ADD_VIEW_ACTION -> {
                     val nested = runCatching {
-                        action.javaClass.getDeclaredField("mNestedViews")
-                            .apply { isAccessible = true }
-                            .get(action) as? RemoteViews
+                        cachedActionField(action.javaClass, "mNestedViews")?.get(action) as? RemoteViews
                     }.getOrNull() ?: continue
                     rewireClicks(key, packageName, nested, clicks, visited, depth + 1)
                 }
@@ -243,15 +244,9 @@ internal object NotificationContentViews {
     }
 
     private fun variantRemoteViews(views: RemoteViews): List<RemoteViews> {
-        val out = mutableListOf<RemoteViews>()
-        for (fieldName in VARIANT_SINGLE_FIELDS) {
-            val child = runCatching {
-                RemoteViews::class.java.getDeclaredField(fieldName)
-                    .apply { isAccessible = true }
-                    .get(views) as? RemoteViews
-            }.getOrNull() ?: continue
-            out.add(child)
-        }
+        val out = ArrayList<RemoteViews>(2)
+        runCatching { landscapeField?.get(views) as? RemoteViews }.getOrNull()?.let(out::add)
+        runCatching { portraitField?.get(views) as? RemoteViews }.getOrNull()?.let(out::add)
         return out
     }
 

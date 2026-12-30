@@ -134,10 +134,13 @@ fun OverviewTabContent(
                 IconButton(onClick = onRefreshAll, modifier = Modifier.size(36.dp)) {
                     Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh widget", modifier = Modifier.size(19.dp))
                 }
-                Button(onClick = onPinWidget) {
-                    Icon(painterResource(R.drawable.ic_widgets), contentDescription = null, modifier = Modifier.size(18.dp))
+                Button(
+                    onClick = onPinWidget,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Icon(painterResource(R.drawable.ic_widgets), contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Pin Widget")
+                    Text("Pin Widget", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -170,6 +173,7 @@ fun OverviewTabContent(
         }
 
         NotificationCardPreviewSection(settings = settings)
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 

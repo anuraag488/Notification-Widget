@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="weather_icon_sun">#FFF59E0B</color>
+    <color name="weather_icon_sun_ray">#FFD97706</color>
+    <color name="weather_icon_moon">#FF4F46E5</color>
+    <color name="weather_icon_cloud">#FF64748B</color>
+    <color name="weather_icon_cloud_back">#FF94A3B8</color>
+    <color name="weather_icon_rain">#FF2563EB</color>
+    <color name="weather_icon_snow">#FF0284C7</color>
+    <color name="weather_icon_bolt">#FFEAB308</color>
+    <color name="weather_icon_fog">#FF64748B</color>
+</resources>

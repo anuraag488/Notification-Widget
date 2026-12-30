@@ -85,14 +85,38 @@ object DashboardWidgetUpdater {
         return getWidgetIds(context.applicationContext).isNotEmpty()
     }
 
+    fun syncScreenStateMonitoring(context: Context) {
+        val appCtx = context.applicationContext
+        if (hasActiveWidgets(appCtx, forceQuery = true)) {
+            ScreenStateMonitor.register(
+                context = appCtx,
+                onScreenOn = { onScreenTurnedOn(appCtx) },
+                onScreenOff = { onScreenTurnedOff() }
+            )
+        } else {
+            ScreenStateMonitor.unregister(appCtx)
+        }
+    }
+
     fun onWidgetPresenceChanged(context: Context, hasWidgets: Boolean) {
+        val appCtx = context.applicationContext
         val prev = cachedHasWidgets
         cachedHasWidgets = hasWidgets
-        if (hasWidgets && prev == false) {
-            NotificationHub.refresh()
-        } else if (!hasWidgets && prev != false) {
-            clearDeferredFlags()
-            NotificationHub.onWidgetsDisabled()
+        if (hasWidgets) {
+            ScreenStateMonitor.register(
+                context = appCtx,
+                onScreenOn = { onScreenTurnedOn(appCtx) },
+                onScreenOff = { onScreenTurnedOff() }
+            )
+            if (prev == false) {
+                NotificationHub.refresh()
+            }
+        } else {
+            ScreenStateMonitor.unregister(appCtx)
+            if (prev != false) {
+                clearDeferredFlags()
+                NotificationHub.onWidgetsDisabled()
+            }
         }
     }
 
@@ -114,7 +138,10 @@ object DashboardWidgetUpdater {
         val dateRolledOver = lastRenderedDateEpochDay != -1L && todayEpochDay != lastRenderedDateEpochDay
 
         val needCal = (pendingCalendarRefresh.getAndSet(false) || dateRolledOver) && settings.showCalendarSection
-        val needWeather = pendingWeatherRefresh.getAndSet(false) && settings.showWeatherSection
+        val cachedWeather = DashboardSnapshotStore.currentWeatherSnapshot()
+        val staleWeatherMs = settings.weatherUpdateIntervalMinutes.toLong() * 60_000L
+        val weatherIsStale = cachedWeather == null || (System.currentTimeMillis() - cachedWeather.fetchedAtMillis) >= staleWeatherMs
+        val needWeather = (pendingWeatherRefresh.getAndSet(false) || weatherIsStale) && settings.showWeatherSection
         val needWeatherForce = pendingWeatherForce.getAndSet(false)
         val needRuleWindow = pendingRuleWindowRefresh.getAndSet(false) && settings.showNotificationsSection
         val notifHydrating = if (needRuleWindow) {
@@ -451,6 +478,7 @@ object DashboardWidgetUpdater {
                 )
                     .setPeriodic(intervalMs)
                     .setPersisted(true)
+                    .setRequiresBatteryNotLow(true)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .build()
                 val result = scheduler.schedule(info)
@@ -629,6 +657,7 @@ object DashboardWidgetUpdater {
     }
 
     fun cancelPeriodicRefresh(context: Context) {
+        ScreenStateMonitor.unregister(context)
         SharedMainHandler.removeCallbacks(debouncedNotifRefresh)
         appCtxForDebounce = null
         clearDeferredFlags()

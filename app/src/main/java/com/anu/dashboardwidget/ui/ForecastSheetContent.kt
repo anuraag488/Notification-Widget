@@ -35,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -76,8 +75,8 @@ fun ForecastSheetContent(
         loading = false
     }
 
-    val currentIcon = remember(snapshot.conditionType, snapshot.isDaytime, isLightSurface) {
-        WeatherIconRenderer.renderWeatherIcon(snapshot.conditionType, snapshot.isDaytime, isLightSurface, 128).asImageBitmap()
+    val currentIconRes = remember(snapshot.conditionType, snapshot.isDaytime, isLightSurface) {
+        WeatherIconRenderer.resolveWeatherIconRes(snapshot.conditionType, snapshot.isDaytime, isLightSurface)
     }
 
     Column(
@@ -93,7 +92,7 @@ fun ForecastSheetContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
-                bitmap = currentIcon,
+                painter = painterResource(currentIconRes),
                 contentDescription = snapshot.conditionText,
                 modifier = Modifier.size(48.dp)
             )
@@ -174,8 +173,8 @@ fun ForecastSheetContent(
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(fc.hourly) { pt ->
-                            val icon = remember(pt.conditionType, pt.isDaytime, isLightSurface) {
-                                WeatherIconRenderer.renderWeatherIcon(pt.conditionType, pt.isDaytime, isLightSurface, 64).asImageBitmap()
+                            val iconRes = remember(pt.conditionType, pt.isDaytime, isLightSurface) {
+                                WeatherIconRenderer.resolveWeatherIconRes(pt.conditionType, pt.isDaytime, isLightSurface)
                             }
                             Column(
                                 modifier = Modifier
@@ -187,7 +186,7 @@ fun ForecastSheetContent(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(pt.timeLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(26.dp))
+                                Image(painter = painterResource(iconRes), contentDescription = null, modifier = Modifier.size(26.dp))
                                 Text(pt.temperatureDisplay, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 Text(
                                     text = pt.precipitationPercent?.takeIf { it > 0 }?.let { "$it%" } ?: " ",
@@ -209,8 +208,8 @@ fun ForecastSheetContent(
                         color = MaterialTheme.colorScheme.primary
                     )
                     fc.daily.forEach { day ->
-                        val icon = remember(day.conditionType, isLightSurface) {
-                            WeatherIconRenderer.renderWeatherIcon(day.conditionType, true, isLightSurface, 64).asImageBitmap()
+                        val iconRes = remember(day.conditionType, isLightSurface) {
+                            WeatherIconRenderer.resolveWeatherIconRes(day.conditionType, true, isLightSurface)
                         }
                         Row(
                             modifier = Modifier
@@ -236,13 +235,14 @@ fun ForecastSheetContent(
                                     modifier = Modifier.padding(end = 8.dp)
                                 )
                             }
-                            Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(24.dp))
+                            Image(painter = painterResource(iconRes), contentDescription = null, modifier = Modifier.size(24.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = "${day.lowDisplay} / ${day.highDisplay}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

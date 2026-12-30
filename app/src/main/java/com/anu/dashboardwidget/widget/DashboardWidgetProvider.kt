@@ -27,7 +27,6 @@ import com.anu.dashboardwidget.service.NotificationHub
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.sqrt
 
 class DashboardWidgetProvider : AppWidgetProvider() {
 
@@ -41,7 +40,6 @@ class DashboardWidgetProvider : AppWidgetProvider() {
     override fun onDisabled(context: Context) {
         DashboardWidgetUpdater.onWidgetPresenceChanged(context, hasWidgets = false)
         DashboardWidgetUpdater.cancelPeriodicRefresh(context)
-        WeatherIconRenderer.clearCache()
         super.onDisabled(context)
     }
 
@@ -300,12 +298,6 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val isLight = resolveIsLight(context, settings.themeMode)
             val density = context.resources.displayMetrics.density
 
-            val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-            val rawWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280).coerceIn(140, 800)
-            val rawHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220).coerceIn(100, 1000)
-            val widthDp = ((rawWidthDp + 4) / 8) * 8
-            val heightDp = ((rawHeightDp + 4) / 8) * 8
-
             val mode = settings.themeMode
             val lBarColor = settings.lightColors.bottomBarColorArgb ?: 0xFF475569.toInt()
             val dBarColor = settings.darkColors.bottomBarColorArgb ?: 0xFFB8C4D8.toInt()
@@ -313,45 +305,24 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val dRedAccent = 0xFFF87171.toInt()
 
             if (settings.showWidgetBackground) {
-                val aspect = widthDp.toFloat() / heightDp.toFloat()
-                val maxPixels = 56_000f
-                val bmpH = sqrt(maxPixels / aspect).roundToInt().coerceIn(80, 420)
-                val bmpW = (bmpH * aspect).roundToInt().coerceIn(80, 420)
-                val pxPerDp = bmpW.toFloat() / widthDp.toFloat()
-
                 val lBgColor = settings.lightColors.widgetBgColorArgb ?: 0xFFF4F7FC.toInt()
                 val dBgColor = settings.darkColors.widgetBgColorArgb
                     ?: if (mode == WidgetThemeMode.AMOLED) 0xFF000000.toInt() else 0xFF141822.toInt()
                 val bgAlpha = ((settings.backgroundOpacityPercent.coerceIn(0, 100) / 100f) * 255f).roundToInt().coerceIn(0, 255)
-                val cornerRadiusPx = settings.cornerRadiusDp * pxPerDp
-                val borderWidthPx = (1.25f * pxPerDp).coerceAtLeast(1.0f)
 
-                val fillMask = WeatherIconRenderer.renderWidgetBackgroundMask(
-                    widthPx = bmpW,
-                    heightPx = bmpH,
-                    cornerRadiusPx = cornerRadiusPx,
-                    insetPx = if (settings.showWidgetBorder) borderWidthPx * 0.5f else 0f
-                )
                 views.setViewVisibility(R.id.widget_bg_fill, View.VISIBLE)
-                views.setImageViewBitmap(R.id.widget_bg_fill, fillMask)
+                views.setImageViewResource(R.id.widget_bg_fill, WidgetCardDrawables.solidCard(settings.cornerRadiusDp))
                 WidgetThemeColor.setColorFilter(views, R.id.widget_bg_fill, mode, isLight, lBgColor, dBgColor)
                 views.setInt(R.id.widget_bg_fill, "setImageAlpha", bgAlpha)
 
                 if (settings.showWidgetBorder) {
-                    val borderMask = WeatherIconRenderer.renderWidgetBorderMask(
-                        widthPx = bmpW,
-                        heightPx = bmpH,
-                        cornerRadiusPx = cornerRadiusPx,
-                        borderWidthPx = borderWidthPx
-                    )
                     views.setViewVisibility(R.id.widget_bg_border, View.VISIBLE)
-                    views.setImageViewBitmap(R.id.widget_bg_border, borderMask)
+                    views.setImageViewResource(R.id.widget_bg_border, WidgetCardDrawables.notifBorder(settings.cornerRadiusDp))
                     WidgetThemeColor.setColorFilter(views, R.id.widget_bg_border, mode, isLight, 0xFF0F172A.toInt(), Color.WHITE)
                     views.setInt(R.id.widget_bg_border, "setImageAlpha", 0x36)
                 } else {
                     views.setViewVisibility(R.id.widget_bg_border, View.GONE)
                 }
-
             } else {
                 views.setViewVisibility(R.id.widget_bg_fill, View.GONE)
                 views.setViewVisibility(R.id.widget_bg_border, View.GONE)
