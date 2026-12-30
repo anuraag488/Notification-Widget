@@ -51,7 +51,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +66,7 @@ import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.QuickPillPosition
 import com.anu.dashboardwidget.model.WeatherProviderOption
 import com.anu.dashboardwidget.model.WidgetThemeMode
+import com.anu.dashboardwidget.widget.WidgetTextStyler
 
 private enum class NotificationPreviewStyle(val label: String) {
     STANDARD("Standard"),
@@ -357,7 +362,7 @@ private fun PreviewNotificationCard(
 
     val appHeader = when (style) {
         NotificationPreviewStyle.STANDARD -> "Mail • Inbox"
-        NotificationPreviewStyle.MESSAGING -> "Messages"
+        NotificationPreviewStyle.MESSAGING -> "Messages • 4 msgs"
         NotificationPreviewStyle.BIG_PICTURE -> "Photos • Shared"
         NotificationPreviewStyle.VIDEO_AUDIO -> "Chats"
         NotificationPreviewStyle.MEDIA -> "Music"
@@ -392,14 +397,7 @@ private fun PreviewNotificationCard(
 
     val body = when (style) {
         NotificationPreviewStyle.STANDARD -> "Boarding starts at 06:15 from Gate 4B. Web check-in is now open — tap to view your boarding pass."
-        NotificationPreviewStyle.MESSAGING -> {
-            val msgs = listOf(
-                "Riya: Are we still leaving at 7 AM?",
-                "Dev: Packed the tent and snacks",
-                "You: Yep, see you both at the gate!"
-            )
-            (if (fullText) msgs else msgs.takeLast(2)).joinToString("\n\n")
-        }
+        NotificationPreviewStyle.MESSAGING -> ""
         NotificationPreviewStyle.BIG_PICTURE -> "Sunset from the hilltop viewpoint!"
         NotificationPreviewStyle.VIDEO_AUDIO -> listOf("▶ Video (0:18)", "♪ Audio (0:24)").joinToString("\n\n")
         NotificationPreviewStyle.MEDIA -> "M83 • Hurry Up, We're Dreaming"
@@ -407,6 +405,56 @@ private fun PreviewNotificationCard(
         NotificationPreviewStyle.PROGRESS -> "142 MB of 210 MB • 12s remaining"
         NotificationPreviewStyle.PINNED_RULE -> "Your one-time login code is 482910. Valid for 5 minutes."
         NotificationPreviewStyle.EMPTY -> ""
+    }
+    val messagingPreviewBody = remember(
+        style,
+        fullText,
+        settings.maxChatMessages,
+        settings.hideSelfMessages,
+        settings.showMessageTimestamps,
+        isLight,
+        metaColor
+    ) {
+        if (style != NotificationPreviewStyle.MESSAGING) null
+        else {
+            data class SampleMsg(val sender: String, val text: String, val time: String, val isSelf: Boolean)
+            val sample = listOf(
+                SampleMsg("Riya", "Are we still leaving at 7 AM?", "11:41", false),
+                SampleMsg("Riya", "I'll bring coffee for everyone", "11:42", false),
+                SampleMsg("Dev", "Packed the tent and snacks", "11:44", false),
+                SampleMsg("You", "Yep, see you both at the gate!", "11:45", true)
+            )
+            val filtered = if (settings.hideSelfMessages) sample.filterNot { it.isSelf } else sample
+            val limit = if (fullText) settings.maxChatMessages.coerceAtLeast(8) else settings.maxChatMessages
+            val slice = filtered.takeLast(limit)
+            buildAnnotatedString {
+                var lastKey: String? = null
+                slice.forEachIndexed { idx, m ->
+                    val key = "${m.isSelf}:${m.sender}"
+                    val same = idx > 0 && key == lastKey
+                    if (idx > 0) append(if (same) "\n" else "\n\n")
+                    if (!same) {
+                        val sColor = if (m.isSelf) metaColor else Color(WidgetTextStyler.senderColorForName(m.sender, isLight))
+                        withStyle(
+                            SpanStyle(
+                                color = sColor,
+                                fontWeight = if (m.isSelf) FontWeight.Normal else FontWeight.Bold,
+                                fontStyle = if (m.isSelf) FontStyle.Italic else FontStyle.Normal
+                            )
+                        ) {
+                            append("${m.sender}: ")
+                        }
+                    }
+                    append(m.text)
+                    if (settings.showMessageTimestamps) {
+                        withStyle(SpanStyle(color = metaColor, fontSize = (settings.notifBodyTextSp * 0.85f).sp)) {
+                            append("  ${m.time}")
+                        }
+                    }
+                    lastKey = key
+                }
+            }
+        }
     }
 
     val isMultiMessage = style == NotificationPreviewStyle.MESSAGING || style == NotificationPreviewStyle.VIDEO_AUDIO
@@ -540,7 +588,20 @@ private fun PreviewNotificationCard(
                     maxLines = if (fullText) 6 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (body.isNotBlank()) {
+                if (messagingPreviewBody != null) {
+                    Text(
+                        text = messagingPreviewBody,
+                        fontSize = settings.notifBodyTextSp.sp,
+                        lineHeight = (settings.notifBodyTextSp + 3).sp,
+                        fontFamily = composeFont,
+                        fontWeight = settings.notifBodyStyle.toComposeWeight(font),
+                        fontStyle = settings.notifBodyStyle.toComposeFontStyle(),
+                        color = bodyColor,
+                        maxLines = if (fullText) 40 else (settings.maxChatMessages * 2 + 2).coerceIn(4, 18),
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                } else if (body.isNotBlank()) {
                     Text(
                         text = body,
                         fontSize = settings.notifBodyTextSp.sp,

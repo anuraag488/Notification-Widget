@@ -5,7 +5,10 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.os.Build
@@ -16,6 +19,7 @@ import android.widget.RemoteViews
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.model.DashboardSettings
+import com.anu.dashboardwidget.model.NotificationMessageItem
 import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import com.anu.dashboardwidget.model.WeatherInfoField
 import com.anu.dashboardwidget.model.WeatherSnapshot
@@ -227,6 +231,141 @@ internal object WidgetTextStyler {
             span.setSpan(StyleSpan(typefaceStyle), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return span
+    }
+
+    private val SENDER_PALETTE_LIGHT = intArrayOf(
+        0xFF1D4ED8.toInt(), // Cobalt
+        0xFF047857.toInt(), // Emerald
+        0xFF7C3AED.toInt(), // Violet
+        0xFFB45309.toInt(), // Amber
+        0xFFBE123C.toInt(), // Rose
+        0xFF0E7490.toInt()  // Cyan
+    )
+
+    private val SENDER_PALETTE_DARK = intArrayOf(
+        0xFF60A5FA.toInt(), // Sky Blue
+        0xFF34D399.toInt(), // Mint
+        0xFFA78BFA.toInt(), // Lavender
+        0xFFFBBF24.toInt(), // Amber
+        0xFFFB7185.toInt(), // Coral Rose
+        0xFF22D3EE.toInt()  // Cyan
+    )
+
+    fun senderColorForName(sender: String, isLight: Boolean): Int {
+        val palette = if (isLight) SENDER_PALETTE_LIGHT else SENDER_PALETTE_DARK
+        val idx = (sender.lowercase().hashCode() and 0x7FFFFFFF) % palette.size
+        return palette[idx]
+    }
+
+    private fun resolveFontAndStyle(
+        fontFamily: WidgetFontFamily,
+        style: WidgetTextStyle
+    ): Pair<String?, Int> = when (style) {
+        WidgetTextStyle.REGULAR -> fontFamily.androidFamily to Typeface.NORMAL
+        WidgetTextStyle.MEDIUM -> when {
+            fontFamily.mediumAndroidFamily != null -> fontFamily.mediumAndroidFamily to Typeface.NORMAL
+            fontFamily == WidgetFontFamily.SYSTEM -> "sans-serif-medium" to Typeface.NORMAL
+            else -> fontFamily.androidFamily to Typeface.BOLD
+        }
+        WidgetTextStyle.BOLD -> fontFamily.androidFamily to Typeface.BOLD
+        WidgetTextStyle.ITALIC -> fontFamily.androidFamily to Typeface.ITALIC
+        WidgetTextStyle.BOLD_ITALIC -> fontFamily.androidFamily to Typeface.BOLD_ITALIC
+    }
+
+    private fun appendStyled(
+        sb: SpannableStringBuilder,
+        text: String,
+        fontFamily: WidgetFontFamily,
+        style: WidgetTextStyle,
+        colorArgb: Int? = null,
+        relativeSize: Float? = null
+    ) {
+        if (text.isEmpty()) return
+        val start = sb.length
+        sb.append(text)
+        val end = sb.length
+        val (resolvedFamily, typefaceStyle) = resolveFontAndStyle(fontFamily, style)
+        if (resolvedFamily != null) {
+            sb.setSpan(TypefaceSpan(resolvedFamily), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (typefaceStyle != Typeface.NORMAL) {
+            sb.setSpan(StyleSpan(typefaceStyle), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (colorArgb != null) {
+            sb.setSpan(ForegroundColorSpan(colorArgb), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (relativeSize != null) {
+            sb.setSpan(RelativeSizeSpan(relativeSize), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    /**
+     * Formats EXTRA_MESSAGES into a rich SpannableStringBuilder for RemoteViews:
+     * - Optional self-message hiding
+     * - Consecutive same-sender grouping (avoids repeating "Sender:" on every line)
+     * - Bold/medium color-coded sender names in group chats and muted italic "You"
+     * - Optional muted per-message timestamps
+     */
+    fun formatConversation(
+        messages: List<NotificationMessageItem>,
+        title: String,
+        isGroupConversation: Boolean,
+        maxMessages: Int,
+        hideSelfMessages: Boolean,
+        showTimestamps: Boolean,
+        is24h: Boolean,
+        fontFamily: WidgetFontFamily,
+        bodyStyle: WidgetTextStyle,
+        isLight: Boolean,
+        metaColorArgb: Int
+    ): CharSequence {
+        if (messages.isEmpty()) return ""
+        val filtered = if (hideSelfMessages) {
+            messages.filterNot { it.isFromSelf }.ifEmpty { messages }
+        } else {
+            messages
+        }
+        val slice = if (filtered.size > maxMessages) filtered.takeLast(maxMessages) else filtered
+        val sb = SpannableStringBuilder()
+        var lastSenderKey: String? = null
+
+        for ((idx, msg) in slice.withIndex()) {
+            val showSender = msg.sender.isNotBlank() &&
+                (isGroupConversation || msg.isFromSelf || !msg.sender.equals(title, ignoreCase = true))
+            val curSenderKey = if (showSender) "${msg.isFromSelf}:${msg.sender.lowercase()}" else ""
+            val sameAsPrev = idx > 0 && showSender && curSenderKey == lastSenderKey
+
+            if (idx > 0) {
+                sb.append(if (sameAsPrev) "\n" else "\n\n")
+            }
+
+            if (showSender && !sameAsPrev) {
+                val senderStyle = if (msg.isFromSelf) WidgetTextStyle.ITALIC else WidgetTextStyle.BOLD
+                val senderColor = when {
+                    msg.isFromSelf -> metaColorArgb
+                    isGroupConversation -> senderColorForName(msg.sender, isLight)
+                    else -> null
+                }
+                appendStyled(sb, "${msg.sender}: ", fontFamily, senderStyle, colorArgb = senderColor)
+            }
+
+            appendStyled(sb, msg.text, fontFamily, bodyStyle)
+
+            if (showTimestamps && msg.timestampMillis > 0L) {
+                val timeStr = CalendarRepository.formatLocalTime(msg.timestampMillis, is24h)
+                appendStyled(
+                    sb = sb,
+                    text = "  $timeStr",
+                    fontFamily = fontFamily,
+                    style = WidgetTextStyle.REGULAR,
+                    colorArgb = metaColorArgb,
+                    relativeSize = 0.85f
+                )
+            }
+
+            lastSenderKey = if (showSender) curSenderKey else null
+        }
+        return sb
     }
 
     fun setText(

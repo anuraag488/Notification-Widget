@@ -120,6 +120,9 @@ object DashboardDefaults {
     const val MIN_NOTIF_COUNT = 3
     const val MAX_NOTIF_COUNT = 30
     const val DEFAULT_NOTIF_COUNT = 15
+    const val MIN_CHAT_MESSAGES = 1
+    const val MAX_CHAT_MESSAGES = 8
+    const val DEFAULT_CHAT_MESSAGES = 3
     const val MIN_SNOOZE_MINUTES = 5
     const val MAX_SNOOZE_MINUTES = 240
     const val DEFAULT_SNOOZE_MINUTES = 15
@@ -333,6 +336,9 @@ data class DashboardSettings(
     val hideOngoingNotifications: Boolean = true,
     val showFullNotificationText: Boolean = false,
     val maxVisibleNotifications: Int = DashboardDefaults.DEFAULT_NOTIF_COUNT,
+    val maxChatMessages: Int = DashboardDefaults.DEFAULT_CHAT_MESSAGES,
+    val hideSelfMessages: Boolean = false,
+    val showMessageTimestamps: Boolean = false,
     val showNotificationActions: Boolean = true,
     val showNotificationActionIcons: Boolean = true,
     val showCustomContentViews: Boolean = true,
@@ -424,6 +430,10 @@ data class DashboardSettings(
         maxVisibleNotifications = maxVisibleNotifications.coerceIn(
             DashboardDefaults.MIN_NOTIF_COUNT,
             DashboardDefaults.MAX_NOTIF_COUNT
+        ),
+        maxChatMessages = maxChatMessages.coerceIn(
+            DashboardDefaults.MIN_CHAT_MESSAGES,
+            DashboardDefaults.MAX_CHAT_MESSAGES
         ),
         defaultSnoozeMinutes = defaultSnoozeMinutes.coerceIn(
             DashboardDefaults.MIN_SNOOZE_MINUTES,
@@ -747,6 +757,7 @@ data class ActiveNotificationItem(
     val accentColorArgb: Int? = null,
     val messages: List<NotificationMessageItem> = emptyList(),
     val isGroupConversation: Boolean = false,
+    val totalMessageCount: Int = messages.size,
     val progress: NotificationProgressInfo? = null,
     val chronometer: NotificationChronometerInfo? = null,
     val mediaProgress: MediaProgressInfo? = null,

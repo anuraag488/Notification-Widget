@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,9 +20,11 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +81,16 @@ class DirectReplyActivity : ComponentActivity() {
                 return@setContent
             }
 
+            val smartChoices = remember(action) {
+                action.remoteInputs
+                    .firstOrNull()
+                    ?.choices
+                    ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
+                    ?.distinct()
+                    ?.take(6)
+                    .orEmpty()
+            }
+
             DashboardAppTheme(themeMode = settings.themeMode, accent = settings.accentOption) {
                 var draft by remember(targetKey, targetActionIndex) { mutableStateOf("") }
                 val focusRequester = remember { FocusRequester() }
@@ -87,8 +100,8 @@ class DirectReplyActivity : ComponentActivity() {
                     runQuietly { focusRequester.requestFocus() }
                 }
 
-                val submit = {
-                    val text = draft.trim()
+                val sendText: (String) -> Unit = { raw ->
+                    val text = raw.trim()
                     if (text.isNotEmpty()) {
                         NotificationHub.sendDirectReply(this@DirectReplyActivity, item, action, text)
                         finish()
@@ -155,9 +168,30 @@ class DirectReplyActivity : ComponentActivity() {
                                     text = item.text,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                            if (smartChoices.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    smartChoices.forEach { choice ->
+                                        AssistChip(
+                                            onClick = { sendText(choice) },
+                                            label = {
+                                                Text(
+                                                    text = choice,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -170,13 +204,13 @@ class DirectReplyActivity : ComponentActivity() {
                                     placeholder = { Text(action.replyPlaceholder ?: "Write a reply…") },
                                     maxLines = 4,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                                    keyboardActions = KeyboardActions(onSend = { submit() }),
+                                    keyboardActions = KeyboardActions(onSend = { sendText(draft) }),
                                     modifier = Modifier
                                         .weight(1f)
                                         .focusRequester(focusRequester)
                                 )
                                 IconButton(
-                                    onClick = submit,
+                                    onClick = { sendText(draft) },
                                     enabled = canSend
                                 ) {
                                     Icon(

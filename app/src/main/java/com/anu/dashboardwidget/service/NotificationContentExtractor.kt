@@ -24,6 +24,7 @@ import android.os.Parcelable
 import android.provider.OpenableColumns
 import android.service.notification.StatusBarNotification
 import android.text.format.Formatter
+import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.NotificationActionItem
 import com.anu.dashboardwidget.model.NotificationCallInfo
@@ -42,7 +43,9 @@ internal data class ParsedConversation(
     val isGroup: Boolean,
     val conversationTitle: String,
     val latestPhotoBitmap: Bitmap? = null,
-    val hasMediaAttachment: Boolean = false
+    val hasMediaAttachment: Boolean = false,
+    val latestSenderIcon: Icon? = null,
+    val totalMessageCount: Int = messages.size
 )
 
 private inline fun <reified T : Parcelable> Bundle.parcelableCompat(key: String): T? = runCatching {
@@ -110,6 +113,62 @@ internal object NotificationContentExtractor {
         }
     }
 
+    /**
+     * Returns only the newest incoming (non-self) message text for Rules and OTP extraction,
+     * preventing older messages sitting in EXTRA_MESSAGES from re-triggering rules.
+     */
+    fun extractRuleMatchText(
+        messages: List<NotificationMessageItem>,
+        fallbackBody: String
+    ): String {
+        if (messages.isEmpty()) return fallbackBody
+        val latestIncoming = messages.lastOrNull { !it.isFromSelf } ?: messages.last()
+        return latestIncoming.text.ifBlank { fallbackBody }
+    }
+
+    private fun imageKindLabel(mime: String): String = when {
+        mime == "image/gif" -> "GIF"
+        mime == "image/webp" -> "Sticker"
+        else -> "Photo"
+    }
+
+    private fun collapseConsecutiveImageBursts(
+        items: List<Pair<NotificationMessageItem, String?>>
+    ): List<NotificationMessageItem> {
+        if (items.size <= 1) return items.map { it.first }
+        val result = ArrayList<NotificationMessageItem>(items.size)
+        var i = 0
+        while (i < items.size) {
+            val (msg, burstKind) = items[i]
+            if (burstKind == null) {
+                result.add(msg)
+                i++
+                continue
+            }
+            var j = i + 1
+            while (j < items.size &&
+                items[j].second == burstKind &&
+                items[j].first.isFromSelf == msg.isFromSelf &&
+                items[j].first.sender.equals(msg.sender, ignoreCase = true)
+            ) {
+                j++
+            }
+            val count = j - i
+            if (count > 1) {
+                val summary = when (burstKind) {
+                    "GIF" -> "🎞 $count GIFs"
+                    "Sticker" -> "✨ $count stickers"
+                    else -> "📷 $count photos"
+                }
+                result.add(items[j - 1].first.copy(text = summary))
+            } else {
+                result.add(msg)
+            }
+            i = j
+        }
+        return result
+    }
+
     fun extractMessagingConversation(
         context: Context,
         extras: Bundle?,
@@ -136,7 +195,9 @@ internal object NotificationContentExtractor {
             convTitle.isNotEmpty()
         }
 
-        val bundles = raw.mapNotNull { it as? Bundle }.takeLast(MAX_PARSED_MESSAGES)
+        val allBundles = raw.mapNotNull { it as? Bundle }
+        val totalRawCount = allBundles.size
+        val bundles = allBundles.takeLast(MAX_PARSED_MESSAGES)
         val hasMediaAttachment = bundles.any { b ->
             b.parcelableCompat<Uri>("uri") != null || !b.getString("type").isNullOrBlank()
         }
@@ -172,7 +233,9 @@ internal object NotificationContentExtractor {
             }
         }
 
-        val messages = bundles.mapIndexedNotNull { idx, b ->
+        var latestSenderIcon: Icon? = null
+        val taggedMessages = ArrayList<Pair<NotificationMessageItem, String?>>(bundles.size)
+        for ((idx, b) in bundles.withIndex()) {
             val text = b.getCharSequence("text")?.toString()?.trim().orEmpty()
             val rawMime = b.getString("type")?.trim().orEmpty()
             val uri = b.parcelableCompat<Uri>("uri")
@@ -188,12 +251,21 @@ internal object NotificationContentExtractor {
                 (selfPerson != null && msgPerson != null && isSamePerson(selfPerson, msgPerson)) ||
                 (selfName.isNotEmpty() && rawSender.equals(selfName, ignoreCase = true))
 
+            if (!isFromSelf && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                msgPerson?.icon?.let { latestSenderIcon = it }
+            }
+
+            var burstKind: String? = null
             val body = when {
                 idx == decodedMediaBundleIndex && !decodedMediaIsVideo -> {
-                    // Photo itself is shown in row_big_picture — omit "[Photo]" label
+                    val kind = imageKindLabel(mime)
                     when {
                         text.isNotEmpty() -> text
-                        isGroup || isFromSelf -> "Sent a photo"
+                        isGroup || isFromSelf -> when (kind) {
+                            "GIF" -> "Sent a GIF"
+                            "Sticker" -> "Sent a sticker"
+                            else -> "Sent a photo"
+                        }
                         else -> ""
                     }
                 }
@@ -208,7 +280,17 @@ internal object NotificationContentExtractor {
                     }
                 }
                 isImage -> {
-                    text.ifEmpty { "Photo" }
+                    val kind = imageKindLabel(mime)
+                    if (text.isEmpty()) {
+                        burstKind = kind
+                        when (kind) {
+                            "GIF" -> "🎞 GIF"
+                            "Sticker" -> "✨ Sticker"
+                            else -> "📷 Photo"
+                        }
+                    } else {
+                        text
+                    }
                 }
                 else -> {
                     val attachLabel = formatRichAttachmentLabel(context, mime, uri, resolveMediaDuration)
@@ -216,21 +298,26 @@ internal object NotificationContentExtractor {
                 }
             }
 
-            if (body.isEmpty()) return@mapIndexedNotNull null
+            if (body.isEmpty()) continue
 
-            NotificationMessageItem(
-                sender = if (isFromSelf) "You" else rawSender,
-                text = body,
-                timestampMillis = b.getLong("time", 0L).coerceAtLeast(0L),
-                isFromSelf = isFromSelf
+            taggedMessages.add(
+                NotificationMessageItem(
+                    sender = if (isFromSelf) "You" else rawSender,
+                    text = body,
+                    timestampMillis = b.getLong("time", 0L).coerceAtLeast(0L),
+                    isFromSelf = isFromSelf
+                ) to burstKind
             )
         }
+        val messages = collapseConsecutiveImageBursts(taggedMessages)
         return ParsedConversation(
             messages = messages,
             isGroup = isGroup,
             conversationTitle = convTitle,
             latestPhotoBitmap = decodedMediaBmp,
-            hasMediaAttachment = hasMediaAttachment
+            hasMediaAttachment = hasMediaAttachment,
+            latestSenderIcon = latestSenderIcon,
+            totalMessageCount = totalRawCount.coerceAtLeast(messages.size)
         )
     }
 
@@ -287,10 +374,12 @@ internal object NotificationContentExtractor {
         notif: Notification,
         callPersonIcon: Icon?,
         sourcePkg: String,
-        mediaMetadata: MediaMetadata?
+        mediaMetadata: MediaMetadata?,
+        senderPersonIcon: Icon? = null
     ): Bitmap? {
         callPersonIcon?.let { loadIconBitmapScaled(context, it, sourcePkg, MAX_LARGE_ICON_PX)?.let { bmp -> return bmp } }
         notif.getLargeIcon()?.let { loadIconBitmapScaled(context, it, sourcePkg, MAX_LARGE_ICON_PX)?.let { bmp -> return bmp } }
+        senderPersonIcon?.let { loadIconBitmapScaled(context, it, sourcePkg, MAX_LARGE_ICON_PX)?.let { bmp -> return bmp } }
         mediaMetadata?.let { mm ->
             val art = mm.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: mm.getBitmap(MediaMetadata.METADATA_KEY_ART)
             if (art != null && !art.isRecycled) return scaleBitmapPreservingAspect(art, MAX_LARGE_ICON_PX)
@@ -576,7 +665,7 @@ internal object NotificationContentExtractor {
             if (t is CancellationException) throw t
             null to null
         } finally {
-            runCatching { retriever.release() }
+            runQuietly { retriever.release() }
         }
     }
 
@@ -617,7 +706,7 @@ internal object NotificationContentExtractor {
             if (t is CancellationException) throw t
             null
         } finally {
-            runCatching { retriever.release() }
+            runQuietly { retriever.release() }
         }
     }
 

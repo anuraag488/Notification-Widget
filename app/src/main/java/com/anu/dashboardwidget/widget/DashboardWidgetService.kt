@@ -24,7 +24,6 @@ import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import com.anu.dashboardwidget.model.WeatherSnapshot
 import com.anu.dashboardwidget.model.WeatherUiState
 import com.anu.dashboardwidget.model.WidgetThemeMode
-import com.anu.dashboardwidget.service.NotificationContentExtractor
 import com.anu.dashboardwidget.service.NotificationContentViews
 import com.anu.dashboardwidget.service.NotificationHub
 import java.util.IdentityHashMap
@@ -305,6 +304,7 @@ internal object WidgetRowBuilder {
         }
         WidgetScaleHelper.setSquareDp(rv, R.id.row_app_icon, appIconDp)
 
+        val msgCount = maxOf(item.totalMessageCount, item.messages.size)
         val appHeader = buildString {
             if (item.isRulePinned) append("★ ")
             if (item.callInfo != null) append(if (item.callInfo.isVideo) "Video • " else "Call • ")
@@ -312,6 +312,11 @@ internal object WidgetRowBuilder {
             if (item.subText.isNotBlank() && !item.subText.equals(item.appName, ignoreCase = true)) {
                 append(" • ")
                 append(item.subText)
+            }
+            if (msgCount > 1 && item.callInfo == null && !item.isMedia) {
+                append(" • ")
+                append(msgCount)
+                append(" msgs")
             }
         }
         WidgetTextStyler.setText(rv, R.id.row_app_name, appHeader, font, settings.notifMetaStyle)
@@ -439,13 +444,35 @@ internal object WidgetRowBuilder {
             WidgetScaleHelper.setTextSp(rv, R.id.row_title, titleSp)
             rv.setInt(R.id.row_title, "setMaxLines", if (fullText) 6 else 1)
 
-            val formattedBody = formatBodyText(item, fullText)
-            if (formattedBody.isNotBlank()) {
+            val chatLimit = if (fullText) settings.maxChatMessages.coerceAtLeast(8) else settings.maxChatMessages
+            val styledBody: CharSequence = if (item.messages.isNotEmpty()) {
+                WidgetTextStyler.formatConversation(
+                    messages = item.messages,
+                    title = item.title,
+                    isGroupConversation = item.isGroupConversation,
+                    maxMessages = chatLimit,
+                    hideSelfMessages = settings.hideSelfMessages,
+                    showTimestamps = settings.showMessageTimestamps,
+                    is24h = snap.is24h,
+                    fontFamily = font,
+                    bodyStyle = settings.notifBodyStyle,
+                    isLight = isLight,
+                    metaColorArgb = if (isLight) lMeta else dMeta
+                )
+            } else {
+                WidgetTextStyler.format(item.text, font, settings.notifBodyStyle)
+            }
+            if (styledBody.isNotBlank()) {
                 rv.setViewVisibility(R.id.row_text, View.VISIBLE)
-                WidgetTextStyler.setText(rv, R.id.row_text, formattedBody, font, settings.notifBodyStyle)
+                rv.setTextViewText(R.id.row_text, styledBody)
                 WidgetThemeColor.setTextColor(rv, R.id.row_text, mode, isLight, lBody, dBody)
                 WidgetScaleHelper.setTextSp(rv, R.id.row_text, bodySp)
-                rv.setInt(R.id.row_text, "setMaxLines", if (fullText) 40 else if (item.messages.size > 1) 4 else 2)
+                val maxBodyLines = when {
+                    fullText -> 40
+                    item.messages.size > 1 -> (settings.maxChatMessages * 2 + 2).coerceIn(4, 18)
+                    else -> 2
+                }
+                rv.setInt(R.id.row_text, "setMaxLines", maxBodyLines)
             } else {
                 rv.setViewVisibility(R.id.row_text, View.GONE)
             }
@@ -594,13 +621,15 @@ internal object WidgetRowBuilder {
         }
 
         // CallStyle Actions Bar
-        val callInfo = item.callInfo
-        val hasCallButtons = callInfo != null && (callInfo.answerIntent != null || callInfo.declineIntent != null || callInfo.hangUpIntent != null)
-        if (hasCallButtons && callInfo != null) {
+        val activeCall = item.callInfo?.takeIf {
+            it.answerIntent != null || it.declineIntent != null || it.hangUpIntent != null
+        }
+        val hasCallButtons = activeCall != null
+        if (activeCall != null) {
             rv.setViewVisibility(R.id.row_call_actions_bar, View.VISIBLE)
-            if (callInfo.answerIntent != null) {
+            if (activeCall.answerIntent != null) {
                 rv.setViewVisibility(R.id.row_call_answer, View.VISIBLE)
-                WidgetTextStyler.setText(rv, R.id.row_call_answer_label, if (callInfo.isVideo) "Video" else "Answer", font, settings.notifActionStyle)
+                WidgetTextStyler.setText(rv, R.id.row_call_answer_label, if (activeCall.isVideo) "Video" else "Answer", font, settings.notifActionStyle)
                 WidgetScaleHelper.setTextSp(rv, R.id.row_call_answer_label, actionSp)
                 rv.setOnClickFillInIntent(R.id.row_call_answer, Intent().apply {
                     action = DashboardWidgetProvider.ACTION_CALL_ANSWER
@@ -610,8 +639,8 @@ internal object WidgetRowBuilder {
                 rv.setViewVisibility(R.id.row_call_answer, View.GONE)
             }
 
-            if (callInfo.declineIntent != null || callInfo.hangUpIntent != null) {
-                val isHangUp = callInfo.hangUpIntent != null && callInfo.answerIntent == null
+            if (activeCall.declineIntent != null || activeCall.hangUpIntent != null) {
+                val isHangUp = activeCall.hangUpIntent != null && activeCall.answerIntent == null
                 rv.setViewVisibility(R.id.row_call_decline, View.VISIBLE)
                 WidgetTextStyler.setText(rv, R.id.row_call_decline_label, if (isHangUp) "Hang up" else "Decline", font, settings.notifActionStyle)
                 WidgetScaleHelper.setTextSp(rv, R.id.row_call_decline_label, actionSp)
@@ -742,18 +771,6 @@ internal object WidgetRowBuilder {
                 R.drawable.ic_close
             else -> R.drawable.ic_media_more
         }
-    }
-
-    private fun formatBodyText(item: ActiveNotificationItem, fullText: Boolean): String {
-        if (item.messages.isNotEmpty()) {
-            return NotificationContentExtractor.formatConversationMessages(
-                messages = item.messages,
-                title = item.title,
-                isGroupConversation = item.isGroupConversation,
-                maxMessages = if (fullText) 8 else 2
-            )
-        }
-        return item.text
     }
 
     private fun tintProgressBar(rv: RemoteViews, colorArgb: Int) {

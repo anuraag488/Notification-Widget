@@ -923,10 +923,11 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             else -> ""
         }
 
+        val callerName = callInfo?.callerName?.takeIf { it.isNotBlank() }
         val resolvedTitle = when {
             lightConversation.conversationTitle.isNotBlank() -> lightConversation.conversationTitle
             rawTitle.isNotBlank() -> rawTitle
-            !callInfo?.callerName.isNullOrBlank() -> callInfo!!.callerName!!
+            callerName != null -> callerName
             else -> appName
         }
 
@@ -961,12 +962,13 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         )
 
         val safeTitle = resolvedTitle.ifBlank { appName }
+        val ruleMatchBody = NotificationContentExtractor.extractRuleMatchText(lightConversation.messages, lightBody)
         val nowMs = System.currentTimeMillis()
         val matched = NotificationRuleEngine.matchingRules(
             rules = rules,
             packageName = sbn.packageName,
             title = safeTitle,
-            text = lightBody,
+            text = ruleMatchBody,
             isOngoing = isOngoing,
             isMedia = isMedia,
             category = notif.category,
@@ -990,7 +992,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             if (rule.actionSkipHistory) skipHistory = true
 
             if (rule.actionAutoCopyOtp) {
-                val otp = NotificationRuleEngine.extractOtpCode(safeTitle, lightBody, allowBareDigitsFallback = true)
+                val otp = NotificationRuleEngine.extractOtpCode(safeTitle, ruleMatchBody, allowBareDigitsFallback = true)
                 if (otp != null && markFingerprintOnce(sbn.key, sbn.postTime, rule.id, "otp:$otp")) {
                     SharedMainHandler.post {
                         runQuietly {
@@ -1124,7 +1126,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 notif = notif,
                 callPersonIcon = callPersonIcon,
                 sourcePkg = sbn.packageName,
-                mediaMetadata = mediaMeta
+                mediaMetadata = mediaMeta,
+                senderPersonIcon = conversation.latestSenderIcon
             )
         } else {
             null
@@ -1183,6 +1186,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             accentColorArgb = accentColorArgb,
             messages = conversation.messages,
             isGroupConversation = conversation.isGroup,
+            totalMessageCount = conversation.totalMessageCount,
             progress = progress,
             chronometer = chronometer,
             mediaProgress = mediaProgress,

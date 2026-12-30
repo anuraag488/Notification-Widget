@@ -453,7 +453,7 @@ class MainActivity : ComponentActivity() {
                 .mapNotNull { ri ->
                     val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
                     if (pkg == selfPkg) return@mapNotNull null
-                    val label = ri.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
+                    val label = ri.loadLabel(pm).toString().trim().ifEmpty { pkg }
                     InstalledAppEntry(pkg, label)
                 }
                 .distinctBy { it.packageName }

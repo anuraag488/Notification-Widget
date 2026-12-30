@@ -8,6 +8,7 @@ import android.os.Parcel
 import android.os.Parcelable
 import android.widget.RemoteViews
 import com.anu.dashboardwidget.core.AppLogger
+import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.model.NotificationContentView
 import com.anu.dashboardwidget.widget.DashboardWidgetProvider
 import java.util.Collections
@@ -60,7 +61,7 @@ internal object NotificationContentViews {
         val primary = notification.bigContentView ?: notification.contentView
         if (primary != null) {
             val visited = Collections.newSetFromMap(IdentityHashMap<RemoteViews, Boolean>())
-            runCatching { collectActionText(primary, lines, visited, depth = 0) }
+            runQuietly { collectActionText(primary, lines, visited, depth = 0) }
         }
         if (lines.isEmpty()) {
             notification.tickerText?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { lines.add(it) }
@@ -74,11 +75,12 @@ internal object NotificationContentViews {
         notification: Notification
     ): NotificationContentView? {
         @Suppress("DEPRECATION")
-        val candidates = buildList {
-            notification.bigContentView?.let(::add)
-            notification.contentView?.let { cv ->
-                if (none { it === cv }) add(cv)
-            }
+        val bigView = notification.bigContentView
+        @Suppress("DEPRECATION")
+        val normalView = notification.contentView
+        val candidates = buildList<RemoteViews> {
+            if (bigView != null) add(bigView)
+            if (normalView != null && normalView !== bigView) add(normalView)
         }
         if (candidates.isEmpty()) return null
 
@@ -228,7 +230,7 @@ internal object NotificationContentViews {
             // Remove the original SetOnClickResponse entries so dead PendingIntents aren't parceled over Binder.
             val mutable = rawList as? MutableList<*>
             if (mutable != null) {
-                runCatching {
+                runQuietly {
                     for (i in removeIndices.asReversed()) {
                         if (i in mutable.indices) mutable.removeAt(i)
                     }
@@ -249,17 +251,6 @@ internal object NotificationContentViews {
                     .get(views) as? RemoteViews
             }.getOrNull() ?: continue
             out.add(child)
-        }
-        val sizedList = runCatching {
-            RemoteViews::class.java.getDeclaredField("mSizedRemoteViews")
-                .apply { isAccessible = true }
-                .get(views) as? List<*>
-        }.getOrNull()
-        if (sizedList != null) {
-            for (entry in sizedList) {
-                val child = entry as? RemoteViews ?: continue
-                out.add(child)
-            }
         }
         return out
     }

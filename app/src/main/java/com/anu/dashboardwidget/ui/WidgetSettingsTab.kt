@@ -583,6 +583,26 @@ private fun BehaviorSettingsPage(
         )
     }
 
+    SectionCard {
+        Text("Chat & Messaging", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+        StepperSettingRow(
+            title = "Messages shown per chat",
+            valueLabel = "${settings.maxChatMessages}",
+            onDecrement = { onUpdateSettings { copy(maxChatMessages = (maxChatMessages - 1).coerceAtLeast(DashboardDefaults.MIN_CHAT_MESSAGES)) } },
+            onIncrement = { onUpdateSettings { copy(maxChatMessages = (maxChatMessages + 1).coerceAtMost(DashboardDefaults.MAX_CHAT_MESSAGES)) } }
+        )
+        ToggleSettingRow(
+            title = "Hide my own replies (\"You\")",
+            checked = settings.hideSelfMessages,
+            subtitle = "Keep chat cards focused on incoming unread messages"
+        ) { onUpdateSettings { copy(hideSelfMessages = it) } }
+        ToggleSettingRow(
+            title = "Show per-message timestamps",
+            checked = settings.showMessageTimestamps,
+            subtitle = "Display a subtle send time beside each message in chat threads"
+        ) { onUpdateSettings { copy(showMessageTimestamps = it) } }
+    }
+
     if (onOpenRules != null) {
         SectionCard {
             Text("App Filtering & Exclusions", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
