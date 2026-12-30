@@ -338,7 +338,7 @@ internal object WidgetTextStyler {
             val sameAsPrev = idx > 0 && showSender && curSenderKey == lastSenderKey
 
             if (idx > 0) {
-                sb.append(if (sameAsPrev) "\n" else "\n\n")
+                sb.append("\n\n")
             }
 
             if (showSender && !sameAsPrev) {

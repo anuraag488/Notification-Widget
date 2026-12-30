@@ -440,7 +440,7 @@ private fun PreviewNotificationCard(
                 slice.forEachIndexed { idx, m ->
                     val key = "${m.isSelf}:${m.sender}"
                     val same = idx > 0 && key == lastKey
-                    if (idx > 0) append(if (same) "\n" else "\n\n")
+                    if (idx > 0) append("\n\n")
                     if (!same) {
                         val sColor = if (m.isSelf) metaColor else Color(WidgetTextStyler.senderColorForName(m.sender, isLight))
                         withStyle(
