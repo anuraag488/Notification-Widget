@@ -108,7 +108,7 @@ object DashboardWidgetUpdater {
                 onScreenOn = { onScreenTurnedOn(appCtx) },
                 onScreenOff = { onScreenTurnedOff() }
             )
-            if (prev == false) {
+            if (prev == false || (prev == null && NotificationHub.notifications.value.isEmpty())) {
                 NotificationHub.refresh()
             }
         } else {

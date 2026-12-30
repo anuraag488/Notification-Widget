@@ -106,6 +106,20 @@ object NotificationHub {
         }
     }
 
+    @Volatile
+    internal var isRulesPreviewActive: Boolean = false
+        private set
+
+    internal fun setRulesPreviewActive(active: Boolean) {
+        if (isRulesPreviewActive == active) return
+        isRulesPreviewActive = active
+        if (active) {
+            activeService?.scheduleSync(0L)
+        } else {
+            activeService?.checkIdleState()
+        }
+    }
+
     internal fun onWidgetsDisabled() {
         clearBatchCache()
         activeService?.onWidgetsDisabled()

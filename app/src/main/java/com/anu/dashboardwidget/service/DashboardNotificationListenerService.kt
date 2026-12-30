@@ -198,8 +198,54 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         scheduleIncrementalFlush(delayMs)
     }
 
+    private fun isProcessingNeeded(): Boolean {
+        val persisted = SettingsStore.ensureLoaded(applicationContext)
+        val settings = persisted.settings
+        if (DashboardWidgetUpdater.hasActiveWidgets(applicationContext) && settings.showNotificationsSection) {
+            return true
+        }
+        if (settings.notificationHistoryEnabled) return true
+        if (persisted.notificationRules.any { it.enabled }) return true
+        if (NotificationHub.isRulesPreviewActive) return true
+        return false
+    }
+
+    private fun enterIdleLocked() {
+        initialSyncDone = false
+        visualsDeferred.set(false)
+        mediaRefreshDeferred.set(false)
+        clearAllMediaSessions()
+        pendingDeltas.clear()
+        pendingMediaKeys.clear()
+        activeMetaByKey.clear()
+        retainedSbnByKey.clear()
+        parsedByKey.clear()
+        synchronized(cacheLock) {
+            appIconCache.evictAll()
+            iconColorCache.evictAll()
+        }
+        if (NotificationHub.notifications.value.isNotEmpty()) {
+            NotificationHub.publish(emptyList())
+        } else {
+            NotificationHub.clearBatchCache()
+        }
+    }
+
+    internal fun checkIdleState() {
+        if (isDestroyed || isProcessingNeeded()) return
+        SharedMainHandler.removeCallbacks(syncTrigger)
+        SharedMainHandler.removeCallbacks(flushTrigger)
+        syncPending.set(false)
+        flushPending.set(false)
+        postSyncTask {
+            if (!isDestroyed && !isProcessingNeeded()) {
+                enterIdleLocked()
+            }
+        }
+    }
+
     internal fun onScreenTurnedOn(): Boolean {
-        if (!isConnected || isDestroyed) return false
+        if (!isConnected || isDestroyed || !isProcessingNeeded()) return false
         if (visualsDeferred.compareAndSet(true, false)) {
             mediaRefreshDeferred.set(false)
             scheduleSync(0L)
@@ -252,7 +298,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (!isConnected || isDestroyed) return
+        if (!isConnected || isDestroyed || !isProcessingNeeded()) return
         if (sbn == null) {
             scheduleSync(45L)
             return
@@ -264,6 +310,10 @@ class DashboardNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (!isConnected || isDestroyed) return
+        if (!isProcessingNeeded()) {
+            if (sbn != null) unregisterMediaSession(sbn.key)
+            return
+        }
         if (sbn == null) {
             scheduleSync(45L)
             return
@@ -332,6 +382,10 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             iconColorCache.evictAll()
         }
         postSyncTask {
+            if (!isProcessingNeeded()) {
+                enterIdleLocked()
+                return@postSyncTask
+            }
             retainedSbnByKey.entries.removeIf { !NotificationContentExtractor.isGroupSummary(it.value) }
             var strippedAny = false
             for ((key, rec) in parsedByKey.entries) {
@@ -556,6 +610,10 @@ class DashboardNotificationListenerService : NotificationListenerService() {
 
     private fun syncAllInternal() {
         if (!isConnected || isDestroyed) return
+        if (!isProcessingNeeded()) {
+            enterIdleLocked()
+            return
+        }
         val epoch = connectionEpoch.get()
         pruneExpiredPendingCancels()
         pendingDeltas.clear()
@@ -657,6 +715,10 @@ class DashboardNotificationListenerService : NotificationListenerService() {
 
     private fun flushDeltasInternal() {
         if (!isConnected || isDestroyed) return
+        if (!isProcessingNeeded()) {
+            enterIdleLocked()
+            return
+        }
         if (!initialSyncDone) {
             syncAllInternal()
             return

@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,6 +77,7 @@ class MainActivity : ComponentActivity() {
     private var permissionTick by mutableIntStateOf(0)
     private var requestedTab by mutableIntStateOf(TAB_OVERVIEW)
     private var tabRequestNonce by mutableIntStateOf(0)
+    private var isActivityForeground by mutableStateOf(false)
 
     private val calendarPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -174,6 +176,14 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(selectedTab) {
                 if (selectedTab == TAB_RULES && installedApps.isEmpty()) {
                     installedApps = withContext(Dispatchers.IO) { loadInstalledAppsCached(applicationContext) }
+                }
+            }
+
+            DisposableEffect(selectedTab, isActivityForeground) {
+                val active = isActivityForeground && selectedTab == TAB_RULES
+                NotificationHub.setRulesPreviewActive(active)
+                onDispose {
+                    if (active) NotificationHub.setRulesPreviewActive(false)
                 }
             }
 
@@ -393,6 +403,16 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         requestedTab = intent.getIntExtra(EXTRA_TAB, TAB_OVERVIEW)
         tabRequestNonce++
+    }
+
+    override fun onStart() {
+        super.onStart()
+        isActivityForeground = true
+    }
+
+    override fun onStop() {
+        isActivityForeground = false
+        super.onStop()
     }
 
     override fun onResume() {
