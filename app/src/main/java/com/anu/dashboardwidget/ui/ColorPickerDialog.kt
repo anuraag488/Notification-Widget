@@ -11,18 +11,22 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,12 +76,43 @@ internal fun DualThemeColorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_palette),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Customize Dark & Light independently",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         },
         text = {
             Column(
@@ -115,13 +150,42 @@ internal fun DualThemeColorDialog(
                     presets = presets,
                     onColorSelected = setActiveColor
                 )
+
+                val otherColor = if (editingLight) draftDark else draftLight
+                if (activeColor != otherColor) {
+                    FilledTonalButton(
+                        onClick = {
+                            if (editingLight) draftDark = draftLight else draftLight = draftDark
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 36.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_copy),
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (editingLight) "Copy Light color to Dark" else "Copy Dark color to Light",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
         confirmButton = {
-            Button(onClick = { onSave(draftDark, draftLight) }) { Text("Apply") }
+            Button(
+                onClick = { onSave(draftDark, draftLight) },
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("Apply")
+            }
         }
     )
 }
@@ -137,26 +201,26 @@ private fun ThemeModeSlotCard(
 ) {
     Row(
         modifier = modifier
-            .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .heightIn(min = 54.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.surfaceContainerLow
             )
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(12.dp)
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(14.dp)
             )
             .clickable(onClick = onSelect)
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (colorArgb != null) {
             Box(
                 modifier = Modifier
-                    .size(18.dp)
+                    .size(20.dp)
                     .clip(CircleShape)
                     .background(Color(colorArgb))
                     .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
@@ -164,7 +228,7 @@ private fun ThemeModeSlotCard(
         } else {
             Box(
                 modifier = Modifier
-                    .size(18.dp)
+                    .size(20.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surface)
                     .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
@@ -214,7 +278,6 @@ private fun HsvVisualColorPicker(
 ) {
     val latestOnColorSelected by rememberUpdatedState(onColorSelected)
 
-    // Key HSV state on slotKey so dragging through black/white never resets Hue to 0 (red)
     val seedHsv = remember(slotKey) {
         FloatArray(3).also { AndroidColor.colorToHSV(selectedColorArgb ?: fallbackColorArgb, it) }
     }
@@ -226,7 +289,6 @@ private fun HsvVisualColorPicker(
     }
     var lastEmittedArgb by remember(slotKey) { mutableStateOf(selectedColorArgb) }
 
-    // Sync when color is reset or changed externally (e.g. clicking Reset inside ThemeModeSlotCard)
     LaunchedEffect(slotKey, selectedColorArgb) {
         if (selectedColorArgb != lastEmittedArgb) {
             lastEmittedArgb = selectedColorArgb
@@ -284,13 +346,12 @@ private fun HsvVisualColorPicker(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // 2D Saturation (X) x Brightness/Value (Y) Picker Panel
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(150.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                .height(148.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                 .pointerInput(slotKey) {
                     detectTapGestures { offset ->
                         val newS = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -328,7 +389,6 @@ private fun HsvVisualColorPicker(
             )
         }
 
-        // Full-Spectrum Hue Slider Bar
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -365,11 +425,10 @@ private fun HsvVisualColorPicker(
             )
         }
 
-        // Quick Preset Swatches + Auto
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 32.dp)
+                .heightIn(min = 34.dp)
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -378,14 +437,14 @@ private fun HsvVisualColorPicker(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (isAuto) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                    .background(if (isAuto) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
                     .border(
                         width = if (isAuto) 1.5.dp else 1.dp,
-                        color = if (isAuto) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        color = if (isAuto) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
                         shape = RoundedCornerShape(999.dp)
                     )
                     .clickable { applyExternalColor(null) }
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
                 Text(
                     text = "Auto",
@@ -410,7 +469,6 @@ private fun HsvVisualColorPicker(
             }
         }
 
-        // Live-synced Hex Field + Preview Swatch
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -418,13 +476,13 @@ private fun HsvVisualColorPicker(
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(
                         selectedColorArgb?.let { Color(it) }
-                            ?: MaterialTheme.colorScheme.surfaceVariant
+                            ?: MaterialTheme.colorScheme.surfaceContainerLow
                     )
-                    .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                    .border(1.25.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
             )
             OutlinedTextField(
                 value = hexText,
@@ -436,6 +494,7 @@ private fun HsvVisualColorPicker(
                 label = { Text("Hex (#RRGGBB)") },
                 placeholder = { Text("Auto") },
                 singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.weight(1f)
             )
         }
