@@ -14,14 +14,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -46,7 +44,6 @@ import com.anu.dashboardwidget.core.AppCoroutineScopes
 import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.data.BackupManager
 import com.anu.dashboardwidget.data.CalendarRepository
-import com.anu.dashboardwidget.data.DashboardSnapshotStore
 import com.anu.dashboardwidget.data.NotificationHistoryStore
 import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
@@ -55,11 +52,8 @@ import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.InstalledAppEntry
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.model.NotificationTextMatchMode
-import com.anu.dashboardwidget.model.WeatherUiState
-import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.service.NotificationHub
 import com.anu.dashboardwidget.ui.DashboardAppTheme
-import com.anu.dashboardwidget.ui.ForecastSheetContent
 import com.anu.dashboardwidget.ui.HistoryTabContent
 import com.anu.dashboardwidget.ui.OverviewTabContent
 import com.anu.dashboardwidget.ui.RulesTabContent
@@ -146,7 +140,6 @@ class MainActivity : ComponentActivity() {
             val persisted by SettingsStore.stateFlow.collectAsStateWithLifecycle()
             val settings = persisted.settings
             val rules = persisted.notificationRules
-            val weatherState by DashboardSnapshotStore.weatherState.collectAsStateWithLifecycle()
             val rawNotifications by NotificationHub.notifications.collectAsStateWithLifecycle()
             val isNotifConnected by NotificationHub.isConnected.collectAsStateWithLifecycle()
             val historyEntries by NotificationHistoryStore.entries.collectAsStateWithLifecycle()
@@ -157,7 +150,6 @@ class MainActivity : ComponentActivity() {
                 selectedTab = requestedTab
             }
 
-            var showForecastSheet by remember { mutableStateOf(false) }
             var ruleSeedFromHistory by remember { mutableStateOf<NotificationRule?>(null) }
             var installedApps by remember { mutableStateOf(cachedInstalledApps.orEmpty()) }
 
@@ -174,7 +166,7 @@ class MainActivity : ComponentActivity() {
             }
 
             LaunchedEffect(selectedTab) {
-                if (selectedTab == TAB_RULES && installedApps.isEmpty()) {
+                if ((selectedTab == TAB_RULES || selectedTab == TAB_WEATHER) && installedApps.isEmpty()) {
                     installedApps = withContext(Dispatchers.IO) { loadInstalledAppsCached(applicationContext) }
                 }
             }
@@ -184,15 +176,6 @@ class MainActivity : ComponentActivity() {
                 NotificationHub.setRulesPreviewActive(active)
                 onDispose {
                     if (active) NotificationHub.setRulesPreviewActive(false)
-                }
-            }
-
-            val currentWeatherSnapshot = remember(weatherState) {
-                when (val ws = weatherState) {
-                    is WeatherUiState.Loaded -> ws.snapshot
-                    is WeatherUiState.Loading -> ws.previous
-                    is WeatherUiState.Error -> ws.previous
-                    WeatherUiState.Idle -> null
                 }
             }
 
@@ -291,14 +274,11 @@ class MainActivity : ComponentActivity() {
 
                             TAB_WEATHER -> WeatherAndCalendarTabContent(
                                 settings = settings,
-                                hasWeatherSnapshot = currentWeatherSnapshot != null,
+                                installedApps = installedApps,
                                 onUpdateSettings = { block -> applySettingsUpdate(debounceWidgetRedraw = false, block = block) },
                                 onRefreshWeatherNow = {
                                     DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = true)
                                     showToast("Weather settings saved")
-                                },
-                                onOpenForecast = {
-                                    if (currentWeatherSnapshot != null) showForecastSheet = true
                                 }
                             )
 
@@ -373,27 +353,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                if (showForecastSheet && currentWeatherSnapshot != null) {
-                    ModalBottomSheet(
-                        onDismissRequest = { showForecastSheet = false },
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                    ) {
-                        ForecastSheetContent(
-                            snapshot = currentWeatherSnapshot,
-                            useFahrenheit = settings.useFahrenheit,
-                            isLightSurface = when (settings.themeMode) {
-                                WidgetThemeMode.LIGHT -> true
-                                WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> false
-                                WidgetThemeMode.SYSTEM -> !isSystemInDarkTheme()
-                            },
-                            onRefresh = {
-                                DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = true)
-                                showToast("Refreshing weather…")
-                            },
-                            onClose = { showForecastSheet = false }
-                        )
-                    }
-                }
             }
         }
     }

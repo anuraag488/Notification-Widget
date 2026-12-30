@@ -196,14 +196,10 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 val eventId = intent.getLongExtra(EXTRA_EVENT_ID, -1L)
                 val begin = intent.getLongExtra(EXTRA_EVENT_BEGIN, 0L)
                 val end = intent.getLongExtra(EXTRA_EVENT_END, 0L)
-                if (eventId >= 0L) {
-                    runQuietly { context.startActivity(CalendarRepository.buildOpenEventIntent(eventId, begin, end)) }
-                } else {
-                    runQuietly { context.startActivity(CalendarRepository.buildOpenCalendarIntent()) }
-                }
+                openCalendarEventTarget(context, eventId, begin, end)
             }
             ACTION_OPEN_CALENDAR -> {
-                runQuietly { context.startActivity(CalendarRepository.buildOpenCalendarIntent()) }
+                openCalendarTarget(context)
             }
         }
     }
@@ -249,7 +245,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
 
-        fun buildWeatherLaunchIntent(context: Context): Intent {
+        private fun buildDefaultWeatherIntent(context: Context): Intent {
             val dynactIntent = Intent(Intent.ACTION_VIEW, Uri.parse(GOOGLE_WEATHER_DYNACT_URI)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -260,6 +256,20 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        private fun buildPackageLaunchIntent(context: Context, packageName: String): Intent? {
+            val pkg = packageName.trim()
+            if (pkg.isEmpty()) return null
+            return context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            }
+        }
+
+        fun buildWeatherLaunchIntent(context: Context): Intent {
+            val customPkg = SettingsStore.ensureLoaded(context).settings.weatherAppPackage
+            buildPackageLaunchIntent(context, customPkg)?.let { return it }
+            return buildDefaultWeatherIntent(context)
+        }
+
         fun openWeatherTarget(context: Context) {
             val primary = buildWeatherLaunchIntent(context)
             val launched = runCatching {
@@ -267,7 +277,80 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 true
             }.getOrDefault(false)
             if (!launched) {
-                runQuietly { context.startActivity(buildFallbackWeatherWebIntent()) }
+                val fallback = buildDefaultWeatherIntent(context)
+                val fallbackOk = runCatching {
+                    context.startActivity(fallback)
+                    true
+                }.getOrDefault(false)
+                if (!fallbackOk) {
+                    runQuietly { context.startActivity(buildFallbackWeatherWebIntent()) }
+                }
+            }
+        }
+
+        fun buildCalendarLaunchIntent(context: Context): Intent {
+            val pm = context.packageManager
+            val customPkg = SettingsStore.ensureLoaded(context).settings.calendarAppPackage.trim()
+            if (customPkg.isNotEmpty()) {
+                val targeted = CalendarRepository.buildOpenCalendarIntent().setPackage(customPkg)
+                if (targeted.resolveActivity(pm) != null) return targeted
+                buildPackageLaunchIntent(context, customPkg)?.let { return it }
+            }
+            val defaultCal = CalendarRepository.buildOpenCalendarIntent()
+            return if (defaultCal.resolveActivity(pm) != null) {
+                defaultCal
+            } else {
+                MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW)
+            }
+        }
+
+        fun buildCalendarEventLaunchIntent(
+            context: Context,
+            eventId: Long,
+            beginMillis: Long,
+            endMillis: Long
+        ): Intent {
+            if (eventId < 0L) return buildCalendarLaunchIntent(context)
+            val pm = context.packageManager
+            val customPkg = SettingsStore.ensureLoaded(context).settings.calendarAppPackage.trim()
+            if (customPkg.isNotEmpty()) {
+                val targetedEvent = CalendarRepository.buildOpenEventIntent(eventId, beginMillis, endMillis)
+                    .setPackage(customPkg)
+                if (targetedEvent.resolveActivity(pm) != null) return targetedEvent
+                buildPackageLaunchIntent(context, customPkg)?.let { return it }
+            }
+            val defaultEvent = CalendarRepository.buildOpenEventIntent(eventId, beginMillis, endMillis)
+            return if (defaultEvent.resolveActivity(pm) != null) {
+                defaultEvent
+            } else {
+                buildCalendarLaunchIntent(context)
+            }
+        }
+
+        fun openCalendarTarget(context: Context) {
+            val primary = buildCalendarLaunchIntent(context)
+            val launched = runCatching {
+                context.startActivity(primary)
+                true
+            }.getOrDefault(false)
+            if (!launched) {
+                runQuietly { context.startActivity(CalendarRepository.buildOpenCalendarIntent()) }
+            }
+        }
+
+        fun openCalendarEventTarget(context: Context, eventId: Long, beginMillis: Long, endMillis: Long) {
+            val primary = buildCalendarEventLaunchIntent(context, eventId, beginMillis, endMillis)
+            val launched = runCatching {
+                context.startActivity(primary)
+                true
+            }.getOrDefault(false)
+            if (!launched) {
+                val fallback = if (eventId >= 0L) {
+                    CalendarRepository.buildOpenEventIntent(eventId, beginMillis, endMillis)
+                } else {
+                    CalendarRepository.buildOpenCalendarIntent()
+                }
+                runQuietly { context.startActivity(fallback) }
             }
         }
 
@@ -533,19 +616,9 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                     val eventId = actionIntent.getLongExtra(EXTRA_EVENT_ID, -1L)
                     val begin = actionIntent.getLongExtra(EXTRA_EVENT_BEGIN, 0L)
                     val end = actionIntent.getLongExtra(EXTRA_EVENT_END, 0L)
-                    val evIntent = if (eventId >= 0L) {
-                        CalendarRepository.buildOpenEventIntent(eventId, begin, end)
-                    } else {
-                        CalendarRepository.buildOpenCalendarIntent()
-                    }
-                    if (evIntent.resolveActivity(context.packageManager) != null) evIntent
-                    else MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW)
+                    buildCalendarEventLaunchIntent(context, eventId, begin, end)
                 }
-                ACTION_OPEN_CALENDAR -> {
-                    val calIntent = CalendarRepository.buildOpenCalendarIntent()
-                    if (calIntent.resolveActivity(context.packageManager) != null) calIntent
-                    else MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW)
-                }
+                ACTION_OPEN_CALENDAR -> buildCalendarLaunchIntent(context)
                 else -> MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW)
             }
             return PendingIntent.getActivity(

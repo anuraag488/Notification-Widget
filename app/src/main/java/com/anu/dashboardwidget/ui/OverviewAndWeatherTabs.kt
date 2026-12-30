@@ -21,10 +21,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +37,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.DashboardSettings
+import com.anu.dashboardwidget.model.InstalledAppEntry
 import com.anu.dashboardwidget.model.QuickPillPosition
 import com.anu.dashboardwidget.model.WeatherProviderOption
 import com.anu.dashboardwidget.model.WidgetThemeMode
@@ -906,18 +911,30 @@ private fun PreviewBigPictureBox(
     }
 }
 
+private enum class LaunchAppTarget {
+    WEATHER,
+    CALENDAR
+}
+
 @Composable
 fun WeatherAndCalendarTabContent(
     settings: DashboardSettings,
-    hasWeatherSnapshot: Boolean,
+    installedApps: List<InstalledAppEntry> = emptyList(),
     onUpdateSettings: (DashboardSettings.() -> DashboardSettings) -> Unit,
-    onRefreshWeatherNow: () -> Unit,
-    onOpenForecast: () -> Unit
+    onRefreshWeatherNow: () -> Unit
 ) {
     var manualCity by remember(settings.manualLocation) { mutableStateOf(settings.manualLocation) }
     var googleKey by remember(settings.googleWeatherApiKey) { mutableStateOf(settings.googleWeatherApiKey) }
     var owmKey by remember(settings.openWeatherApiKey) { mutableStateOf(settings.openWeatherApiKey) }
     val orderedFields = remember(settings.weatherInfoOrder) { settings.sanitized().weatherInfoOrder }
+    var activeAppPicker by remember { mutableStateOf<LaunchAppTarget?>(null) }
+    val appLabelByPkg = remember(installedApps) { installedApps.associate { it.packageName to it.label } }
+
+    fun resolveSelectedAppLabel(pkg: String, defaultLabel: String): String {
+        val clean = pkg.trim()
+        if (clean.isEmpty()) return defaultLabel
+        return appLabelByPkg[clean] ?: clean
+    }
 
     Column(
         modifier = Modifier
@@ -927,23 +944,12 @@ fun WeatherAndCalendarTabContent(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SectionCard {
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Weather Provider",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                if (hasWeatherSnapshot) {
-                    TextButton(onClick = onOpenForecast) {
-                        Text("7-Day Forecast")
-                    }
-                }
-            }
+            Text(
+                text = "Weather Provider",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
 
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -1026,6 +1032,13 @@ fun WeatherAndCalendarTabContent(
                     }
                 }
             )
+            AppPickerSettingRow(
+                title = "Weather app on tap",
+                selectedLabel = resolveSelectedAppLabel(settings.weatherAppPackage, "Default (Google Weather)"),
+                isCustom = settings.weatherAppPackage.isNotBlank(),
+                onPick = { activeAppPicker = LaunchAppTarget.WEATHER },
+                onReset = { onUpdateSettings { copy(weatherAppPackage = "") } }
+            )
         }
 
         SectionCard {
@@ -1107,9 +1120,215 @@ fun WeatherAndCalendarTabContent(
                     }
                 }
             )
+            AppPickerSettingRow(
+                title = "Calendar app on tap",
+                selectedLabel = resolveSelectedAppLabel(settings.calendarAppPackage, "Default (System Calendar)"),
+                isCustom = settings.calendarAppPackage.isNotBlank(),
+                onPick = { activeAppPicker = LaunchAppTarget.CALENDAR },
+                onReset = { onUpdateSettings { copy(calendarAppPackage = "") } }
+            )
         }
         Spacer(modifier = Modifier.height(8.dp))
     }
+
+    activeAppPicker?.let { target ->
+        val isWeather = target == LaunchAppTarget.WEATHER
+        SingleAppPickerDialog(
+            title = if (isWeather) "Choose Weather App" else "Choose Calendar App",
+            defaultLabel = if (isWeather) "Default (Google Weather / Web)" else "Default (System Calendar)",
+            selectedPackage = if (isWeather) settings.weatherAppPackage else settings.calendarAppPackage,
+            installedApps = installedApps,
+            onSelect = { pkg ->
+                onUpdateSettings {
+                    if (isWeather) copy(weatherAppPackage = pkg)
+                    else copy(calendarAppPackage = pkg)
+                }
+                activeAppPicker = null
+            },
+            onDismiss = { activeAppPicker = null }
+        )
+    }
+}
+
+@Composable
+private fun AppPickerSettingRow(
+    title: String,
+    selectedLabel: String,
+    isCustom: Boolean,
+    onPick: () -> Unit,
+    onReset: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onPick)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = selectedLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (isCustom) {
+            IconButton(onClick = onReset, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    painterResource(R.drawable.ic_reset),
+                    contentDescription = "Reset to default",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        OutlinedButton(
+            onClick = onPick,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+            modifier = Modifier.heightIn(min = 36.dp)
+        ) {
+            Text("Choose", maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+@Composable
+private fun SingleAppPickerDialog(
+    title: String,
+    defaultLabel: String,
+    selectedPackage: String,
+    installedApps: List<InstalledAppEntry>,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var search by remember { mutableStateOf("") }
+    val cleanSelected = selectedPackage.trim()
+
+    val mergedApps = remember(installedApps, cleanSelected) {
+        val byPkg = LinkedHashMap<String, String>(installedApps.size + 2)
+        installedApps.forEach { byPkg[it.packageName] = it.label }
+        if (cleanSelected.isNotEmpty() && !byPkg.containsKey(cleanSelected)) {
+            byPkg[cleanSelected] = cleanSelected
+        }
+        byPkg.entries
+            .map { InstalledAppEntry(it.key, it.value) }
+            .sortedWith(
+                compareByDescending<InstalledAppEntry> { it.packageName == cleanSelected }
+                    .thenBy { it.label.lowercase() }
+            )
+    }
+
+    val filtered = remember(mergedApps, search) {
+        val q = search.trim()
+        if (q.isEmpty()) mergedApps
+        else mergedApps.filter { it.label.contains(q, true) || it.packageName.contains(q, true) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(title) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    label = { Text("Search apps") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyColumn(modifier = Modifier.weight(1f)) {
+                    if (search.isBlank()) {
+                        item(key = "__default__") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onSelect("") }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                RadioButton(
+                                    selected = cleanSelected.isEmpty(),
+                                    onClick = { onSelect("") }
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = defaultLabel,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (cleanSelected.isEmpty()) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (filtered.isEmpty()) {
+                        item(key = "__empty__") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (installedApps.isEmpty()) "Loading installed apps…" else "No matching apps",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        items(filtered, key = { it.packageName }) { app ->
+                            val selected = app.packageName == cleanSelected
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onSelect(app.packageName) }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                RadioButton(
+                                    selected = selected,
+                                    onClick = { onSelect(app.packageName) }
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = app.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (!app.label.equals(app.packageName, ignoreCase = true)) {
+                                        Text(
+                                            text = app.packageName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable

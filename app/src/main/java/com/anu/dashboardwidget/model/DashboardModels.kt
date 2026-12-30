@@ -322,6 +322,8 @@ data class DashboardSettings(
     val googleWeatherApiKey: String = "",
     val openWeatherApiKey: String = "",
     val manualLocation: String = "",
+    val weatherAppPackage: String = "",
+    val calendarAppPackage: String = "",
     val useFahrenheit: Boolean = false,
     val weatherUpdateIntervalMinutes: Int = DashboardDefaults.DEFAULT_UPDATE_MINUTES,
     val showCondition: Boolean = true,
@@ -419,6 +421,8 @@ data class DashboardSettings(
         }
 
     fun sanitized(): DashboardSettings = copy(
+        weatherAppPackage = weatherAppPackage.trim(),
+        calendarAppPackage = calendarAppPackage.trim(),
         weatherUpdateIntervalMinutes = weatherUpdateIntervalMinutes.coerceIn(
             DashboardDefaults.MIN_UPDATE_MINUTES,
             DashboardDefaults.MAX_UPDATE_MINUTES
@@ -625,34 +629,6 @@ data class WeatherSnapshot(
     val sunsetTime: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
-    val fetchedAtMillis: Long = System.currentTimeMillis()
-)
-
-@Immutable
-data class HourlyForecastPoint(
-    val timeLabel: String,
-    val temperatureDisplay: String,
-    val conditionText: String,
-    val conditionType: String?,
-    val isDaytime: Boolean,
-    val precipitationPercent: Int? = null
-)
-
-@Immutable
-data class DailyForecastPoint(
-    val dayLabel: String,
-    val highDisplay: String,
-    val lowDisplay: String,
-    val conditionText: String,
-    val conditionType: String?,
-    val precipitationPercent: Int? = null
-)
-
-@Immutable
-data class WeatherExtendedForecast(
-    val locationName: String,
-    val hourly: List<HourlyForecastPoint>,
-    val daily: List<DailyForecastPoint>,
     val fetchedAtMillis: Long = System.currentTimeMillis()
 )
 

@@ -16,10 +16,7 @@ import android.text.format.DateFormat
 import androidx.core.content.ContextCompat
 import com.anu.dashboardwidget.core.AppJson
 import com.anu.dashboardwidget.core.AppLogger
-import com.anu.dashboardwidget.model.DailyForecastPoint
 import com.anu.dashboardwidget.model.DashboardSettings
-import com.anu.dashboardwidget.model.HourlyForecastPoint
-import com.anu.dashboardwidget.model.WeatherExtendedForecast
 import com.anu.dashboardwidget.model.WeatherProviderOption
 import com.anu.dashboardwidget.model.WeatherSnapshot
 import com.anu.dashboardwidget.model.WeatherUiState
@@ -37,7 +34,6 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -69,7 +65,6 @@ private data class OpenMeteoGeoItem(
 @Serializable
 private data class OpenMeteoResp(
     val current: OpenMeteoCurrent? = null,
-    val hourly: OpenMeteoHourly? = null,
     val daily: OpenMeteoDaily? = null
 )
 
@@ -84,18 +79,7 @@ private data class OpenMeteoCurrent(
 )
 
 @Serializable
-private data class OpenMeteoHourly(
-    val time: List<String>? = null,
-    val temperature_2m: List<Double?>? = null,
-    val precipitation_probability: List<Int?>? = null,
-    val weather_code: List<Int?>? = null,
-    val is_day: List<Int?>? = null
-)
-
-@Serializable
 private data class OpenMeteoDaily(
-    val time: List<String>? = null,
-    val weather_code: List<Int?>? = null,
     val temperature_2m_max: List<Double?>? = null,
     val temperature_2m_min: List<Double?>? = null,
     val sunrise: List<String>? = null,
@@ -193,11 +177,8 @@ object WeatherRepository {
 
     private data class WeatherFormatters(
         val localeTag: String,
-        val hour24: DateTimeFormatter,
-        val hour12: DateTimeFormatter,
         val time24: DateTimeFormatter,
-        val time12: DateTimeFormatter,
-        val dayMonthDay: DateTimeFormatter
+        val time12: DateTimeFormatter
     )
 
     @Volatile
@@ -209,11 +190,8 @@ object WeatherRepository {
         cachedFormatters?.takeIf { it.localeTag == tag }?.let { return it }
         return WeatherFormatters(
             localeTag = tag,
-            hour24 = DateTimeFormatter.ofPattern("HH:mm", locale),
-            hour12 = DateTimeFormatter.ofPattern("h a", locale),
             time24 = DateTimeFormatter.ofPattern("HH:mm", locale),
-            time12 = DateTimeFormatter.ofPattern("h:mm a", locale),
-            dayMonthDay = DateTimeFormatter.ofPattern("EEE, MMM d", locale)
+            time12 = DateTimeFormatter.ofPattern("h:mm a", locale)
         ).also { cachedFormatters = it }
     }
 
@@ -284,100 +262,6 @@ object WeatherRepository {
                 }
             )
         }
-    }
-
-    suspend fun fetchExtendedForecast(
-        context: Context,
-        snapshot: WeatherSnapshot,
-        useFahrenheit: Boolean
-    ): Result<WeatherExtendedForecast> = withContext(Dispatchers.IO) {
-        val lat = snapshot.latitude
-        val lon = snapshot.longitude
-        if (lat == null || lon == null) {
-            return@withContext Result.failure(IllegalStateException("Location coordinates unavailable"))
-        }
-        if (!isNetworkAvailable(context.applicationContext)) {
-            return@withContext Result.failure(IllegalStateException("Offline — connect to load forecast"))
-        }
-        val result = runCatching {
-            val unitParam = if (useFahrenheit) "fahrenheit" else "celsius"
-            val url = "https://api.open-meteo.com/v1/forecast" +
-                "?latitude=$lat&longitude=$lon" +
-                "&hourly=temperature_2m,precipitation_probability,weather_code,is_day" +
-                "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
-                "&temperature_unit=$unitParam&forecast_days=7&timezone=auto"
-            val raw = httpGet(url) ?: error("Forecast request failed")
-            val dto = AppJson.decodeFromString<OpenMeteoResp>(raw)
-            val is24h = DateFormat.is24HourFormat(context)
-            val unitSym = if (useFahrenheit) "°F" else "°C"
-            val nowLocal = LocalDateTime.now()
-            val fmts = currentFormatters()
-            val hourFmt = if (is24h) fmts.hour24 else fmts.hour12
-            val dayFmt = fmts.dayMonthDay
-
-            val hourlyPoints = buildList {
-                val times = dto.hourly?.time.orEmpty()
-                val temps = dto.hourly?.temperature_2m.orEmpty()
-                val probs = dto.hourly?.precipitation_probability.orEmpty()
-                val codes = dto.hourly?.weather_code.orEmpty()
-                val days = dto.hourly?.is_day.orEmpty()
-                for (i in times.indices) {
-                    val ldt = runCatching { LocalDateTime.parse(times[i]) }.getOrNull() ?: continue
-                    if (ldt.isBefore(nowLocal.minusMinutes(30))) continue
-                    val temp = temps.getOrNull(i) ?: continue
-                    val (desc, ctype) = mapWmoWeatherCode(codes.getOrNull(i))
-                    add(
-                        HourlyForecastPoint(
-                            timeLabel = ldt.format(hourFmt),
-                            temperatureDisplay = "${temp.roundToInt()}°",
-                            conditionText = desc,
-                            conditionType = ctype,
-                            isDaytime = (days.getOrNull(i) ?: 1) != 0,
-                            precipitationPercent = probs.getOrNull(i)
-                        )
-                    )
-                    if (size >= 18) break
-                }
-            }
-
-            val dailyPoints = buildList {
-                val times = dto.daily?.time.orEmpty()
-                val highs = dto.daily?.temperature_2m_max.orEmpty()
-                val lows = dto.daily?.temperature_2m_min.orEmpty()
-                val codes = dto.daily?.weather_code.orEmpty()
-                val probs = dto.daily?.precipitation_probability_max.orEmpty()
-                val today = LocalDate.now()
-                for (i in times.indices) {
-                    val ld = runCatching { LocalDate.parse(times[i]) }.getOrNull() ?: continue
-                    val hi = highs.getOrNull(i) ?: continue
-                    val lo = lows.getOrNull(i) ?: continue
-                    val (desc, ctype) = mapWmoWeatherCode(codes.getOrNull(i))
-                    val label = when (ld) {
-                        today -> "Today"
-                        today.plusDays(1) -> "Tomorrow"
-                        else -> ld.format(dayFmt)
-                    }
-                    add(
-                        DailyForecastPoint(
-                            dayLabel = label,
-                            highDisplay = "${hi.roundToInt()}$unitSym",
-                            lowDisplay = "${lo.roundToInt()}°",
-                            conditionText = desc,
-                            conditionType = ctype,
-                            precipitationPercent = probs.getOrNull(i)
-                        )
-                    )
-                }
-            }
-
-            WeatherExtendedForecast(
-                locationName = snapshot.locationName,
-                hourly = hourlyPoints,
-                daily = dailyPoints
-            )
-        }
-        result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-        result
     }
 
     private fun fetchOpenMeteo(
