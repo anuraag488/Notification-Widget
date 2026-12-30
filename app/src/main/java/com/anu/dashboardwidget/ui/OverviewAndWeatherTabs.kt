@@ -296,20 +296,24 @@ private fun NotificationCardPreviewSection(settings: DashboardSettings) {
 
             Box(modifier = containerMod) {
                 if (selectedStyle == NotificationPreviewStyle.EMPTY) {
-                    val emptyMsg = settings.emptyNotifsText.trim().ifEmpty { DashboardDefaults.DEFAULT_EMPTY_NOTIFS_TEXT }
-                    val font = settings.widgetFontFamily
-                    Text(
-                        text = emptyMsg,
-                        fontSize = settings.emptyNotifsTextSp.sp,
-                        fontFamily = font.toComposeFontFamily(),
-                        fontWeight = settings.emptyNotifsStyle.toComposeWeight(font),
-                        fontStyle = settings.emptyNotifsStyle.toComposeFontStyle(),
-                        color = emptyColor,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 18.dp)
-                    )
+                    val emptyMsg = settings.emptyNotifsText.trim()
+                    if (emptyMsg.isNotEmpty()) {
+                        val font = settings.widgetFontFamily
+                        Text(
+                            text = emptyMsg,
+                            fontSize = settings.emptyNotifsTextSp.sp,
+                            fontFamily = font.toComposeFontFamily(),
+                            fontWeight = settings.emptyNotifsStyle.toComposeWeight(font),
+                            fontStyle = settings.emptyNotifsStyle.toComposeFontStyle(),
+                            color = emptyColor,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 18.dp)
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.fillMaxWidth().height(48.dp))
+                    }
                 } else {
                     PreviewNotificationCard(
                         style = selectedStyle,

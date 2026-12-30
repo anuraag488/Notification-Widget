@@ -122,7 +122,9 @@ internal object WidgetRowBuilder {
         }
         if (settings.showNotificationsSection) {
             if (batch.visible.isEmpty()) {
-                built.add(WidgetRowItem.NotificationsEmpty)
+                if (!hasNotifPerm || settings.emptyNotifsText.isNotBlank()) {
+                    built.add(WidgetRowItem.NotificationsEmpty)
+                }
             } else {
                 batch.visible.forEach { built.add(WidgetRowItem.NotificationCard(it)) }
                 if (batch.hiddenCount > 0) {
@@ -227,7 +229,7 @@ internal object WidgetRowBuilder {
         val dColor = settings.darkColors.emptyNotifsColorArgb ?: 0xFF94A3B8.toInt()
         WidgetThemeColor.setTextColor(rv, R.id.ne_text, settings.themeMode, isLight, lColor, dColor)
         WidgetScaleHelper.setTextSp(rv, R.id.ne_text, settings.emptyNotifsTextSp.toFloat())
-        val emptyMsg = settings.emptyNotifsText.trim().ifEmpty { DashboardDefaults.DEFAULT_EMPTY_NOTIFS_TEXT }
+        val emptyMsg = settings.emptyNotifsText.trim()
         WidgetTextStyler.setText(
             rv,
             R.id.ne_text,

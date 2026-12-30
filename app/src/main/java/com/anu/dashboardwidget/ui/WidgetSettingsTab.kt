@@ -430,7 +430,7 @@ private fun TypographySettingsPage(
                 if (clipped != emptyVal) onUpdateSettings { copy(emptyNotifsText = clipped) }
             },
             label = { Text("\"No Notifications\" Text") },
-            placeholder = { Text(DashboardDefaults.DEFAULT_EMPTY_NOTIFS_TEXT) },
+            placeholder = { Text("Leave blank to hide") },
             singleLine = true,
             trailingIcon = if (emptyModified) {
                 {
