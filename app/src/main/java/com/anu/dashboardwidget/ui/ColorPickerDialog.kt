@@ -29,6 +29,8 @@ internal fun DualThemeColorDialog(
     darkColorArgb: Int?,
     lightColorArgb: Int?,
     presets: List<Int>,
+    darkFallbackArgb: Int = 0xFFF8FAFC.toInt(),
+    lightFallbackArgb: Int = 0xFF0F172A.toInt(),
     onSave: (darkColor: Int?, lightColor: Int?) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -36,26 +38,30 @@ internal fun DualThemeColorDialog(
     var draftLight by remember(title, lightColorArgb) { mutableStateOf(lightColorArgb) }
     var editingLight by remember(title) { mutableStateOf(false) }
 
+    val cs = MaterialTheme.colorScheme
     val activeColor = if (editingLight) draftLight else draftDark
+    val activeFallback = if (editingLight) lightFallbackArgb else darkFallbackArgb
     val setActive: (Int?) -> Unit = { c -> if (editingLight) draftLight = c else draftDark = c }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(22.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = cs.surfaceContainerHigh,
+        titleContentColor = cs.onSurface,
+        textContentColor = cs.onSurfaceVariant,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Customize Dark & Light independently", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Customize Dark & Light independently", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
             }
         },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThemeSlotCard("Dark", draftDark, !editingLight, { editingLight = false }, { draftDark = null }, Modifier.weight(1f))
-                    ThemeSlotCard("Light", draftLight, editingLight, { editingLight = true }, { draftLight = null }, Modifier.weight(1f))
+                    ThemeSlotCard("Dark", draftDark, darkFallbackArgb, !editingLight, { editingLight = false }, { draftDark = null }, Modifier.weight(1f))
+                    ThemeSlotCard("Light", draftLight, lightFallbackArgb, editingLight, { editingLight = true }, { draftLight = null }, Modifier.weight(1f))
                 }
-                HsvColorPicker("$title:$editingLight", activeColor, if (editingLight) 0xFF0F172A.toInt() else 0xFFF8FAFC.toInt(), presets, setActive)
+                HsvColorPicker("$title:$editingLight", activeColor, activeFallback, presets, setActive)
                 if (activeColor != (if (editingLight) draftDark else draftLight)) {
                     FilledTonalButton(
                         onClick = { if (editingLight) draftDark = draftLight else draftLight = draftDark },
@@ -79,43 +85,56 @@ internal fun DualThemeColorDialog(
 private fun ThemeSlotCard(
     label: String,
     colorArgb: Int?,
+    fallbackArgb: Int,
     selected: Boolean,
     onSelect: () -> Unit,
     onReset: () -> Unit,
     modifier: Modifier
 ) {
     val cs = MaterialTheme.colorScheme
+    val fg = if (selected) cs.onPrimaryContainer else cs.onSurface
     Row(
         modifier = modifier
             .heightIn(min = 54.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) cs.primaryContainer else cs.surfaceContainerLow)
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) cs.primary else cs.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            .background(if (selected) cs.primaryContainer else cs.surface)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) cs.primary else cs.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
             .clickable(onClick = onSelect)
             .padding(horizontal = 9.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
+        val swatch = Color(colorArgb ?: fallbackArgb)
         Box(
-            Modifier.size(20.dp).clip(CircleShape).background(colorArgb?.let(::Color) ?: cs.surface).border(1.dp, cs.outline, CircleShape),
+            Modifier.size(20.dp).clip(CircleShape).background(swatch).border(1.dp, cs.outline, CircleShape),
             contentAlignment = Alignment.Center
-        ) { if (colorArgb == null) Text("A", fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold) }
+        ) {
+            if (colorArgb == null) {
+                Text(
+                    "A",
+                    fontSize = 9.5.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (swatch.luminance() > 0.45f) Color(0xFF0F172A) else Color.White
+                )
+            }
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = fg, maxLines = 1, softWrap = false)
             Text(
                 text = colorArgb?.let(::formatHex) ?: "Auto",
                 fontSize = 10.5.sp,
                 lineHeight = 13.sp,
                 fontFamily = if (colorArgb != null) FontFamily.Monospace else FontFamily.Default,
-                color = cs.onSurfaceVariant,
+                color = if (selected) cs.onPrimaryContainer.copy(alpha = 0.78f) else cs.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
         if (colorArgb != null) {
-            Box(Modifier.size(22.dp).clip(CircleShape).background(cs.surface.copy(alpha = 0.6f)).clickable(onClick = onReset), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_reset), "Reset $label", tint = cs.primary, modifier = Modifier.size(13.dp))
+            Box(Modifier.size(22.dp).clip(CircleShape).background(cs.surface.copy(alpha = 0.75f)).clickable(onClick = onReset), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_reset), "Reset $label", tint = cs.onSurface, modifier = Modifier.size(13.dp))
             }
         }
     }
@@ -139,13 +158,11 @@ private fun HsvColorPicker(
 
     fun sync(argb: Int?) {
         lastEmitted = argb
-        if (argb == null) {
-            hexText = ""
-        } else {
-            val hsv = FloatArray(3).also { AndroidColor.colorToHSV(argb, it) }
-            if (hsv[1] > 0.01f && hsv[2] > 0.01f) hue = hsv[0]
-            sat = hsv[1]; value = hsv[2]; hexText = formatHex(argb)
-        }
+        val effective = argb ?: fallbackArgb
+        val hsv = FloatArray(3).also { AndroidColor.colorToHSV(effective, it) }
+        if (hsv[1] > 0.01f && hsv[2] > 0.01f) hue = hsv[0]
+        sat = hsv[1]; value = hsv[2]
+        hexText = argb?.let(::formatHex).orEmpty()
     }
     LaunchedEffect(slotKey, selectedArgb) { if (selectedArgb != lastEmitted) sync(selectedArgb) }
     fun applyExternal(argb: Int?) { sync(argb); latestOnSelected(argb) }
@@ -186,11 +203,13 @@ private fun HsvColorPicker(
         Row(Modifier.fillMaxWidth().height(32.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             val isAuto = selectedArgb == null
             Box(
-                Modifier.height(28.dp).clip(RoundedCornerShape(999.dp)).background(if (isAuto) cs.primaryContainer else cs.surfaceContainerLow)
+                Modifier.height(28.dp).clip(RoundedCornerShape(999.dp)).background(if (isAuto) cs.primaryContainer else cs.surface)
                     .border(if (isAuto) 1.5.dp else 1.dp, if (isAuto) cs.primary else cs.outline.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
                     .clickable { applyExternal(null) }.padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center
-            ) { Text("Auto", style = MaterialTheme.typography.labelSmall, fontWeight = if (isAuto) FontWeight.Bold else FontWeight.Medium) }
+            ) {
+                Text("Auto", style = MaterialTheme.typography.labelSmall, fontWeight = if (isAuto) FontWeight.Bold else FontWeight.Medium, color = if (isAuto) cs.onPrimaryContainer else cs.onSurfaceVariant)
+            }
             presets.forEach { argb ->
                 val sel = selectedArgb == argb
                 Box(
@@ -203,11 +222,22 @@ private fun HsvColorPicker(
         }
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val previewSwatch = Color(selectedArgb ?: fallbackArgb)
             Box(
                 Modifier.padding(top = 6.dp).size(40.dp).clip(RoundedCornerShape(12.dp))
-                    .background(selectedArgb?.let(::Color) ?: cs.surfaceContainerLow)
-                    .border(1.25.dp, cs.outline.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
-            )
+                    .background(previewSwatch)
+                    .border(1.25.dp, cs.outline.copy(alpha = 0.75f), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selectedArgb == null) {
+                    Text(
+                        "Auto",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (previewSwatch.luminance() > 0.45f) Color(0xFF0F172A) else Color.White
+                    )
+                }
+            }
             OutlinedTextField(
                 value = hexText,
                 onValueChange = { input ->
@@ -216,7 +246,7 @@ private fun HsvColorPicker(
                     parseHex(cleaned)?.let(::applyExternal)
                 },
                 label = { Text("Hex (#RRGGBB)") },
-                placeholder = { Text("Auto") },
+                placeholder = { Text("Auto (${formatHex(fallbackArgb)})") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.weight(1f)

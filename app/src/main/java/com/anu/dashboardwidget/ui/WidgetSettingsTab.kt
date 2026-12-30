@@ -46,25 +46,28 @@ private enum class ColorTarget(
     val isSurface: Boolean,
     val darkFallback: Int,
     val lightFallback: Int,
+    val amoledFallback: Int? = null,
     val get: (WidgetColorScheme) -> Int?,
     val set: WidgetColorScheme.(Int?) -> WidgetColorScheme
 ) {
-    WIDGET_BG(ColorGroup.SURFACES, "Widget Background", "Outer frame backdrop", true, 0xFF141822.toInt(), 0xFFF4F7FC.toInt(), { it.widgetBgColorArgb }, { copy(widgetBgColorArgb = it) }),
-    CARD_BG(ColorGroup.SURFACES, "Card Background", "Weather, calendar & notifications", true, 0xFF1E2534.toInt(), 0xFFFFFFFF.toInt(), { it.cardBgColorArgb }, { copy(cardBgColorArgb = it) }),
-    BOTTOM_BAR_BG(ColorGroup.SURFACES, "Bottom Bar Pill", "Floating action dock surface", true, 0xFF1E2534.toInt(), 0xFFFFFFFF.toInt(), { it.bottomBarBgColorArgb }, { copy(bottomBarBgColorArgb = it) }),
-    WEATHER_TEMP(ColorGroup.WEATHER_CAL, "Temperature", "Primary weather reading", false, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), { it.weatherTempColorArgb }, { copy(weatherTempColorArgb = it) }),
-    WEATHER_INFO(ColorGroup.WEATHER_CAL, "Location & Info", "City, condition & details", false, 0xFF94A3B8.toInt(), 0xFF64748B.toInt(), { it.weatherInfoColorArgb }, { copy(weatherInfoColorArgb = it) }),
-    CALENDAR_DATE(ColorGroup.WEATHER_CAL, "Date Header", "Day & date heading", false, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), { it.calendarDateColorArgb }, { copy(calendarDateColorArgb = it) }),
-    CALENDAR_EVENT(ColorGroup.WEATHER_CAL, "Calendar Events", "Agenda titles & times", false, 0xFFCBD5E1.toInt(), 0xFF334155.toInt(), { it.calendarEventColorArgb }, { copy(calendarEventColorArgb = it) }),
-    NOTIF_TITLE(ColorGroup.NOTIFS, "Notification Title", "Headline & sender name", false, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), { it.notifTitleColorArgb }, { copy(notifTitleColorArgb = it) }),
-    NOTIF_BODY(ColorGroup.NOTIFS, "Notification Body", "Message & content text", false, 0xFFCBD5E1.toInt(), 0xFF475569.toInt(), { it.notifBodyColorArgb }, { copy(notifBodyColorArgb = it) }),
-    NOTIF_META(ColorGroup.NOTIFS, "App Name & Time", "Card header metadata", false, 0xFF94A3B8.toInt(), 0xFF64748B.toInt(), { it.notifMetaColorArgb }, { copy(notifMetaColorArgb = it) }),
-    NOTIF_ACTION_TEXT(ColorGroup.NOTIFS, "Actions & Media", "Reply chips & media icons", false, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), { it.notifActionTextColorArgb }, { copy(notifActionTextColorArgb = it) }),
-    MORE_NOTIFS(ColorGroup.NOTIFS, "\"N more\" Text", "Overflow counter row", false, 0xFF94A3B8.toInt(), 0xFF64748B.toInt(), { it.moreNotifsColorArgb }, { copy(moreNotifsColorArgb = it) }),
-    EMPTY_NOTIFS(ColorGroup.NOTIFS, "\"No Notifications\"", "Empty state message", false, 0xFF94A3B8.toInt(), 0xFF64748B.toInt(), { it.emptyNotifsColorArgb }, { copy(emptyNotifsColorArgb = it) }),
-    BOTTOM_BAR_ICONS(ColorGroup.BOTTOM_BAR, "Bottom Bar Icons", "History, refresh & settings", false, 0xFFB8C4D8.toInt(), 0xFF475569.toInt(), { it.bottomBarColorArgb }, { copy(bottomBarColorArgb = it) });
+    WIDGET_BG(ColorGroup.SURFACES, "Widget Background", "Outer frame backdrop", true, 0xFF141822.toInt(), 0xFFF4F7FC.toInt(), 0xFF000000.toInt(), { it.widgetBgColorArgb }, { copy(widgetBgColorArgb = it) }),
+    CARD_BG(ColorGroup.SURFACES, "Card Background", "Weather, calendar & notifications", true, 0xFF1E2534.toInt(), 0xFFFFFFFF.toInt(), 0xFF11141C.toInt(), { it.cardBgColorArgb }, { copy(cardBgColorArgb = it) }),
+    BOTTOM_BAR_BG(ColorGroup.SURFACES, "Bottom Bar Pill", "Floating action dock surface", true, 0xFF1E2534.toInt(), 0xFFFFFFFF.toInt(), 0xFF11141C.toInt(), { it.bottomBarBgColorArgb }, { copy(bottomBarBgColorArgb = it) }),
+    WEATHER_TEMP(ColorGroup.WEATHER_CAL, "Temperature", "Primary weather reading", false, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), null, { it.weatherTempColorArgb }, { copy(weatherTempColorArgb = it) }),
+    WEATHER_INFO(ColorGroup.WEATHER_CAL, "Location & Info", "City, condition & details", false, 0xFF94A3B8.toInt(), 0xFF64748B.toInt(), null, { it.weatherInfoColorArgb }, { copy(weatherInfoColorArgb = it) }),
+    CALENDAR_DATE(ColorGroup.WEATHER_CAL, "Date Header", "Day & date heading", false, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), null, { it.calendarDateColorArgb }, { copy(calendarDateColorArgb = it) }),
+    CALENDAR_EVENT(ColorGroup.WEATHER_CAL, "Calendar Events", "Agenda titles & times", false, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), null, { it.calendarEventColorArgb }, { copy(calendarEventColorArgb = it) }),
+    NOTIF_TITLE(ColorGroup.NOTIFS, "Notification Title", "Headline & sender name", false, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), null, { it.notifTitleColorArgb }, { copy(notifTitleColorArgb = it) }),
+    NOTIF_BODY(ColorGroup.NOTIFS, "Notification Body", "Message & content text", false, 0xFFCBD5E1.toInt(), 0xFF475569.toInt(), null, { it.notifBodyColorArgb }, { copy(notifBodyColorArgb = it) }),
+    NOTIF_META(ColorGroup.NOTIFS, "App Name & Time", "Card header metadata", false, 0xFF94A3B8.toInt(), 0xFF64748B.toInt(), null, { it.notifMetaColorArgb }, { copy(notifMetaColorArgb = it) }),
+    NOTIF_ACTION_TEXT(ColorGroup.NOTIFS, "Actions & Media", "Reply chips & media icons", false, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), null, { it.notifActionTextColorArgb }, { copy(notifActionTextColorArgb = it) }),
+    MORE_NOTIFS(ColorGroup.NOTIFS, "\"N more\" Text", "Overflow counter row", false, 0xFFB8C4D8.toInt(), 0xFF475569.toInt(), null, { it.moreNotifsColorArgb }, { copy(moreNotifsColorArgb = it) }),
+    EMPTY_NOTIFS(ColorGroup.NOTIFS, "\"No Notifications\"", "Empty state message", false, 0xFF94A3B8.toInt(), 0xFF64748B.toInt(), null, { it.emptyNotifsColorArgb }, { copy(emptyNotifsColorArgb = it) }),
+    BOTTOM_BAR_ICONS(ColorGroup.BOTTOM_BAR, "Bottom Bar Icons", "History, refresh & settings", false, 0xFFB8C4D8.toInt(), 0xFF475569.toInt(), null, { it.bottomBarColorArgb }, { copy(bottomBarColorArgb = it) });
 
     fun read(s: DashboardSettings, light: Boolean): Int? = get(s.activeColors(light))
+    fun fallback(s: DashboardSettings, light: Boolean): Int =
+        if (light) lightFallback else if (s.themeMode == WidgetThemeMode.AMOLED) (amoledFallback ?: darkFallback) else darkFallback
     fun write(s: DashboardSettings, light: Boolean, v: Int?): DashboardSettings = s.updateColors(light) { set(v) }
     fun resetBoth(s: DashboardSettings): DashboardSettings = write(write(s, false, null), true, null)
 }
@@ -180,8 +183,22 @@ private val BAR_ICON_SPECS = listOf(
 
 private fun List<ControlSpec>.modCount(s: DashboardSettings): Int = count { it.isModified(s) }
 
+private fun accentDisplayColor(opt: WidgetAccentOption, isLightTheme: Boolean): Color =
+    if (isLightTheme && opt == WidgetAccentOption.MONO) Color(0xFF334155) else Color(opt.colorArgb)
+
+private val CondensedDeviceName = DeviceFontFamilyName("sans-serif-condensed")
+private val CondensedComposeFont: FontFamily = FontFamily(
+    Font(CondensedDeviceName, FontWeight.Light, FontStyle.Normal),
+    Font(CondensedDeviceName, FontWeight.Normal, FontStyle.Normal),
+    Font(CondensedDeviceName, FontWeight.Medium, FontStyle.Normal),
+    Font(CondensedDeviceName, FontWeight.Bold, FontStyle.Normal),
+    Font(CondensedDeviceName, FontWeight.Normal, FontStyle.Italic),
+    Font(CondensedDeviceName, FontWeight.Bold, FontStyle.Italic)
+)
+
 internal fun WidgetFontFamily.toComposeFontFamily(): FontFamily = when (this) {
-    WidgetFontFamily.SANS_SERIF, WidgetFontFamily.CONDENSED, WidgetFontFamily.LIGHT -> FontFamily.SansSerif
+    WidgetFontFamily.CONDENSED -> CondensedComposeFont
+    WidgetFontFamily.SANS_SERIF, WidgetFontFamily.LIGHT -> FontFamily.SansSerif
     WidgetFontFamily.SERIF -> FontFamily.Serif
     WidgetFontFamily.MONOSPACE -> FontFamily.Monospace
     WidgetFontFamily.SYSTEM -> FontFamily.Default
@@ -189,7 +206,11 @@ internal fun WidgetFontFamily.toComposeFontFamily(): FontFamily = when (this) {
 
 internal fun WidgetTextStyle.toComposeWeight(fontFamily: WidgetFontFamily): FontWeight = when (this) {
     WidgetTextStyle.REGULAR, WidgetTextStyle.ITALIC -> if (fontFamily == WidgetFontFamily.LIGHT) FontWeight.Light else FontWeight.Normal
-    WidgetTextStyle.MEDIUM -> if (fontFamily == WidgetFontFamily.LIGHT) FontWeight.Normal else FontWeight.Medium
+    WidgetTextStyle.MEDIUM -> when (fontFamily) {
+        WidgetFontFamily.LIGHT -> FontWeight.Normal
+        WidgetFontFamily.SERIF, WidgetFontFamily.MONOSPACE -> FontWeight.Bold
+        else -> FontWeight.Medium
+    }
     WidgetTextStyle.BOLD, WidgetTextStyle.BOLD_ITALIC -> FontWeight.Bold
 }
 
@@ -229,6 +250,8 @@ fun WidgetSettingsTabContent(
         WC_ICON_SPECS.modCount(settings) + NOTIF_ICON_SPECS.modCount(settings) + BAR_ICON_SPECS.modCount(settings)
     }
 
+    val cs = MaterialTheme.colorScheme
+
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -243,7 +266,7 @@ fun WidgetSettingsTabContent(
                 CategoryPill(tab, activeTab == tab, badge) { activeTab = tab }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.7f))
 
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
@@ -262,8 +285,12 @@ fun WidgetSettingsTabContent(
 
     activeColorDialog?.let { t ->
         DualThemeColorDialog(
-            title = t.label, darkColorArgb = t.read(settings, false), lightColorArgb = t.read(settings, true),
+            title = t.label,
+            darkColorArgb = t.read(settings, false),
+            lightColorArgb = t.read(settings, true),
             presets = if (t.isSurface) Def.SURFACE_COLOR_PRESETS else Def.TEXT_COLOR_PRESETS,
+            darkFallbackArgb = t.fallback(settings, false),
+            lightFallbackArgb = t.fallback(settings, true),
             onSave = { d, l -> onUpdateSettings { t.write(t.write(this, false, d), true, l) }; activeColorDialog = null },
             onDismiss = { activeColorDialog = null }
         )
@@ -273,9 +300,11 @@ fun WidgetSettingsTabContent(
         AlertDialog(
             onDismissRequest = { pendingReset = null },
             shape = RoundedCornerShape(22.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = cs.surfaceContainerHigh,
+            titleContentColor = cs.onSurface,
+            textContentColor = cs.onSurfaceVariant,
             title = { Text(action.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) },
-            text = { Text(action.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            text = { Text(action.message, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) },
             dismissButton = { TextButton(onClick = { pendingReset = null }) { Text("Cancel") } },
             confirmButton = { Button(onClick = { onUpdateSettings(action.apply); pendingReset = null }, shape = RoundedCornerShape(12.dp)) { Text("Reset") } }
         )
@@ -286,16 +315,19 @@ fun WidgetSettingsTabContent(
 
 @Composable
 private fun LayoutPage(settings: DashboardSettings, onResetSpacing: () -> Unit, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val isLightApp = cs.background.luminance() > 0.5f
+
     SettingsCard("Quick Presets", "One-tap frame & opacity styles", R.drawable.ic_widgets) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LookPreset.entries.forEach { preset ->
                 Box(
                     Modifier.height(34.dp).clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                        .background(cs.surfaceContainerHigh)
+                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
                         .clickable { onUpdate(preset.apply) }.padding(horizontal = 13.dp),
                     contentAlignment = Alignment.Center
-                ) { Text(preset.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                ) { Text(preset.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1) }
             }
         }
     }
@@ -303,20 +335,30 @@ private fun LayoutPage(settings: DashboardSettings, onResetSpacing: () -> Unit, 
     SettingsCard("Theme & Accent", "${settings.themeMode.label} • ${settings.accentOption.label}", R.drawable.ic_palette) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             WidgetThemeMode.entries.forEach { mode ->
-                ThemeTile(mode, settings.themeMode == mode, Color(settings.accentOption.colorArgb), Modifier.weight(1f)) { onUpdate { copy(themeMode = mode) } }
+                ThemeTile(mode, settings.themeMode == mode, settings.accentOption, Modifier.weight(1f)) { onUpdate { copy(themeMode = mode) } }
             }
         }
         RowDivider()
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             WidgetAccentOption.entries.forEach { opt ->
-                val sel = settings.accentOption == opt; val c = Color(opt.colorArgb)
+                val sel = settings.accentOption == opt
+                val c = accentDisplayColor(opt, isLightApp)
                 Box(
                     Modifier.size(38.dp).clip(CircleShape)
-                        .border(if (sel) 2.dp else 0.dp, if (sel) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape).padding(3.dp)
-                        .clip(CircleShape).background(c).border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), CircleShape)
+                        .border(if (sel) 2.dp else 0.dp, if (sel) cs.onSurface else Color.Transparent, CircleShape).padding(3.dp)
+                        .clip(CircleShape).background(c).border(1.dp, cs.outline.copy(alpha = 0.5f), CircleShape)
                         .clickable { onUpdate { copy(accentOption = opt) } },
                     contentAlignment = Alignment.Center
-                ) { if (sel) Icon(painterResource(R.drawable.ic_check), "Selected", tint = if (c.luminance() > 0.5f) Color(0xFF0F172A) else Color.White, modifier = Modifier.size(16.dp)) }
+                ) {
+                    if (sel) {
+                        Icon(
+                            painterResource(R.drawable.ic_check),
+                            "Selected",
+                            tint = if (c.luminance() > 0.45f) Color(0xFF0A0F1A) else Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -380,21 +422,35 @@ private fun TextPage(settings: DashboardSettings, totalMods: Int, onResetAll: ()
                 val sel = font == family
                 Column(
                     Modifier.width(86.dp).clip(RoundedCornerShape(14.dp))
-                        .background(if (sel) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.65f))
-                        .border(if (sel) 1.5.dp else 1.dp, if (sel) cs.primary else cs.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                        .background(if (sel) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.7f))
+                        .border(if (sel) 1.5.dp else 1.dp, if (sel) cs.primary else cs.outlineVariant.copy(alpha = 0.75f), RoundedCornerShape(14.dp))
                         .clickable { onUpdate { copy(widgetFontFamily = family) } }.padding(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text("Aa", fontSize = 17.sp, fontFamily = family.toComposeFontFamily(), fontWeight = if (family == WidgetFontFamily.LIGHT) FontWeight.Light else FontWeight.SemiBold, color = if (sel) cs.primary else cs.onSurface)
-                    Text(family.label, style = MaterialTheme.typography.labelSmall, color = if (sel) cs.onPrimaryContainer else cs.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "Aa",
+                        fontSize = 17.sp,
+                        fontFamily = family.toComposeFontFamily(),
+                        fontWeight = if (family == WidgetFontFamily.LIGHT) FontWeight.Light else FontWeight.SemiBold,
+                        color = if (sel) cs.onPrimaryContainer else cs.onSurface
+                    )
+                    Text(
+                        family.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (sel) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh.copy(alpha = 0.75f)).padding(horizontal = 14.dp, vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Regular", fontFamily = composeFont, fontWeight = WidgetTextStyle.REGULAR.toComposeWeight(font), fontSize = 12.sp)
-            Text("Medium", fontFamily = composeFont, fontWeight = WidgetTextStyle.MEDIUM.toComposeWeight(font), fontSize = 12.sp)
-            Text("Bold", fontFamily = composeFont, fontWeight = WidgetTextStyle.BOLD.toComposeWeight(font), fontSize = 12.sp)
-            Text("Italic", fontFamily = composeFont, fontWeight = WidgetTextStyle.ITALIC.toComposeWeight(font), fontStyle = FontStyle.Italic, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).padding(horizontal = 14.dp, vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Regular", fontFamily = composeFont, fontWeight = WidgetTextStyle.REGULAR.toComposeWeight(font), color = cs.onSurface, fontSize = 12.sp)
+            Text("Medium", fontFamily = composeFont, fontWeight = WidgetTextStyle.MEDIUM.toComposeWeight(font), color = cs.onSurface, fontSize = 12.sp)
+            Text("Bold", fontFamily = composeFont, fontWeight = WidgetTextStyle.BOLD.toComposeWeight(font), color = cs.onSurface, fontSize = 12.sp)
+            Text("Italic", fontFamily = composeFont, fontWeight = WidgetTextStyle.ITALIC.toComposeWeight(font), fontStyle = FontStyle.Italic, color = cs.onSurface, fontSize = 12.sp)
         }
     }
 
@@ -416,7 +472,7 @@ private fun TextPage(settings: DashboardSettings, totalMods: Int, onResetAll: ()
             onValueChange = { next -> next.take(60).let { if (it != v) onUpdate { copy(emptyNotifsText = it) } } },
             label = { Text("\"No Notifications\" Text") }, placeholder = { Text("Leave blank to hide") },
             singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
-            trailingIcon = if (v != Def.DEFAULT_EMPTY_NOTIFS_TEXT) { { IconAction(R.drawable.ic_reset, "Reset text", cs.primary) { onUpdate { copy(emptyNotifsText = Def.DEFAULT_EMPTY_NOTIFS_TEXT) } } } } else null
+            trailingIcon = if (v != Def.DEFAULT_EMPTY_NOTIFS_TEXT) { { IconAction(R.drawable.ic_reset, "Reset text") { onUpdate { copy(emptyNotifsText = Def.DEFAULT_EMPTY_NOTIFS_TEXT) } } } } else null
         )
         RenderSpecs(EXTRA_TEXT_SPECS, settings, onUpdate)
     }
@@ -479,7 +535,7 @@ private fun BehaviorPage(
             RowDivider()
             Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("Snooze + Dismiss side", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text("Snooze + Dismiss side", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = cs.onSurface)
                     Text("Placement in card header", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 }
                 Row(Modifier.clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(12.dp)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -551,12 +607,13 @@ private fun BehaviorPage(
 
 @Composable
 private fun RenderSpecs(specs: List<ControlSpec>, settings: DashboardSettings, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
+    val cs = MaterialTheme.colorScheme
     specs.forEach { spec ->
         when (spec) {
             is SliderSpec -> SliderRow(spec, settings, onUpdate)
             is StyleSpec -> StyleRow(spec, settings, onUpdate)
-            is SubHeaderSpec -> Text(spec.title.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = MaterialTheme.colorScheme.primary)
-            DividerSpec -> HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            is SubHeaderSpec -> Text(spec.title.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp, color = cs.onSurfaceVariant)
+            DividerSpec -> HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
         }
     }
 }
@@ -564,17 +621,18 @@ private fun RenderSpecs(specs: List<ControlSpec>, settings: DashboardSettings, o
 @Composable
 private fun CategoryPill(tab: SettingsTab, selected: Boolean, badge: Int, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val fg = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant
     Row(
         Modifier.height(38.dp).clip(RoundedCornerShape(14.dp))
-            .background(if (selected) cs.primaryContainer else cs.surfaceContainerLow)
-            .border(if (selected) 1.25.dp else 1.dp, if (selected) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+            .background(if (selected) cs.primaryContainer else cs.surface)
+            .border(if (selected) 1.25.dp else 1.dp, if (selected) cs.primary.copy(alpha = 0.7f) else cs.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Icon(painterResource(tab.iconRes), null, tint = if (selected) cs.primary else cs.onSurfaceVariant, modifier = Modifier.size(16.dp))
+        Icon(painterResource(tab.iconRes), null, tint = fg, modifier = Modifier.size(16.dp))
         Text(tab.label, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) cs.onPrimaryContainer else cs.onSurface, maxLines = 1, softWrap = false)
         if (badge > 0) {
-            Box(Modifier.defaultMinSize(18.dp, 18.dp).clip(CircleShape).background(if (selected) cs.primary else cs.surfaceContainerHighest).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.defaultMinSize(18.dp, 18.dp).clip(CircleShape).background(if (selected) cs.primary else cs.surfaceContainerHigh).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
                 Text("$badge", fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, color = if (selected) cs.onPrimary else cs.onSurfaceVariant, maxLines = 1)
             }
         }
@@ -585,13 +643,13 @@ private fun CategoryPill(tab: SettingsTab, selected: Boolean, badge: Int, onClic
 private fun StatusBanner(iconRes: Int, title: String, subtitle: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
     val cs = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(cs.primaryContainer.copy(alpha = 0.45f))
-            .border(1.dp, cs.primary.copy(alpha = 0.25f), RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(cs.primaryContainer.copy(alpha = 0.65f))
+            .border(1.dp, cs.primary.copy(alpha = 0.3f), RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         IconBadge(iconRes)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (actionLabel != null && onAction != null) ResetPill(actionLabel, onAction)
@@ -615,8 +673,8 @@ private fun SettingsCard(
     val cs = MaterialTheme.colorScheme
 
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainerLow)
-            .border(1.dp, cs.outlineVariant.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(cs.surface)
+            .border(1.dp, cs.outline.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
     ) {
         Row(
             Modifier.fillMaxWidth().then(if (collapsible) Modifier.clickable { expanded = !expanded } else Modifier)
@@ -626,10 +684,10 @@ private fun SettingsCard(
             IconBadge(iconRes)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (badgeCount > 0) {
                         Box(Modifier.height(18.dp).clip(RoundedCornerShape(999.dp)).background(cs.primaryContainer).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                            Text("$badgeCount custom", fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold, color = cs.primary, maxLines = 1, softWrap = false)
+                            Text("$badgeCount custom", fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -640,7 +698,7 @@ private fun SettingsCard(
         }
         AnimatedVisibility(visible = expanded) {
             Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (collapsible) HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                if (collapsible) HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
                 content()
             }
         }
@@ -648,18 +706,21 @@ private fun SettingsCard(
 }
 
 @Composable
-private fun ThemeTile(mode: WidgetThemeMode, selected: Boolean, accent: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun ThemeTile(mode: WidgetThemeMode, selected: Boolean, accent: WidgetAccentOption, modifier: Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val tileLight = mode == WidgetThemeMode.LIGHT
     val bg = when (mode) { WidgetThemeMode.LIGHT -> Color(0xFFF4F7FC); WidgetThemeMode.AMOLED -> Color.Black; else -> Color(0xFF141822) }
-    val card = when (mode) { WidgetThemeMode.LIGHT -> Color.White; WidgetThemeMode.AMOLED -> Color(0xFF131620); WidgetThemeMode.DARK -> Color(0xFF222B3D); WidgetThemeMode.SYSTEM -> Color(0xDDE2E8F0) }
+    val card = when (mode) { WidgetThemeMode.LIGHT -> Color.White; WidgetThemeMode.AMOLED -> Color(0xFF11141C); WidgetThemeMode.DARK -> Color(0xFF1E2534); WidgetThemeMode.SYSTEM -> Color(0xDDE2E8F0) }
+    val barColor = accentDisplayColor(accent, tileLight)
+
     Column(
         modifier.clip(RoundedCornerShape(14.dp))
-            .background(if (selected) cs.primaryContainer.copy(alpha = 0.5f) else cs.surfaceContainerHigh.copy(alpha = 0.45f))
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+            .background(if (selected) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f))
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.75f), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick).padding(horizontal = 5.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Box(Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(8.dp)).border(0.75.dp, cs.outline.copy(alpha = 0.35f), RoundedCornerShape(8.dp))) {
+        Box(Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(8.dp)).border(0.75.dp, cs.outline.copy(alpha = 0.4f), RoundedCornerShape(8.dp))) {
             if (mode == WidgetThemeMode.SYSTEM) {
                 Row(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF141822)))
@@ -667,48 +728,60 @@ private fun ThemeTile(mode: WidgetThemeMode, selected: Boolean, accent: Color, m
                 }
             } else Box(Modifier.fillMaxSize().background(bg))
             Column(Modifier.fillMaxSize().padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Box(Modifier.fillMaxWidth(0.6f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(accent))
+                Box(Modifier.fillMaxWidth(0.6f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(barColor))
                 Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(4.dp)).background(card))
             }
         }
-        Text(mode.label, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) cs.primary else cs.onSurface, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        Text(
+            mode.label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) cs.onPrimaryContainer else cs.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
 @Composable
 private fun IconBadge(iconRes: Int) = Box(
-    Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)),
+    Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer),
     contentAlignment = Alignment.Center
-) { Icon(painterResource(iconRes), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp)) }
+) { Icon(painterResource(iconRes), null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(17.dp)) }
 
 @Composable
 private fun ResetPill(label: String, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Box(
-        Modifier.height(28.dp).clip(RoundedCornerShape(999.dp)).background(cs.primaryContainer.copy(alpha = 0.75f))
-            .border(1.dp, cs.primary.copy(alpha = 0.35f), RoundedCornerShape(999.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp),
+        Modifier.height(28.dp).clip(RoundedCornerShape(999.dp)).background(cs.primaryContainer)
+            .border(1.dp, cs.primary.copy(alpha = 0.45f), RoundedCornerShape(999.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
-    ) { Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = cs.primary, maxLines = 1, softWrap = false) }
+    ) { Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer, maxLines = 1, softWrap = false) }
 }
 
 @Composable
-private fun IconAction(iconRes: Int, desc: String, tint: Color, sizeDp: Int = 26, iconDp: Int = 14, onClick: () -> Unit) =
-    Box(Modifier.size(sizeDp.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(painterResource(iconRes), desc, tint = tint, modifier = Modifier.size(iconDp.dp))
-    }
+private fun IconAction(iconRes: Int, desc: String, sizeDp: Int = 24, iconDp: Int = 13, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(sizeDp.dp).clip(CircleShape).background(cs.primaryContainer).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Icon(painterResource(iconRes), desc, tint = cs.onPrimaryContainer, modifier = Modifier.size(iconDp.dp)) }
+}
 
 @Composable
-private fun RowDivider() = HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+private fun RowDivider() = HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
 @Composable
 private fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onCheckedChange: (Boolean) -> Unit) {
+    val cs = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable { onCheckedChange(!checked) }.padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = cs.onSurface)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
@@ -718,10 +791,10 @@ private fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null,
 private fun StepperRow(title: String, valueLabel: String, canDec: Boolean, canInc: Boolean, onDec: () -> Unit, onInc: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = cs.onSurface, modifier = Modifier.weight(1f))
         Row(Modifier.clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(12.dp)).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
             StepButton(false, canDec, onDec)
-            Text(valueLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.widthIn(min = 48.dp).padding(horizontal = 4.dp))
+            Text(valueLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = cs.onSurface, textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.widthIn(min = 48.dp).padding(horizontal = 4.dp))
             StepButton(true, canInc, onInc)
         }
     }
@@ -729,7 +802,8 @@ private fun StepperRow(title: String, valueLabel: String, canDec: Boolean, canIn
 
 @Composable
 private fun StepButton(isPlus: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+    val cs = MaterialTheme.colorScheme
+    val tint = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.35f)
     Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(12.dp)) {
             val inset = 1.dp.toPx(); val stroke = 2.dp.toPx()
@@ -745,9 +819,9 @@ private fun StyleRow(spec: StyleSpec, settings: DashboardSettings, onUpdate: (Da
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(spec.label, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (current != spec.defaultVal) IconAction(R.drawable.ic_reset, "Reset ${spec.label}", cs.primary, 24, 14) { onUpdate { spec.set(this, spec.defaultVal) } }
+            if (current != spec.defaultVal) IconAction(R.drawable.ic_reset, "Reset ${spec.label}") { onUpdate { spec.set(this, spec.defaultVal) } }
         }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).border(1.dp, cs.outlineVariant.copy(alpha = 0.65f), RoundedCornerShape(12.dp)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(12.dp)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             WidgetTextStyle.entries.forEach { style ->
                 val sel = current == style
                 Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(9.dp)).background(if (sel) cs.primary else Color.Transparent).clickable { if (!sel) onUpdate { spec.set(this, style) } }, contentAlignment = Alignment.Center) {
@@ -771,10 +845,10 @@ private fun SliderRow(spec: SliderSpec, settings: DashboardSettings, onUpdate: (
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(spec.label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (mod) IconAction(R.drawable.ic_reset, "Reset ${spec.label}", cs.primary, 24, 14) { onUpdate { spec.set(this, spec.defaultVal) } }
+            Text(spec.label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (mod) IconAction(R.drawable.ic_reset, "Reset ${spec.label}") { onUpdate { spec.set(this, spec.defaultVal) } }
             Box(Modifier.widthIn(min = 46.dp).height(22.dp).clip(RoundedCornerShape(999.dp)).background(if (mod) cs.primaryContainer else cs.surfaceContainerHigh).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                Text(valueText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (mod) cs.primary else cs.onSurfaceVariant, maxLines = 1, softWrap = false)
+                Text(valueText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (mod) cs.onPrimaryContainer else cs.onSurfaceVariant, maxLines = 1, softWrap = false)
             }
         }
         Slider(
@@ -792,15 +866,15 @@ private fun SliderRow(spec: SliderSpec, settings: DashboardSettings, onUpdate: (
 
 @Composable
 private fun DualColorRow(target: ColorTarget, settings: DashboardSettings, onEdit: () -> Unit, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
-    val dark = target.read(settings, false); val light = target.read(settings, true)
+    val dark = target.read(settings, false); val light = target.read(settings, true); val cs = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onEdit).padding(vertical = 3.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(target.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(target.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(target.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(target.subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        SwatchBadge("D", dark, target.darkFallback)
-        SwatchBadge("L", light, target.lightFallback)
-        if (dark != null || light != null) IconAction(R.drawable.ic_reset, "Reset ${target.label}", MaterialTheme.colorScheme.primary, 26, 15) { onUpdate { target.resetBoth(this) } }
+        SwatchBadge("D", dark, target.fallback(settings, false))
+        SwatchBadge("L", light, target.fallback(settings, true))
+        if (dark != null || light != null) IconAction(R.drawable.ic_reset, "Reset ${target.label}", 26, 14) { onUpdate { target.resetBoth(this) } }
         else Spacer(Modifier.size(26.dp))
     }
 }
@@ -810,12 +884,12 @@ private fun SwatchBadge(tag: String, customArgb: Int?, fallbackArgb: Int) {
     val custom = customArgb != null; val cs = MaterialTheme.colorScheme
     Row(
         Modifier.width(46.dp).height(26.dp).clip(RoundedCornerShape(999.dp))
-            .background(if (custom) cs.primaryContainer.copy(alpha = 0.7f) else cs.surfaceContainerHigh)
+            .background(if (custom) cs.primaryContainer else cs.surfaceContainerHigh)
             .border(if (custom) 1.dp else 0.75.dp, if (custom) cs.primary.copy(alpha = 0.7f) else cs.outlineVariant, RoundedCornerShape(999.dp))
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(tag, style = MaterialTheme.typography.labelSmall, color = if (custom) cs.primary else cs.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1)
-        Box(Modifier.size(14.dp).clip(CircleShape).background(Color(customArgb ?: fallbackArgb).copy(alpha = if (custom) 1f else 0.55f)).border(if (custom) 1.25.dp else 0.75.dp, if (custom) cs.primary else cs.outline, CircleShape))
+        Text(tag, style = MaterialTheme.typography.labelSmall, color = if (custom) cs.onPrimaryContainer else cs.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1)
+        Box(Modifier.size(14.dp).clip(CircleShape).background(Color(customArgb ?: fallbackArgb).copy(alpha = if (custom) 1f else 0.85f)).border(if (custom) 1.25.dp else 0.75.dp, if (custom) cs.primary else cs.outline, CircleShape))
     }
 }

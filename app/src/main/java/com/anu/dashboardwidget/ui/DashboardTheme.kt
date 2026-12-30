@@ -40,7 +40,7 @@ fun DashboardAppTheme(
     } else {
         Color(accent.colorArgb)
     }
-    val onPrimary = if (primary.luminance() > 0.45f) Color(0xFF0A0F1A) else Color.White
+    val onPrimary = if (primary.luminance() > 0.30f) Color(0xFF0A0F1A) else Color.White
 
     val view = LocalView.current
     if (!view.isInEditMode) {
