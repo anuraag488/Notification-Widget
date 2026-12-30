@@ -1,58 +1,25 @@
 package com.anu.dashboardwidget.ui
 
 import android.graphics.Color as AndroidColor
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.anu.dashboardwidget.R
 import java.util.Locale
 
@@ -70,426 +37,183 @@ internal fun DualThemeColorDialog(
     var editingLight by remember(title) { mutableStateOf(false) }
 
     val activeColor = if (editingLight) draftLight else draftDark
-    val setActiveColor: (Int?) -> Unit = { newColor ->
-        if (editingLight) draftLight = newColor else draftDark = newColor
-    }
+    val setActive: (Int?) -> Unit = { c -> if (editingLight) draftLight = c else draftDark = c }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_palette),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Customize Dark & Light independently",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Customize Dark & Light independently", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ThemeModeSlotCard(
-                        label = "Dark",
-                        colorArgb = draftDark,
-                        selected = !editingLight,
-                        onSelect = { editingLight = false },
-                        onReset = { draftDark = null },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ThemeModeSlotCard(
-                        label = "Light",
-                        colorArgb = draftLight,
-                        selected = editingLight,
-                        onSelect = { editingLight = true },
-                        onReset = { draftLight = null },
-                        modifier = Modifier.weight(1f)
-                    )
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemeSlotCard("Dark", draftDark, !editingLight, { editingLight = false }, { draftDark = null }, Modifier.weight(1f))
+                    ThemeSlotCard("Light", draftLight, editingLight, { editingLight = true }, { draftLight = null }, Modifier.weight(1f))
                 }
-
-                HsvVisualColorPicker(
-                    slotKey = "$title:$editingLight",
-                    selectedColorArgb = activeColor,
-                    fallbackColorArgb = if (editingLight) 0xFF0F172A.toInt() else 0xFFF8FAFC.toInt(),
-                    presets = presets,
-                    onColorSelected = setActiveColor
-                )
-
-                val otherColor = if (editingLight) draftDark else draftLight
-                if (activeColor != otherColor) {
+                HsvColorPicker("$title:$editingLight", activeColor, if (editingLight) 0xFF0F172A.toInt() else 0xFFF8FAFC.toInt(), presets, setActive)
+                if (activeColor != (if (editingLight) draftDark else draftLight)) {
                     FilledTonalButton(
-                        onClick = {
-                            if (editingLight) draftDark = draftLight else draftLight = draftDark
-                        },
+                        onClick = { if (editingLight) draftDark = draftLight else draftLight = draftDark },
+                        shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 36.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp)
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_copy),
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (editingLight) "Copy Light color to Dark" else "Copy Dark color to Light",
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                        Icon(painterResource(R.drawable.ic_copy), null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (editingLight) "Copy Light to Dark" else "Copy Dark to Light", style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSave(draftDark, draftLight) },
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("Apply")
-            }
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { Button(onClick = { onSave(draftDark, draftLight) }, shape = RoundedCornerShape(12.dp)) { Text("Apply") } }
     )
 }
 
 @Composable
-private fun ThemeModeSlotCard(
+private fun ThemeSlotCard(
     label: String,
     colorArgb: Int?,
     selected: Boolean,
     onSelect: () -> Unit,
     onReset: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
     Row(
         modifier = modifier
             .heightIn(min = 54.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerLow
-            )
-            .border(
-                width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                shape = RoundedCornerShape(14.dp)
-            )
+            .background(if (selected) cs.primaryContainer else cs.surfaceContainerLow)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) cs.primary else cs.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
             .clickable(onClick = onSelect)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 9.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        if (colorArgb != null) {
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(Color(colorArgb))
-                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("A", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            }
-        }
-        Column(modifier = Modifier.weight(1f)) {
+        Box(
+            Modifier.size(20.dp).clip(CircleShape).background(colorArgb?.let(::Color) ?: cs.surface).border(1.dp, cs.outline, CircleShape),
+            contentAlignment = Alignment.Center
+        ) { if (colorArgb == null) Text("A", fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = colorArgb?.let { formatHexRgb(it) } ?: "Auto",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = colorArgb?.let(::formatHex) ?: "Auto",
+                fontSize = 10.5.sp,
+                lineHeight = 13.sp,
+                fontFamily = if (colorArgb != null) FontFamily.Monospace else FontFamily.Default,
+                color = cs.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
         if (colorArgb != null) {
-            IconButton(onClick = onReset, modifier = Modifier.size(24.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_reset),
-                    contentDescription = "Reset $label",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(14.dp)
-                )
+            Box(Modifier.size(22.dp).clip(CircleShape).background(cs.surface.copy(alpha = 0.6f)).clickable(onClick = onReset), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_reset), "Reset $label", tint = cs.primary, modifier = Modifier.size(13.dp))
             }
         }
     }
 }
 
 @Composable
-private fun HsvVisualColorPicker(
+private fun HsvColorPicker(
     slotKey: String,
-    selectedColorArgb: Int?,
-    fallbackColorArgb: Int,
+    selectedArgb: Int?,
+    fallbackArgb: Int,
     presets: List<Int>,
-    onColorSelected: (Int?) -> Unit
+    onSelected: (Int?) -> Unit
 ) {
-    val latestOnColorSelected by rememberUpdatedState(onColorSelected)
+    val latestOnSelected by rememberUpdatedState(onSelected)
+    val seed = remember(slotKey) { FloatArray(3).also { AndroidColor.colorToHSV(selectedArgb ?: fallbackArgb, it) } }
+    var hue by remember(slotKey) { mutableFloatStateOf(seed[0]) }
+    var sat by remember(slotKey) { mutableFloatStateOf(seed[1]) }
+    var value by remember(slotKey) { mutableFloatStateOf(seed[2]) }
+    var hexText by remember(slotKey) { mutableStateOf(selectedArgb?.let(::formatHex).orEmpty()) }
+    var lastEmitted by remember(slotKey) { mutableStateOf(selectedArgb) }
 
-    val seedHsv = remember(slotKey) {
-        FloatArray(3).also { AndroidColor.colorToHSV(selectedColorArgb ?: fallbackColorArgb, it) }
-    }
-    var hue by remember(slotKey) { mutableFloatStateOf(seedHsv[0]) }
-    var sat by remember(slotKey) { mutableFloatStateOf(seedHsv[1]) }
-    var value by remember(slotKey) { mutableFloatStateOf(seedHsv[2]) }
-    var hexText by remember(slotKey) {
-        mutableStateOf(selectedColorArgb?.let { formatHexRgb(it) }.orEmpty())
-    }
-    var lastEmittedArgb by remember(slotKey) { mutableStateOf(selectedColorArgb) }
-
-    LaunchedEffect(slotKey, selectedColorArgb) {
-        if (selectedColorArgb != lastEmittedArgb) {
-            lastEmittedArgb = selectedColorArgb
-            if (selectedColorArgb == null) {
-                hexText = ""
-            } else {
-                val hsv = FloatArray(3)
-                AndroidColor.colorToHSV(selectedColorArgb, hsv)
-                if (hsv[1] > 0.01f && hsv[2] > 0.01f) hue = hsv[0]
-                sat = hsv[1]
-                value = hsv[2]
-                hexText = formatHexRgb(selectedColorArgb)
-            }
-        }
-    }
-
-    fun applyExternalColor(argb: Int?) {
-        lastEmittedArgb = argb
+    fun sync(argb: Int?) {
+        lastEmitted = argb
         if (argb == null) {
             hexText = ""
-            latestOnColorSelected(null)
         } else {
-            val hsv = FloatArray(3)
-            AndroidColor.colorToHSV(argb, hsv)
+            val hsv = FloatArray(3).also { AndroidColor.colorToHSV(argb, it) }
             if (hsv[1] > 0.01f && hsv[2] > 0.01f) hue = hsv[0]
-            sat = hsv[1]
-            value = hsv[2]
-            hexText = formatHexRgb(argb)
-            latestOnColorSelected(argb)
+            sat = hsv[1]; value = hsv[2]; hexText = formatHex(argb)
         }
     }
-
-    fun emitHsv(h: Float, s: Float, v: Float) {
-        hue = h.coerceIn(0f, 360f)
-        sat = s.coerceIn(0f, 1f)
-        value = v.coerceIn(0f, 1f)
+    LaunchedEffect(slotKey, selectedArgb) { if (selectedArgb != lastEmitted) sync(selectedArgb) }
+    fun applyExternal(argb: Int?) { sync(argb); latestOnSelected(argb) }
+    fun emit(h: Float, s: Float, v: Float) {
+        hue = h.coerceIn(0f, 360f); sat = s.coerceIn(0f, 1f); value = v.coerceIn(0f, 1f)
         val argb = AndroidColor.HSVToColor(0xFF, floatArrayOf(hue, sat, value))
-        lastEmittedArgb = argb
-        hexText = formatHexRgb(argb)
-        latestOnColorSelected(argb)
+        lastEmitted = argb; hexText = formatHex(argb); latestOnSelected(argb)
     }
 
-    val hueGradient = remember {
-        Brush.horizontalGradient(
-            listOf(
-                Color.Red,
-                Color.Yellow,
-                Color.Green,
-                Color.Cyan,
-                Color.Blue,
-                Color.Magenta,
-                Color.Red
-            )
-        )
-    }
+    val cs = MaterialTheme.colorScheme
+    val hueBrush = remember { Brush.horizontalGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(148.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-                .pointerInput(slotKey) {
-                    detectTapGestures { offset ->
-                        val newS = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        val newV = 1f - (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        emitHsv(hue, newS, newV)
-                    }
-                }
-                .pointerInput(slotKey) {
-                    detectDragGestures { change, _ ->
-                        change.consume()
-                        val pos = change.position
-                        val newS = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        val newV = 1f - (pos.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        emitHsv(hue, newS, newV)
-                    }
-                }
+            Modifier.fillMaxWidth().height(144.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, cs.outline.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                .pointerInput(slotKey) { detectTapGestures { o -> emit(hue, (o.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f), 1f - (o.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)) } }
+                .pointerInput(slotKey) { detectDragGestures { ch, _ -> ch.consume(); emit(hue, (ch.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f), 1f - (ch.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)) } }
         ) {
-            val pureHueColor = Color(AndroidColor.HSVToColor(0xFF, floatArrayOf(hue, 1f, 1f)))
-            drawRect(brush = Brush.horizontalGradient(listOf(Color.White, pureHueColor)))
-            drawRect(brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
-
-            val cx = (sat * size.width).coerceIn(0f, size.width)
-            val cy = ((1f - value) * size.height).coerceIn(0f, size.height)
-            drawCircle(
-                color = Color.Black.copy(alpha = 0.65f),
-                radius = 10.dp.toPx(),
-                center = Offset(cx, cy),
-                style = Stroke(width = 3.dp.toPx())
-            )
-            drawCircle(
-                color = Color.White,
-                radius = 8.dp.toPx(),
-                center = Offset(cx, cy),
-                style = Stroke(width = 2.dp.toPx())
-            )
+            drawRect(Brush.horizontalGradient(listOf(Color.White, Color(AndroidColor.HSVToColor(0xFF, floatArrayOf(hue, 1f, 1f))))))
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+            val c = Offset((sat * size.width).coerceIn(0f, size.width), ((1f - value) * size.height).coerceIn(0f, size.height))
+            drawCircle(Color.Black.copy(alpha = 0.65f), 10.dp.toPx(), c, style = Stroke(3.dp.toPx()))
+            drawCircle(Color.White, 8.dp.toPx(), c, style = Stroke(2.dp.toPx()))
         }
 
         Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(26.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
-                .pointerInput(slotKey) {
-                    detectTapGestures { offset ->
-                        val newH = ((offset.x / size.width.coerceAtLeast(1)) * 360f).coerceIn(0f, 360f)
-                        emitHsv(newH, sat.coerceAtLeast(0.15f), value.coerceAtLeast(0.20f))
-                    }
-                }
-                .pointerInput(slotKey) {
-                    detectDragGestures { change, _ ->
-                        change.consume()
-                        val newH = ((change.position.x / size.width.coerceAtLeast(1)) * 360f).coerceIn(0f, 360f)
-                        emitHsv(newH, sat.coerceAtLeast(0.15f), value.coerceAtLeast(0.20f))
-                    }
-                }
+            Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(999.dp)).border(1.dp, cs.outline.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
+                .pointerInput(slotKey) { detectTapGestures { o -> emit((o.x / size.width.coerceAtLeast(1)) * 360f, sat.coerceAtLeast(0.15f), value.coerceAtLeast(0.20f)) } }
+                .pointerInput(slotKey) { detectDragGestures { ch, _ -> ch.consume(); emit((ch.position.x / size.width.coerceAtLeast(1)) * 360f, sat.coerceAtLeast(0.15f), value.coerceAtLeast(0.20f)) } }
         ) {
-            drawRect(brush = hueGradient)
-            val cx = ((hue / 360f) * size.width).coerceIn(10.dp.toPx(), (size.width - 10.dp.toPx()).coerceAtLeast(10.dp.toPx()))
-            val cy = size.height * 0.5f
-            drawCircle(
-                color = Color(AndroidColor.HSVToColor(0xFF, floatArrayOf(hue, 1f, 1f))),
-                radius = 9.dp.toPx(),
-                center = Offset(cx, cy)
-            )
-            drawCircle(
-                color = Color.White,
-                radius = 9.dp.toPx(),
-                center = Offset(cx, cy),
-                style = Stroke(width = 2.5.dp.toPx())
-            )
+            drawRect(hueBrush)
+            val pad = 10.dp.toPx()
+            val c = Offset(((hue / 360f) * size.width).coerceIn(pad, (size.width - pad).coerceAtLeast(pad)), size.height * 0.5f)
+            drawCircle(Color(AndroidColor.HSVToColor(0xFF, floatArrayOf(hue, 1f, 1f))), 8.5.dp.toPx(), c)
+            drawCircle(Color.White, 8.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 34.dp)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val isAuto = selectedColorArgb == null
+        Row(Modifier.fillMaxWidth().height(32.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val isAuto = selectedArgb == null
             Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (isAuto) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
-                    .border(
-                        width = if (isAuto) 1.5.dp else 1.dp,
-                        color = if (isAuto) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(999.dp)
-                    )
-                    .clickable { applyExternalColor(null) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            ) {
-                Text(
-                    text = "Auto",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isAuto) FontWeight.Bold else FontWeight.Medium
-                )
-            }
+                Modifier.height(28.dp).clip(RoundedCornerShape(999.dp)).background(if (isAuto) cs.primaryContainer else cs.surfaceContainerLow)
+                    .border(if (isAuto) 1.5.dp else 1.dp, if (isAuto) cs.primary else cs.outline.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                    .clickable { applyExternal(null) }.padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center
+            ) { Text("Auto", style = MaterialTheme.typography.labelSmall, fontWeight = if (isAuto) FontWeight.Bold else FontWeight.Medium) }
             presets.forEach { argb ->
-                val selected = selectedColorArgb == argb
+                val sel = selectedArgb == argb
                 Box(
-                    modifier = Modifier
-                        .size(if (selected) 28.dp else 24.dp)
-                        .clip(CircleShape)
-                        .background(Color(argb))
-                        .border(
-                            width = if (selected) 2.5.dp else 1.dp,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                            shape = CircleShape
-                        )
-                        .clickable { applyExternalColor(argb) }
+                    Modifier.size(28.dp).clip(CircleShape)
+                        .border(if (sel) 2.dp else 0.dp, if (sel) cs.primary else Color.Transparent, CircleShape).padding(2.dp)
+                        .clip(CircleShape).background(Color(argb)).border(1.dp, cs.outline.copy(alpha = 0.7f), CircleShape)
+                        .clickable { applyExternal(argb) }
                 )
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        selectedColorArgb?.let { Color(it) }
-                            ?: MaterialTheme.colorScheme.surfaceContainerLow
-                    )
-                    .border(1.25.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                Modifier.padding(top = 6.dp).size(40.dp).clip(RoundedCornerShape(12.dp))
+                    .background(selectedArgb?.let(::Color) ?: cs.surfaceContainerLow)
+                    .border(1.25.dp, cs.outline.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
             )
             OutlinedTextField(
                 value = hexText,
                 onValueChange = { input ->
                     val cleaned = input.uppercase(Locale.US).filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }.take(7)
                     hexText = cleaned
-                    parseHexColorOrNull(cleaned)?.let { applyExternalColor(it) }
+                    parseHex(cleaned)?.let(::applyExternal)
                 },
                 label = { Text("Hex (#RRGGBB)") },
                 placeholder = { Text("Auto") },
@@ -501,12 +225,5 @@ private fun HsvVisualColorPicker(
     }
 }
 
-private fun formatHexRgb(argb: Int): String =
-    String.format(Locale.US, "#%06X", argb and 0x00FFFFFF)
-
-private fun parseHexColorOrNull(raw: String): Int? {
-    val clean = raw.removePrefix("#")
-    if (clean.length != 6) return null
-    val rgb = clean.toIntOrNull(16) ?: return null
-    return (0xFF shl 24) or rgb
-}
+private fun formatHex(argb: Int): String = String.format(Locale.US, "#%06X", argb and 0x00FFFFFF)
+private fun parseHex(raw: String): Int? = raw.removePrefix("#").takeIf { it.length == 6 }?.toIntOrNull(16)?.let { (0xFF shl 24) or it }
