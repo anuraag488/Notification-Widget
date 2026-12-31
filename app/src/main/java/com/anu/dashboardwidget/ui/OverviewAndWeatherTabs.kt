@@ -432,20 +432,20 @@ private fun PreviewNotificationCard(
         else {
             data class SampleMsg(val sender: String, val text: String, val time: String, val isSelf: Boolean)
             val sample = listOf(
-                SampleMsg("Dev", "Packed the tent and snacks", "11:41", false),
-                SampleMsg("Riya", "Are we still leaving at 7 AM?", "11:42", false),
-                SampleMsg("Riya", "I'll bring coffee for everyone", "11:43", false),
+                SampleMsg("Riya", "Are we still leaving at 7 AM?", "11:41", false),
+                SampleMsg("Riya", "I'll bring coffee for everyone", "11:42", false),
+                SampleMsg("Dev", "Packed the tent and snacks", "11:44", false),
                 SampleMsg("You", "Yep, see you both at the gate!", "11:45", true)
             )
             val filtered = if (settings.hideSelfMessages) sample.filterNot { it.isSelf } else sample
             val slice = if (fullText) filtered else filtered.takeLast(3)
-            val keys = slice.map { "${it.isSelf}:${it.sender.lowercase()}" }
             buildAnnotatedString {
+                var lastKey: String? = null
                 slice.forEachIndexed { idx, m ->
-                    val sameAsPrev = idx > 0 && keys[idx] == keys[idx - 1]
-                    val sameAsNext = idx < slice.lastIndex && keys[idx] == keys[idx + 1]
-                    if (idx > 0) append(if (sameAsPrev) "\n" else "\n\n")
-                    if (!sameAsPrev) {
+                    val key = "${m.isSelf}:${m.sender}"
+                    val same = idx > 0 && key == lastKey
+                    if (idx > 0) append("\n\n")
+                    if (!same) {
                         val sColor = if (m.isSelf) metaColor else Color(WidgetTextStyler.senderColorForName(m.sender, isLight))
                         withStyle(
                             SpanStyle(
@@ -454,7 +454,7 @@ private fun PreviewNotificationCard(
                                 fontStyle = if (m.isSelf) FontStyle.Italic else FontStyle.Normal
                             )
                         ) {
-                            append(if (sameAsNext) "${m.sender}:\n" else "${m.sender}: ")
+                            append("${m.sender}: ")
                         }
                     }
                     append(m.text)
@@ -463,6 +463,7 @@ private fun PreviewNotificationCard(
                             append("  ${m.time}")
                         }
                     }
+                    lastKey = key
                 }
             }
         }
