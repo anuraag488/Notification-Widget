@@ -29,7 +29,10 @@ import com.anu.dashboardwidget.data.NotificationRuleEngine
 import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.ActiveNotificationItem
+import com.anu.dashboardwidget.model.MediaControlsInfo
+import com.anu.dashboardwidget.model.MediaCustomActionItem
 import com.anu.dashboardwidget.model.MediaProgressInfo
+import com.anu.dashboardwidget.model.NotificationActionItem
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import java.util.Collections
@@ -77,6 +80,7 @@ private data class ActiveMediaSessionHandle(
 )
 
 private class CachedColorBox(val colorArgb: Int?)
+private class CachedMediaIconBox(val loaded: LoadedActionIcon?)
 
 class DashboardNotificationListenerService : NotificationListenerService() {
 
@@ -85,6 +89,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
     private val appLabelCache = LruCache<String, String>(96)
     private val appIconCache = LruCache<String, Bitmap>(64)
     private val iconColorCache = LruCache<String, CachedColorBox>(96)
+    private val mediaCustomIconCache = LruCache<String, CachedMediaIconBox>(48)
 
     // Lightweight metadata for all active notifications (avoids pinning full StatusBarNotification bitmaps in RAM)
     private val activeMetaByKey = LinkedHashMap<String, GroupEntryMeta>()
@@ -223,6 +228,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         synchronized(cacheLock) {
             appIconCache.evictAll()
             iconColorCache.evictAll()
+            mediaCustomIconCache.evictAll()
         }
         if (NotificationHub.notifications.value.isNotEmpty()) {
             NotificationHub.publish(emptyList())
@@ -369,6 +375,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             appLabelCache.evictAll()
             appIconCache.evictAll()
             iconColorCache.evictAll()
+            mediaCustomIconCache.evictAll()
         }
     }
 
@@ -380,6 +387,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         synchronized(cacheLock) {
             appIconCache.evictAll()
             iconColorCache.evictAll()
+            mediaCustomIconCache.evictAll()
         }
         postSyncTask {
             if (!isProcessingNeeded()) {
@@ -395,6 +403,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     it.bigPictureBitmap != null ||
                     it.accentColorArgb != null ||
                     it.mediaProgress != null ||
+                    it.mediaControls != null ||
                     it.progress != null ||
                     it.chronometer != null ||
                     it.contentView != null ||
@@ -414,6 +423,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                             progress = null,
                             chronometer = null,
                             mediaProgress = null,
+                            mediaControls = null,
                             contentView = null,
                             actions = lightActions
                         )
@@ -447,11 +457,29 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         val handle = mediaSessions[key] ?: return false
         return runCatching {
             val controls = handle.controller.transportControls
+            val pb = handle.controller.playbackState
+            val flags = pb?.actions ?: 0L
             when (command) {
-                MediaTransportCommand.PREVIOUS -> controls.skipToPrevious()
-                MediaTransportCommand.NEXT -> controls.skipToNext()
+                MediaTransportCommand.PREVIOUS -> {
+                    if ((flags and PlaybackState.ACTION_SKIP_TO_PREVIOUS) == 0L &&
+                        (flags and PlaybackState.ACTION_REWIND) != 0L
+                    ) {
+                        controls.rewind()
+                    } else {
+                        controls.skipToPrevious()
+                    }
+                }
+                MediaTransportCommand.NEXT -> {
+                    if ((flags and PlaybackState.ACTION_SKIP_TO_NEXT) == 0L &&
+                        (flags and PlaybackState.ACTION_FAST_FORWARD) != 0L
+                    ) {
+                        controls.fastForward()
+                    } else {
+                        controls.skipToNext()
+                    }
+                }
                 MediaTransportCommand.PLAY_PAUSE -> {
-                    val state = handle.controller.playbackState?.state
+                    val state = pb?.state
                     if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) {
                         controls.pause()
                     } else {
@@ -459,6 +487,16 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     }
                 }
             }
+            scheduleMediaKeyUpdate(key, 150L)
+            true
+        }.getOrDefault(false)
+    }
+
+    internal fun performMediaCustomAction(key: String, actionId: String): Boolean {
+        val handle = mediaSessions[key] ?: return false
+        return runCatching {
+            val custom = handle.controller.playbackState?.customActions?.firstOrNull { it.action == actionId }
+            handle.controller.transportControls.sendCustomAction(actionId, custom?.extras)
             scheduleMediaKeyUpdate(key, 150L)
             true
         }.getOrDefault(false)
@@ -868,18 +906,21 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             val rawSbn = retainedSbnByKey[key] ?: return@forEach
             if (!existing.item.isMedia) return@forEach
             val updatedProgress = extractMediaProgress(key, rawSbn.notification?.extras)
+            val updatedControls = extractMediaControls(key, rawSbn.packageName, existing.item.actions)
             val controllerMeta = mediaSessions[key]?.controller?.metadata
             val metaTitle = controllerMeta?.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
             val metaArtist = controllerMeta?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.trim().orEmpty()
             val nextTitle = metaTitle.ifEmpty { existing.item.title }
             val nextText = metaArtist.ifEmpty { existing.item.text }
             val metadataChanged = nextTitle != existing.item.title || nextText != existing.item.text
-            if (metadataChanged || hasSignificantMediaChange(existing.item.mediaProgress, updatedProgress)) {
+            val controlsChanged = hasSignificantMediaControlsChange(existing.item.mediaControls, updatedControls)
+            if (metadataChanged || controlsChanged || hasSignificantMediaChange(existing.item.mediaProgress, updatedProgress)) {
                 parsedByKey[key] = existing.copy(
                     item = existing.item.copy(
                         title = nextTitle,
                         text = nextText,
-                        mediaProgress = updatedProgress
+                        mediaProgress = updatedProgress,
+                        mediaControls = updatedControls
                     )
                 )
                 changed = true
@@ -920,6 +961,26 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         }
         if (!new.isTimeBased) return old.positionMs != new.positionMs
         return abs(new.positionMs - old.positionMs) >= MEDIA_POSITION_REDRAW_THRESHOLD_MS
+    }
+
+    private fun hasSignificantMediaControlsChange(old: MediaControlsInfo?, new: MediaControlsInfo?): Boolean {
+        if (old == null || new == null) return old != new
+        if (old.showPrev != new.showPrev ||
+            old.prevIsRewind != new.prevIsRewind ||
+            old.showPlayPause != new.showPlayPause ||
+            old.showNext != new.showNext ||
+            old.nextIsFastForward != new.nextIsFastForward ||
+            old.usesPlaybackState != new.usesPlaybackState ||
+            old.customActions.size != new.customActions.size
+        ) {
+            return true
+        }
+        for (i in old.customActions.indices) {
+            val a = old.customActions[i]
+            val b = new.customActions[i]
+            if (a.actionId != b.actionId || a.title != b.title || a.iconResId != b.iconResId) return true
+        }
+        return false
     }
 
     private fun parseSingle(
@@ -1198,7 +1259,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         }
 
         val loadActionIconsForRow = isMedia || (loadStandardActionIcons && (extractedContentView == null || extractedContentView.isDecorated))
-        val actions = if (willRenderOnWidget && loadActionIconsForRow && lightActions.isNotEmpty()) {
+        val actions = if (willRenderOnWidget && loadActionIconsForRow && !notif.actions.isNullOrEmpty()) {
             NotificationContentExtractor.extractActions(
                 context = applicationContext,
                 notif = notif,
@@ -1208,6 +1269,11 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             )
         } else {
             lightActions
+        }
+        val mediaControls = if (willRenderOnWidget && isMedia) {
+            extractMediaControls(sbn.key, sbn.packageName, actions)
+        } else {
+            null
         }
         val iconBmp = if (willRenderOnWidget) getCachedAppIconBitmap(sbn.packageName) else null
 
@@ -1254,6 +1320,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             progress = progress,
             chronometer = chronometer,
             mediaProgress = mediaProgress,
+            mediaControls = mediaControls,
             callInfo = callInfo,
             actions = actions,
             isRulePinned = pinned,
@@ -1326,6 +1393,86 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             }
         }
         return null
+    }
+
+    private fun extractMediaControls(
+        sbnKey: String,
+        sourcePkg: String,
+        notifActions: List<NotificationActionItem>
+    ): MediaControlsInfo {
+        val handle = mediaSessions[sbnKey]
+        val pb = handle?.let { runCatching { it.controller.playbackState }.getOrNull() }
+        if (pb != null && (pb.actions != 0L || !pb.customActions.isNullOrEmpty())) {
+            val flags = pb.actions
+            val canSkipPrev = (flags and PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0L
+            val canRewind = (flags and PlaybackState.ACTION_REWIND) != 0L
+            val canSkipNext = (flags and PlaybackState.ACTION_SKIP_TO_NEXT) != 0L
+            val canFastForward = (flags and PlaybackState.ACTION_FAST_FORWARD) != 0L
+            val canPlayPause = (flags and (PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE)) != 0L ||
+                pb.state == PlaybackState.STATE_PLAYING ||
+                pb.state == PlaybackState.STATE_PAUSED ||
+                pb.state == PlaybackState.STATE_BUFFERING
+
+            val rawCustom = pb.customActions.orEmpty()
+            val customItems = ArrayList<MediaCustomActionItem>(rawCustom.size)
+            for (ca in rawCustom) {
+                val id = ca.action?.trim().orEmpty()
+                if (id.isEmpty()) continue
+                val title = ca.name?.toString()?.trim().orEmpty()
+                if (NotificationContentExtractor.isMediaDismissOrStopTitle(title)) continue
+                val loadedIcon = getCachedMediaCustomIcon(sourcePkg, ca.icon)
+                customItems.add(
+                    MediaCustomActionItem(
+                        actionId = id,
+                        title = title,
+                        iconResId = ca.icon,
+                        iconBitmap = loadedIcon?.bitmap,
+                        iconIsMonochrome = loadedIcon?.isMonochrome ?: true
+                    )
+                )
+            }
+
+            return MediaControlsInfo(
+                showPrev = canSkipPrev || canRewind,
+                prevIsRewind = !canSkipPrev && canRewind,
+                showPlayPause = canPlayPause,
+                showNext = canSkipNext || canFastForward,
+                nextIsFastForward = !canSkipNext && canFastForward,
+                customActions = customItems,
+                usesPlaybackState = true
+            )
+        }
+
+        val hasSkipPrev = notifActions.any { NotificationContentExtractor.isMediaSkipPrevTitle(it.title) }
+        val hasRewind = notifActions.any { NotificationContentExtractor.isMediaRewindTitle(it.title) }
+        val hasPlayPause = notifActions.any { NotificationContentExtractor.isMediaPlayPauseTitle(it.title) } || handle != null
+        val hasSkipNext = notifActions.any { NotificationContentExtractor.isMediaSkipNextTitle(it.title) }
+        val hasFastForward = notifActions.any { NotificationContentExtractor.isMediaFastForwardTitle(it.title) }
+        return MediaControlsInfo(
+            showPrev = hasSkipPrev || hasRewind,
+            prevIsRewind = !hasSkipPrev && hasRewind,
+            showPlayPause = hasPlayPause,
+            showNext = hasSkipNext || hasFastForward,
+            nextIsFastForward = !hasSkipNext && hasFastForward,
+            customActions = emptyList(),
+            usesPlaybackState = false
+        )
+    }
+
+    private fun getCachedMediaCustomIcon(pkg: String, resId: Int): LoadedActionIcon? {
+        if (resId == 0 || pkg.isBlank()) return null
+        val cacheKey = "$pkg:$resId"
+        synchronized(cacheLock) {
+            mediaCustomIconCache.get(cacheKey)?.let { box ->
+                val bmp = box.loaded?.bitmap
+                if (bmp == null || !bmp.isRecycled) return box.loaded
+            }
+        }
+        val loaded = NotificationContentExtractor.loadAppDrawableIcon(applicationContext, pkg, resId)
+        synchronized(cacheLock) {
+            mediaCustomIconCache.put(cacheKey, CachedMediaIconBox(loaded))
+        }
+        return loaded
     }
 
     private fun ensureMediaSessionHandle(sbnKey: String, token: MediaSession.Token): ActiveMediaSessionHandle? {

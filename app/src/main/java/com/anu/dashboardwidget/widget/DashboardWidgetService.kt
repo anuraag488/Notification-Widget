@@ -25,6 +25,7 @@ import com.anu.dashboardwidget.model.WeatherSnapshot
 import com.anu.dashboardwidget.model.WeatherUiState
 import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.service.NotificationContentViews
+import com.anu.dashboardwidget.service.NotificationContentExtractor
 import com.anu.dashboardwidget.service.NotificationHub
 import java.util.IdentityHashMap
 import kotlin.math.roundToInt
@@ -364,22 +365,20 @@ internal object WidgetRowBuilder {
         if (canDismiss) {
             val activePill = if (isLeft) R.id.row_quick_pill_left else R.id.row_quick_pill_right
             val activePillBg = if (isLeft) R.id.row_quick_pill_left_bg else R.id.row_quick_pill_right_bg
+            val activePillBorder = if (isLeft) R.id.row_quick_pill_left_border else R.id.row_quick_pill_right_border
             val inactivePill = if (isLeft) R.id.row_quick_pill_right else R.id.row_quick_pill_left
             val activeSnooze = if (isLeft) R.id.row_btn_snooze_left else R.id.row_btn_snooze_right
             val activeDismiss = if (isLeft) R.id.row_btn_dismiss_left else R.id.row_btn_dismiss_right
 
             rv.setViewVisibility(inactivePill, View.GONE)
             rv.setViewVisibility(activePill, View.VISIBLE)
-            WidgetCardDrawables.applyTintedShape(
-                rv = rv,
-                viewId = activePillBg,
-                radiusDp = settings.notifQuickPillCornerRadiusDp,
-                mode = mode,
-                isLight = isLight,
-                lightColor = 0xFF0F172A.toInt(),
-                darkColor = Color.WHITE,
-                alpha = 0x20
-            )
+            rv.setImageViewResource(activePillBg, WidgetCardDrawables.bottomBarSolid(settings.notifQuickPillCornerRadiusDp))
+            WidgetThemeColor.setColorFilter(rv, activePillBg, mode, isLight, 0xFF0F172A.toInt(), Color.WHITE)
+            rv.setInt(activePillBg, "setImageAlpha", if (isLight) 0x1E else 0x26)
+
+            rv.setImageViewResource(activePillBorder, WidgetCardDrawables.bottomBarBorder(settings.notifQuickPillCornerRadiusDp))
+            WidgetThemeColor.setColorFilter(rv, activePillBorder, mode, isLight, 0xFF0F172A.toInt(), Color.WHITE)
+            rv.setInt(activePillBorder, "setImageAlpha", if (isLight) 0x22 else 0x2C)
 
             if (showSnooze) {
                 rv.setViewVisibility(activeSnooze, View.VISIBLE)
@@ -546,76 +545,160 @@ internal object WidgetRowBuilder {
             }
         }
 
-        // Media Playback Controls Bar: 100% ICON-ONLY buttons
+        // Media Playback Controls Bar: 100% ICON-ONLY buttons driven by PlaybackState + filtered actions
         if (item.isMedia && settings.showNotificationActions) {
-            val isPlaying = mediaProg?.isPlaying == true
+            val controls = item.mediaControls
+            val showPrev = controls?.showPrev ?: item.actions.any {
+                NotificationContentExtractor.isMediaSkipPrevTitle(it.title) || NotificationContentExtractor.isMediaRewindTitle(it.title)
+            }
+            val prevIsRewind = controls?.prevIsRewind ?: false
+            val showPlayPause = controls?.showPlayPause ?: (
+                mediaProg?.hasMediaController == true ||
+                    item.actions.any { NotificationContentExtractor.isMediaPlayPauseTitle(it.title) }
+                )
+            val showNext = controls?.showNext ?: item.actions.any {
+                NotificationContentExtractor.isMediaSkipNextTitle(it.title) || NotificationContentExtractor.isMediaFastForwardTitle(it.title)
+            }
+            val nextIsFastForward = controls?.nextIsFastForward ?: false
+
+            val isPlaying = when {
+                mediaProg?.hasMediaController == true -> mediaProg.isPlaying
+                else -> item.actions.any { it.title.contains("pause", true) }
+            }
             val mediaBtnDp = settings.mediaControlIconSizeDp.toFloat()
             val playBtnDp = (settings.mediaControlIconSizeDp + 4).coerceIn(24, 48).toFloat()
 
-            rv.setViewVisibility(R.id.row_media_controls_bar, View.VISIBLE)
-            rv.setInt(R.id.row_media_prev, "setBackgroundResource", pillBg)
-            rv.setInt(R.id.row_media_play_pause, "setBackgroundResource", pillBg)
-            rv.setInt(R.id.row_media_next, "setBackgroundResource", pillBg)
-
-            WidgetThemeColor.setColorFilter(rv, R.id.row_media_prev, mode, isLight, lAction, dAction)
-            rv.setImageViewResource(R.id.row_media_play_pause, if (isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play)
-            WidgetThemeColor.setColorFilter(rv, R.id.row_media_play_pause, mode, isLight, lAction, dAction)
-            WidgetThemeColor.setColorFilter(rv, R.id.row_media_next, mode, isLight, lAction, dAction)
-
-            WidgetScaleHelper.setSquareDp(rv, R.id.row_media_prev, mediaBtnDp)
-            WidgetScaleHelper.setSquareDp(rv, R.id.row_media_play_pause, playBtnDp)
-            WidgetScaleHelper.setSquareDp(rv, R.id.row_media_next, mediaBtnDp)
-
-            rv.setOnClickFillInIntent(R.id.row_media_prev, Intent().apply {
-                action = DashboardWidgetProvider.ACTION_MEDIA_PREV
-                putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-            })
-            rv.setOnClickFillInIntent(R.id.row_media_play_pause, Intent().apply {
-                action = DashboardWidgetProvider.ACTION_MEDIA_PLAY_PAUSE
-                putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-            })
-            rv.setOnClickFillInIntent(R.id.row_media_next, Intent().apply {
-                action = DashboardWidgetProvider.ACTION_MEDIA_NEXT
-                putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-            })
-
-            val extraMediaIndices = item.actions.indices.filter { idx ->
-                val act = item.actions[idx]
-                !act.hasRemoteInput &&
-                    !act.title.contains("play", true) &&
-                    !act.title.contains("pause", true) &&
-                    !act.title.contains("next", true) &&
-                    !act.title.contains("prev", true) &&
-                    !act.title.contains("skip", true)
+            // Extra slots: prefer PlaybackState.customActions (Android 13+ standard), else fall back to non-transport notif.actions
+            val customActions = controls?.customActions.orEmpty().filter { ca ->
+                ca.iconBitmap != null || resolveFallbackMediaIconResOrNull(ca.title) != null
             }.take(2)
 
-            val extraSlots = intArrayOf(R.id.row_media_extra_1, R.id.row_media_extra_2)
-            for (slot in extraSlots.indices) {
-                val actIdx = extraMediaIndices.getOrNull(slot)
-                if (actIdx != null) {
-                    val act = item.actions[actIdx]
-                    rv.setViewVisibility(extraSlots[slot], View.VISIBLE)
-                    rv.setInt(extraSlots[slot], "setBackgroundResource", pillBg)
-                    val actBmp = if (budget != null) budget.tryTake(act.iconBitmap) else act.iconBitmap
-                    if (actBmp != null) {
-                        rv.setImageViewBitmap(extraSlots[slot], actBmp)
-                        if (act.iconIsMonochrome) {
-                            WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
-                        } else {
-                            WidgetThemeColor.clearColorFilter(rv, extraSlots[slot])
-                        }
-                    } else {
-                        rv.setImageViewResource(extraSlots[slot], resolveFallbackMediaIconRes(act.title))
-                        WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
-                    }
-                    WidgetScaleHelper.setSquareDp(rv, extraSlots[slot], mediaBtnDp)
-                    rv.setOnClickFillInIntent(extraSlots[slot], Intent().apply {
-                        action = DashboardWidgetProvider.ACTION_TRIGGER_NOTIF_ACTION
+            val fallbackNotifExtraIndices = if (customActions.isEmpty()) {
+                item.actions.indices.filter { idx ->
+                    val act = item.actions[idx]
+                    val t = act.title
+                    !act.hasRemoteInput &&
+                        !NotificationContentExtractor.isMediaPlayPauseTitle(t) &&
+                        !NotificationContentExtractor.isMediaSkipPrevTitle(t) &&
+                        !NotificationContentExtractor.isMediaSkipNextTitle(t) &&
+                        !NotificationContentExtractor.isMediaDismissOrStopTitle(t) &&
+                        !(prevIsRewind && NotificationContentExtractor.isMediaRewindTitle(t)) &&
+                        !(nextIsFastForward && NotificationContentExtractor.isMediaFastForwardTitle(t)) &&
+                        (act.iconBitmap != null || resolveFallbackMediaIconResOrNull(t) != null)
+                }.take(2)
+            } else {
+                emptyList()
+            }
+
+            val hasAnyMediaControl = showPrev || showPlayPause || showNext ||
+                customActions.isNotEmpty() || fallbackNotifExtraIndices.isNotEmpty()
+
+            if (!hasAnyMediaControl) {
+                rv.setViewVisibility(R.id.row_media_controls_bar, View.GONE)
+            } else {
+                rv.setViewVisibility(R.id.row_media_controls_bar, View.VISIBLE)
+
+                if (showPrev) {
+                    rv.setViewVisibility(R.id.row_media_prev, View.VISIBLE)
+                    rv.setInt(R.id.row_media_prev, "setBackgroundResource", pillBg)
+                    rv.setImageViewResource(
+                        R.id.row_media_prev,
+                        if (prevIsRewind) R.drawable.ic_media_replay else R.drawable.ic_media_prev
+                    )
+                    WidgetThemeColor.setColorFilter(rv, R.id.row_media_prev, mode, isLight, lAction, dAction)
+                    WidgetScaleHelper.setSquareDp(rv, R.id.row_media_prev, mediaBtnDp)
+                    rv.setOnClickFillInIntent(R.id.row_media_prev, Intent().apply {
+                        action = DashboardWidgetProvider.ACTION_MEDIA_PREV
                         putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-                        putExtra(DashboardWidgetProvider.EXTRA_ACTION_INDEX, actIdx)
                     })
                 } else {
-                    rv.setViewVisibility(extraSlots[slot], View.GONE)
+                    rv.setViewVisibility(R.id.row_media_prev, View.GONE)
+                }
+
+                if (showPlayPause) {
+                    rv.setViewVisibility(R.id.row_media_play_pause, View.VISIBLE)
+                    rv.setInt(R.id.row_media_play_pause, "setBackgroundResource", pillBg)
+                    rv.setImageViewResource(
+                        R.id.row_media_play_pause,
+                        if (isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play
+                    )
+                    WidgetThemeColor.setColorFilter(rv, R.id.row_media_play_pause, mode, isLight, lAction, dAction)
+                    WidgetScaleHelper.setSquareDp(rv, R.id.row_media_play_pause, playBtnDp)
+                    rv.setOnClickFillInIntent(R.id.row_media_play_pause, Intent().apply {
+                        action = DashboardWidgetProvider.ACTION_MEDIA_PLAY_PAUSE
+                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                    })
+                } else {
+                    rv.setViewVisibility(R.id.row_media_play_pause, View.GONE)
+                }
+
+                if (showNext) {
+                    rv.setViewVisibility(R.id.row_media_next, View.VISIBLE)
+                    rv.setInt(R.id.row_media_next, "setBackgroundResource", pillBg)
+                    rv.setImageViewResource(
+                        R.id.row_media_next,
+                        if (nextIsFastForward) R.drawable.ic_media_forward else R.drawable.ic_media_next
+                    )
+                    WidgetThemeColor.setColorFilter(rv, R.id.row_media_next, mode, isLight, lAction, dAction)
+                    WidgetScaleHelper.setSquareDp(rv, R.id.row_media_next, mediaBtnDp)
+                    rv.setOnClickFillInIntent(R.id.row_media_next, Intent().apply {
+                        action = DashboardWidgetProvider.ACTION_MEDIA_NEXT
+                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                    })
+                } else {
+                    rv.setViewVisibility(R.id.row_media_next, View.GONE)
+                }
+
+                val extraSlots = intArrayOf(R.id.row_media_extra_1, R.id.row_media_extra_2)
+                for (slot in extraSlots.indices) {
+                    val customAct = customActions.getOrNull(slot)
+                    val notifActIdx = if (customAct == null) fallbackNotifExtraIndices.getOrNull(slot) else null
+                    if (customAct != null) {
+                        rv.setViewVisibility(extraSlots[slot], View.VISIBLE)
+                        rv.setInt(extraSlots[slot], "setBackgroundResource", pillBg)
+                        val actBmp = if (budget != null) budget.tryTake(customAct.iconBitmap) else customAct.iconBitmap
+                        if (actBmp != null) {
+                            rv.setImageViewBitmap(extraSlots[slot], actBmp)
+                            if (customAct.iconIsMonochrome) {
+                                WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
+                            } else {
+                                WidgetThemeColor.clearColorFilter(rv, extraSlots[slot])
+                            }
+                        } else {
+                            rv.setImageViewResource(extraSlots[slot], resolveFallbackMediaIconResOrNull(customAct.title) ?: R.drawable.ic_media_more)
+                            WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
+                        }
+                        WidgetScaleHelper.setSquareDp(rv, extraSlots[slot], mediaBtnDp)
+                        rv.setOnClickFillInIntent(extraSlots[slot], Intent().apply {
+                            action = DashboardWidgetProvider.ACTION_MEDIA_CUSTOM_ACTION
+                            putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                            putExtra(DashboardWidgetProvider.EXTRA_MEDIA_CUSTOM_ACTION_ID, customAct.actionId)
+                        })
+                    } else if (notifActIdx != null) {
+                        val act = item.actions[notifActIdx]
+                        rv.setViewVisibility(extraSlots[slot], View.VISIBLE)
+                        rv.setInt(extraSlots[slot], "setBackgroundResource", pillBg)
+                        val actBmp = if (budget != null) budget.tryTake(act.iconBitmap) else act.iconBitmap
+                        if (actBmp != null) {
+                            rv.setImageViewBitmap(extraSlots[slot], actBmp)
+                            if (act.iconIsMonochrome) {
+                                WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
+                            } else {
+                                WidgetThemeColor.clearColorFilter(rv, extraSlots[slot])
+                            }
+                        } else {
+                            rv.setImageViewResource(extraSlots[slot], resolveFallbackMediaIconResOrNull(act.title) ?: R.drawable.ic_media_more)
+                            WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
+                        }
+                        WidgetScaleHelper.setSquareDp(rv, extraSlots[slot], mediaBtnDp)
+                        rv.setOnClickFillInIntent(extraSlots[slot], Intent().apply {
+                            action = DashboardWidgetProvider.ACTION_TRIGGER_NOTIF_ACTION
+                            putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                            putExtra(DashboardWidgetProvider.EXTRA_ACTION_INDEX, notifActIdx)
+                        })
+                    } else {
+                        rv.setViewVisibility(extraSlots[slot], View.GONE)
+                    }
                 }
             }
         } else {
@@ -758,20 +841,18 @@ internal object WidgetRowBuilder {
         return rv
     }
 
-    private fun resolveFallbackMediaIconRes(title: String): Int {
+    private fun resolveFallbackMediaIconResOrNull(title: String): Int? {
         val lower = title.lowercase()
         return when {
             lower.contains("like") || lower.contains("fav") || lower.contains("heart") || lower.contains("love") || lower.contains("thumb") ->
                 R.drawable.ic_media_favorite
             lower.contains("shuffle") -> R.drawable.ic_media_shuffle
             lower.contains("repeat") || lower.contains("loop") -> R.drawable.ic_media_repeat
-            lower.contains("rewind") || lower.contains("replay") || lower.contains("back") || lower.contains("-10") || lower.contains("-15") || lower.contains("-30") ->
+            lower.contains("rewind") || lower.contains("replay") || lower.contains("-10") || lower.contains("-15") || lower.contains("-30") ->
                 R.drawable.ic_media_replay
             lower.contains("forward") || lower.contains("+10") || lower.contains("+15") || lower.contains("+30") ->
                 R.drawable.ic_media_forward
-            lower.contains("close") || lower.contains("stop") || lower.contains("dismiss") ->
-                R.drawable.ic_close
-            else -> R.drawable.ic_media_more
+            else -> null
         }
     }
 

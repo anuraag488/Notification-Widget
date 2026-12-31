@@ -180,6 +180,13 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
                 if (!key.isNullOrBlank()) NotificationHub.sendMediaTransport(context, key, MediaTransportCommand.NEXT)
             }
+            ACTION_MEDIA_CUSTOM_ACTION -> {
+                val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
+                val actionId = intent.getStringExtra(EXTRA_MEDIA_CUSTOM_ACTION_ID)
+                if (!key.isNullOrBlank() && !actionId.isNullOrBlank()) {
+                    NotificationHub.sendMediaCustomAction(context, key, actionId)
+                }
+            }
             ACTION_CALL_ANSWER -> {
                 val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
                 if (!key.isNullOrBlank()) NotificationHub.triggerCallAction(context, key, CallActionKind.ANSWER)
@@ -222,6 +229,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         const val ACTION_MEDIA_PREV = "com.anu.dashboardwidget.ACTION_MEDIA_PREV"
         const val ACTION_MEDIA_PLAY_PAUSE = "com.anu.dashboardwidget.ACTION_MEDIA_PLAY_PAUSE"
         const val ACTION_MEDIA_NEXT = "com.anu.dashboardwidget.ACTION_MEDIA_NEXT"
+        const val ACTION_MEDIA_CUSTOM_ACTION = "com.anu.dashboardwidget.ACTION_MEDIA_CUSTOM_ACTION"
         const val ACTION_CALL_ANSWER = "com.anu.dashboardwidget.ACTION_CALL_ANSWER"
         const val ACTION_CALL_DECLINE = "com.anu.dashboardwidget.ACTION_CALL_DECLINE"
         const val ACTION_CALL_HANGUP = "com.anu.dashboardwidget.ACTION_CALL_HANGUP"
@@ -229,6 +237,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         const val EXTRA_NOTIF_KEY = "extra_notif_key"
         const val EXTRA_PACKAGE_NAME = "extra_package_name"
         const val EXTRA_ACTION_INDEX = "extra_action_index"
+        const val EXTRA_MEDIA_CUSTOM_ACTION_ID = "extra_media_custom_action_id"
         const val EXTRA_EVENT_ID = "extra_event_id"
         const val EXTRA_EVENT_BEGIN = "extra_event_begin"
         const val EXTRA_EVENT_END = "extra_event_end"

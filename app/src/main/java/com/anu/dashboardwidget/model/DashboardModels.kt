@@ -730,6 +730,26 @@ data class MediaProgressInfo(
 }
 
 @Immutable
+data class MediaCustomActionItem(
+    val actionId: String,
+    val title: String,
+    val iconResId: Int = 0,
+    val iconBitmap: Bitmap? = null,
+    val iconIsMonochrome: Boolean = true
+)
+
+@Immutable
+data class MediaControlsInfo(
+    val showPrev: Boolean = false,
+    val prevIsRewind: Boolean = false,
+    val showPlayPause: Boolean = true,
+    val showNext: Boolean = false,
+    val nextIsFastForward: Boolean = false,
+    val customActions: List<MediaCustomActionItem> = emptyList(),
+    val usesPlaybackState: Boolean = false
+)
+
+@Immutable
 data class NotificationCallInfo(
     val isVideo: Boolean = false,
     val callerName: String? = null,
@@ -762,6 +782,7 @@ data class ActiveNotificationItem(
     val progress: NotificationProgressInfo? = null,
     val chronometer: NotificationChronometerInfo? = null,
     val mediaProgress: MediaProgressInfo? = null,
+    val mediaControls: MediaControlsInfo? = null,
     val callInfo: NotificationCallInfo? = null,
     val actions: List<NotificationActionItem> = emptyList(),
     val isRulePinned: Boolean = false,

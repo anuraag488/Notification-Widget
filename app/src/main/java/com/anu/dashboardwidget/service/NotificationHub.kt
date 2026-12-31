@@ -257,8 +257,8 @@ object NotificationHub {
         // Fallback: match notification action by title keywords
         val item = findNotificationByKey(key) ?: return
         val keywords = when (command) {
-            MediaTransportCommand.PREVIOUS -> listOf("prev", "back", "rewind")
-            MediaTransportCommand.PLAY_PAUSE -> listOf("pause", "play")
+            MediaTransportCommand.PREVIOUS -> listOf("prev", "back", "rewind", "replay")
+            MediaTransportCommand.PLAY_PAUSE -> listOf("pause", "play", "resume")
             MediaTransportCommand.NEXT -> listOf("next", "skip", "forward")
         }
         val idx = item.actions.indexOfFirst { act ->
@@ -269,6 +269,14 @@ object NotificationHub {
         } else {
             openNotification(context, key)
         }
+    }
+
+    fun sendMediaCustomAction(context: Context, key: String, actionId: String) {
+        val svc = activeService
+        if (svc != null && svc.performMediaCustomAction(key, actionId)) {
+            return
+        }
+        openNotification(context, key)
     }
 
     fun triggerCallAction(context: Context, key: String, kind: CallActionKind) {

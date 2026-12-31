@@ -82,6 +82,16 @@
                         android:src="@drawable/ic_snooze"
                         android:visibility="gone" />
                 </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/row_quick_pill_left_border"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clickable="false"
+                    android:contentDescription="@null"
+                    android:focusable="false"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_card_border_r24" />
             </FrameLayout>
 
             <ImageView
@@ -170,6 +180,16 @@
                         android:src="@drawable/ic_close"
                         android:visibility="gone" />
                 </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/row_quick_pill_right_border"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clickable="false"
+                    android:contentDescription="@null"
+                    android:focusable="false"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_card_border_r24" />
             </FrameLayout>
         </LinearLayout>
 
