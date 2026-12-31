@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.session.PlaybackState
 import android.os.Build
 import android.os.SystemClock
 import android.text.format.DateFormat
@@ -25,9 +26,9 @@ import com.anu.dashboardwidget.model.WeatherSnapshot
 import com.anu.dashboardwidget.model.WeatherUiState
 import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.service.NotificationContentViews
-import com.anu.dashboardwidget.service.NotificationContentExtractor
 import com.anu.dashboardwidget.service.NotificationHub
 import java.util.IdentityHashMap
+import java.util.Locale
 import kotlin.math.roundToInt
 
 class DashboardWidgetService : RemoteViewsService() {
@@ -545,162 +546,110 @@ internal object WidgetRowBuilder {
             }
         }
 
-        // Media Playback Controls Bar: 100% ICON-ONLY buttons driven by PlaybackState + filtered actions
+        // Media Playback Controls Bar: mirrors notification.actions in exact app order (same approach as anu-launcher)
         if (item.isMedia && settings.showNotificationActions) {
-            val controls = item.mediaControls
-            val showPrev = controls?.showPrev ?: item.actions.any {
-                NotificationContentExtractor.isMediaSkipPrevTitle(it.title) || NotificationContentExtractor.isMediaRewindTitle(it.title)
-            }
-            val prevIsRewind = controls?.prevIsRewind ?: false
-            val showPlayPause = controls?.showPlayPause ?: (
-                mediaProg?.hasMediaController == true ||
-                    item.actions.any { NotificationContentExtractor.isMediaPlayPauseTitle(it.title) }
-                )
-            val showNext = controls?.showNext ?: item.actions.any {
-                NotificationContentExtractor.isMediaSkipNextTitle(it.title) || NotificationContentExtractor.isMediaFastForwardTitle(it.title)
-            }
-            val nextIsFastForward = controls?.nextIsFastForward ?: false
-
-            val isPlaying = when {
-                mediaProg?.hasMediaController == true -> mediaProg.isPlaying
-                else -> item.actions.any { it.title.contains("pause", true) }
-            }
             val mediaBtnDp = settings.mediaControlIconSizeDp.toFloat()
             val playBtnDp = (settings.mediaControlIconSizeDp + 4).coerceIn(24, 48).toFloat()
-
-            // Extra slots: prefer PlaybackState.customActions (Android 13+ standard), else fall back to non-transport notif.actions
-            val customActions = controls?.customActions.orEmpty().filter { ca ->
-                ca.iconBitmap != null || resolveFallbackMediaIconResOrNull(ca.title) != null
-            }.take(2)
-
-            val fallbackNotifExtraIndices = if (customActions.isEmpty()) {
-                item.actions.indices.filter { idx ->
-                    val act = item.actions[idx]
-                    val t = act.title
-                    !act.hasRemoteInput &&
-                        !NotificationContentExtractor.isMediaPlayPauseTitle(t) &&
-                        !NotificationContentExtractor.isMediaSkipPrevTitle(t) &&
-                        !NotificationContentExtractor.isMediaSkipNextTitle(t) &&
-                        !NotificationContentExtractor.isMediaDismissOrStopTitle(t) &&
-                        !(prevIsRewind && NotificationContentExtractor.isMediaRewindTitle(t)) &&
-                        !(nextIsFastForward && NotificationContentExtractor.isMediaFastForwardTitle(t)) &&
-                        (act.iconBitmap != null || resolveFallbackMediaIconResOrNull(t) != null)
-                }.take(2)
-            } else {
-                emptyList()
+            val iconSlots = intArrayOf(
+                R.id.row_media_icon_0, R.id.row_media_icon_1, R.id.row_media_icon_2,
+                R.id.row_media_icon_3, R.id.row_media_icon_4, R.id.row_media_icon_5
+            )
+            val textSlots = intArrayOf(
+                R.id.row_media_text_0, R.id.row_media_text_1, R.id.row_media_text_2,
+                R.id.row_media_text_3, R.id.row_media_text_4, R.id.row_media_text_5
+            )
+            for (slot in iconSlots.indices) {
+                rv.setViewVisibility(iconSlots[slot], View.GONE)
+                rv.setViewVisibility(textSlots[slot], View.GONE)
             }
 
-            val hasAnyMediaControl = showPrev || showPlayPause || showNext ||
-                customActions.isNotEmpty() || fallbackNotifExtraIndices.isNotEmpty()
-
-            if (!hasAnyMediaControl) {
-                rv.setViewVisibility(R.id.row_media_controls_bar, View.GONE)
-            } else {
-                rv.setViewVisibility(R.id.row_media_controls_bar, View.VISIBLE)
-
-                if (showPrev) {
-                    rv.setViewVisibility(R.id.row_media_prev, View.VISIBLE)
-                    rv.setInt(R.id.row_media_prev, "setBackgroundResource", pillBg)
-                    rv.setImageViewResource(
-                        R.id.row_media_prev,
-                        if (prevIsRewind) R.drawable.ic_media_replay else R.drawable.ic_media_prev
-                    )
-                    WidgetThemeColor.setColorFilter(rv, R.id.row_media_prev, mode, isLight, lAction, dAction)
-                    WidgetScaleHelper.setSquareDp(rv, R.id.row_media_prev, mediaBtnDp)
-                    rv.setOnClickFillInIntent(R.id.row_media_prev, Intent().apply {
-                        action = DashboardWidgetProvider.ACTION_MEDIA_PREV
-                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-                    })
-                } else {
-                    rv.setViewVisibility(R.id.row_media_prev, View.GONE)
-                }
-
-                if (showPlayPause) {
-                    rv.setViewVisibility(R.id.row_media_play_pause, View.VISIBLE)
-                    rv.setInt(R.id.row_media_play_pause, "setBackgroundResource", pillBg)
-                    rv.setImageViewResource(
-                        R.id.row_media_play_pause,
-                        if (isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play
-                    )
-                    WidgetThemeColor.setColorFilter(rv, R.id.row_media_play_pause, mode, isLight, lAction, dAction)
-                    WidgetScaleHelper.setSquareDp(rv, R.id.row_media_play_pause, playBtnDp)
-                    rv.setOnClickFillInIntent(R.id.row_media_play_pause, Intent().apply {
-                        action = DashboardWidgetProvider.ACTION_MEDIA_PLAY_PAUSE
-                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-                    })
-                } else {
-                    rv.setViewVisibility(R.id.row_media_play_pause, View.GONE)
-                }
-
-                if (showNext) {
-                    rv.setViewVisibility(R.id.row_media_next, View.VISIBLE)
-                    rv.setInt(R.id.row_media_next, "setBackgroundResource", pillBg)
-                    rv.setImageViewResource(
-                        R.id.row_media_next,
-                        if (nextIsFastForward) R.drawable.ic_media_forward else R.drawable.ic_media_next
-                    )
-                    WidgetThemeColor.setColorFilter(rv, R.id.row_media_next, mode, isLight, lAction, dAction)
-                    WidgetScaleHelper.setSquareDp(rv, R.id.row_media_next, mediaBtnDp)
-                    rv.setOnClickFillInIntent(R.id.row_media_next, Intent().apply {
-                        action = DashboardWidgetProvider.ACTION_MEDIA_NEXT
-                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-                    })
-                } else {
-                    rv.setViewVisibility(R.id.row_media_next, View.GONE)
-                }
-
-                val extraSlots = intArrayOf(R.id.row_media_extra_1, R.id.row_media_extra_2)
-                for (slot in extraSlots.indices) {
-                    val customAct = customActions.getOrNull(slot)
-                    val notifActIdx = if (customAct == null) fallbackNotifExtraIndices.getOrNull(slot) else null
-                    if (customAct != null) {
-                        rv.setViewVisibility(extraSlots[slot], View.VISIBLE)
-                        rv.setInt(extraSlots[slot], "setBackgroundResource", pillBg)
-                        val actBmp = if (budget != null) budget.tryTake(customAct.iconBitmap) else customAct.iconBitmap
-                        if (actBmp != null) {
-                            rv.setImageViewBitmap(extraSlots[slot], actBmp)
-                            if (customAct.iconIsMonochrome) {
-                                WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
-                            } else {
-                                WidgetThemeColor.clearColorFilter(rv, extraSlots[slot])
-                            }
-                        } else {
-                            rv.setImageViewResource(extraSlots[slot], resolveFallbackMediaIconResOrNull(customAct.title) ?: R.drawable.ic_media_more)
-                            WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
-                        }
-                        WidgetScaleHelper.setSquareDp(rv, extraSlots[slot], mediaBtnDp)
-                        rv.setOnClickFillInIntent(extraSlots[slot], Intent().apply {
-                            action = DashboardWidgetProvider.ACTION_MEDIA_CUSTOM_ACTION
-                            putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-                            putExtra(DashboardWidgetProvider.EXTRA_MEDIA_CUSTOM_ACTION_ID, customAct.actionId)
-                        })
-                    } else if (notifActIdx != null) {
-                        val act = item.actions[notifActIdx]
-                        rv.setViewVisibility(extraSlots[slot], View.VISIBLE)
-                        rv.setInt(extraSlots[slot], "setBackgroundResource", pillBg)
-                        val actBmp = if (budget != null) budget.tryTake(act.iconBitmap) else act.iconBitmap
-                        if (actBmp != null) {
-                            rv.setImageViewBitmap(extraSlots[slot], actBmp)
-                            if (act.iconIsMonochrome) {
-                                WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
-                            } else {
-                                WidgetThemeColor.clearColorFilter(rv, extraSlots[slot])
-                            }
-                        } else {
-                            rv.setImageViewResource(extraSlots[slot], resolveFallbackMediaIconResOrNull(act.title) ?: R.drawable.ic_media_more)
-                            WidgetThemeColor.setColorFilter(rv, extraSlots[slot], mode, isLight, lAction, dAction)
-                        }
-                        WidgetScaleHelper.setSquareDp(rv, extraSlots[slot], mediaBtnDp)
-                        rv.setOnClickFillInIntent(extraSlots[slot], Intent().apply {
-                            action = DashboardWidgetProvider.ACTION_TRIGGER_NOTIF_ACTION
-                            putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
-                            putExtra(DashboardWidgetProvider.EXTRA_ACTION_INDEX, notifActIdx)
-                        })
+            var renderedCount = 0
+            if (item.actions.isNotEmpty()) {
+                val isPlaying = mediaProg?.isPlaying
+                val maxSlots = iconSlots.size
+                for (actIdx in item.actions.indices) {
+                    if (renderedCount >= maxSlots) break
+                    val act = item.actions[actIdx]
+                    val mapped = resolveMediaActionIcon(act.title, isPlaying)
+                    val actBmp = if (mapped == null) {
+                        if (budget != null) budget.tryTake(act.iconBitmap) else act.iconBitmap
                     } else {
-                        rv.setViewVisibility(extraSlots[slot], View.GONE)
+                        null
+                    }
+                    val fillIn = Intent().apply {
+                        action = DashboardWidgetProvider.ACTION_TRIGGER_NOTIF_ACTION
+                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                        putExtra(DashboardWidgetProvider.EXTRA_ACTION_INDEX, actIdx)
+                    }
+                    when {
+                        mapped != null -> {
+                            val (iconRes, isPrimary) = mapped
+                            val slotId = iconSlots[renderedCount]
+                            rv.setViewVisibility(slotId, View.VISIBLE)
+                            rv.setInt(slotId, "setBackgroundResource", pillBg)
+                            rv.setImageViewResource(slotId, iconRes)
+                            WidgetThemeColor.setColorFilter(rv, slotId, mode, isLight, lAction, dAction)
+                            WidgetScaleHelper.setSquareDp(rv, slotId, if (isPrimary) playBtnDp else mediaBtnDp)
+                            rv.setOnClickFillInIntent(slotId, fillIn)
+                            renderedCount++
+                        }
+                        actBmp != null -> {
+                            val slotId = iconSlots[renderedCount]
+                            rv.setViewVisibility(slotId, View.VISIBLE)
+                            rv.setInt(slotId, "setBackgroundResource", pillBg)
+                            rv.setImageViewBitmap(slotId, actBmp)
+                            if (act.iconIsMonochrome) {
+                                WidgetThemeColor.setColorFilter(rv, slotId, mode, isLight, lAction, dAction)
+                            } else {
+                                WidgetThemeColor.clearColorFilter(rv, slotId)
+                            }
+                            WidgetScaleHelper.setSquareDp(rv, slotId, mediaBtnDp)
+                            rv.setOnClickFillInIntent(slotId, fillIn)
+                            renderedCount++
+                        }
+                        act.title.isNotEmpty() -> {
+                            val slotId = textSlots[renderedCount]
+                            rv.setViewVisibility(slotId, View.VISIBLE)
+                            rv.setInt(slotId, "setBackgroundResource", pillBg)
+                            WidgetTextStyler.setText(rv, slotId, act.title, font, settings.notifActionStyle)
+                            WidgetThemeColor.setTextColor(rv, slotId, mode, isLight, lAction, dAction)
+                            WidgetScaleHelper.setTextSp(rv, slotId, actionSp)
+                            rv.setOnClickFillInIntent(slotId, fillIn)
+                            renderedCount++
+                        }
                     }
                 }
+            } else if (mediaProg?.hasMediaController == true) {
+                // Fallback only when a MediaSession posts zero Notification.actions
+                val flags = mediaProg.supportedActions
+                val fallbackButtons = buildList {
+                    if ((flags and PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0L) {
+                        add(Triple(R.drawable.ic_media_prev, false, DashboardWidgetProvider.ACTION_MEDIA_PREV))
+                    }
+                    val canPlayPause = flags == 0L || (flags and (PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE)) != 0L
+                    if (canPlayPause) {
+                        add(Triple(if (mediaProg.isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play, true, DashboardWidgetProvider.ACTION_MEDIA_PLAY_PAUSE))
+                    }
+                    if ((flags and PlaybackState.ACTION_SKIP_TO_NEXT) != 0L) {
+                        add(Triple(R.drawable.ic_media_next, false, DashboardWidgetProvider.ACTION_MEDIA_NEXT))
+                    }
+                }
+                fallbackButtons.forEach { (iconRes, isPrimary, broadcastAction) ->
+                    val slotId = iconSlots[renderedCount]
+                    rv.setViewVisibility(slotId, View.VISIBLE)
+                    rv.setInt(slotId, "setBackgroundResource", pillBg)
+                    rv.setImageViewResource(slotId, iconRes)
+                    WidgetThemeColor.setColorFilter(rv, slotId, mode, isLight, lAction, dAction)
+                    WidgetScaleHelper.setSquareDp(rv, slotId, if (isPrimary) playBtnDp else mediaBtnDp)
+                    rv.setOnClickFillInIntent(slotId, Intent().apply {
+                        action = broadcastAction
+                        putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
+                    })
+                    renderedCount++
+                }
             }
+
+            rv.setViewVisibility(R.id.row_media_controls_bar, if (renderedCount > 0) View.VISIBLE else View.GONE)
         } else {
             rv.setViewVisibility(R.id.row_media_controls_bar, View.GONE)
         }
@@ -841,17 +790,54 @@ internal object WidgetRowBuilder {
         return rv
     }
 
-    private fun resolveFallbackMediaIconResOrNull(title: String): Int? {
-        val lower = title.lowercase()
+    /**
+     * Maps common media player notification action labels to crisp Material vector icons (same as anu-launcher).
+     * Returns Pair(drawableRes, isPrimaryPlayPause) or null for custom app actions.
+     */
+    private fun resolveMediaActionIcon(title: String, isPlaying: Boolean?): Pair<Int, Boolean>? {
+        val norm = title.trim().lowercase(Locale.ROOT)
+        if (norm.isEmpty()) return null
         return when {
-            lower.contains("like") || lower.contains("fav") || lower.contains("heart") || lower.contains("love") || lower.contains("thumb") ->
-                R.drawable.ic_media_favorite
-            lower.contains("shuffle") -> R.drawable.ic_media_shuffle
-            lower.contains("repeat") || lower.contains("loop") -> R.drawable.ic_media_repeat
-            lower.contains("rewind") || lower.contains("replay") || lower.contains("-10") || lower.contains("-15") || lower.contains("-30") ->
-                R.drawable.ic_media_replay
-            lower.contains("forward") || lower.contains("+10") || lower.contains("+15") || lower.contains("+30") ->
-                R.drawable.ic_media_forward
+            norm.contains("play") && norm.contains("pause") -> {
+                val icon = if (isPlaying == true) R.drawable.ic_media_pause else R.drawable.ic_media_play
+                icon to true
+            }
+            norm.contains("rewind") ||
+                norm.contains("replay") ||
+                norm.contains("seek back") ||
+                norm.contains("backward") ||
+                norm.contains("back 10") ||
+                norm.contains("back 15") ||
+                norm.contains("back 30") ||
+                norm.contains("-10") ||
+                norm.contains("-15") ||
+                norm.contains("-30") -> R.drawable.ic_media_replay to false
+            norm.contains("fast forward") ||
+                norm.contains("fast-forward") ||
+                norm.contains("seek forward") ||
+                norm.contains("forward") ||
+                norm.contains("+10") ||
+                norm.contains("+15") ||
+                norm.contains("+30") -> R.drawable.ic_media_forward to false
+            norm.contains("previous") || norm == "prev" || norm.startsWith("prev ") || norm == "back" ->
+                R.drawable.ic_media_prev to false
+            norm.contains("next") || norm == "skip" ->
+                R.drawable.ic_media_next to false
+            norm.contains("pause") || norm.contains("suspend") ->
+                R.drawable.ic_media_pause to true
+            (norm == "play" || norm.startsWith("play ") || norm.contains("resume")) && !norm.contains("playlist") ->
+                R.drawable.ic_media_play to true
+            norm == "stop" || norm.startsWith("stop ") ->
+                R.drawable.ic_media_stop to false
+            norm.contains("shuffle") -> R.drawable.ic_media_shuffle to false
+            norm.contains("repeat") || norm.contains("loop") -> R.drawable.ic_media_repeat to false
+            (norm.contains("like") && !norm.contains("dislike")) ||
+                norm.contains("favorite") ||
+                norm.contains("favourite") ||
+                norm.contains("love") ||
+                norm.contains("heart") -> R.drawable.ic_media_favorite to false
+            norm == "close" || norm == "dismiss" || norm == "cancel" || norm == "exit" ->
+                R.drawable.ic_close to false
             else -> null
         }
     }

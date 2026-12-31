@@ -719,7 +719,8 @@ data class MediaProgressInfo(
     val updateTimeElapsedMs: Long = 0L,
     val isPlaying: Boolean = false,
     val isTimeBased: Boolean = true,
-    val hasMediaController: Boolean = false
+    val hasMediaController: Boolean = false,
+    val supportedActions: Long = 0L
 ) {
     fun currentPositionMs(nowElapsedMs: Long): Long {
         if (!isTimeBased || durationMs <= 0L) return positionMs.coerceAtLeast(0L)
@@ -728,26 +729,6 @@ data class MediaProgressInfo(
         return (positionMs + delta).coerceIn(0L, durationMs)
     }
 }
-
-@Immutable
-data class MediaCustomActionItem(
-    val actionId: String,
-    val title: String,
-    val iconResId: Int = 0,
-    val iconBitmap: Bitmap? = null,
-    val iconIsMonochrome: Boolean = true
-)
-
-@Immutable
-data class MediaControlsInfo(
-    val showPrev: Boolean = false,
-    val prevIsRewind: Boolean = false,
-    val showPlayPause: Boolean = true,
-    val showNext: Boolean = false,
-    val nextIsFastForward: Boolean = false,
-    val customActions: List<MediaCustomActionItem> = emptyList(),
-    val usesPlaybackState: Boolean = false
-)
 
 @Immutable
 data class NotificationCallInfo(
@@ -782,7 +763,6 @@ data class ActiveNotificationItem(
     val progress: NotificationProgressInfo? = null,
     val chronometer: NotificationChronometerInfo? = null,
     val mediaProgress: MediaProgressInfo? = null,
-    val mediaControls: MediaControlsInfo? = null,
     val callInfo: NotificationCallInfo? = null,
     val actions: List<NotificationActionItem> = emptyList(),
     val isRulePinned: Boolean = false,

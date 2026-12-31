@@ -39,11 +39,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-internal data class LoadedActionIcon(
-    val bitmap: Bitmap,
-    val isMonochrome: Boolean
-)
-
 internal data class ParsedConversation(
     val messages: List<NotificationMessageItem>,
     val isGroup: Boolean,
@@ -440,10 +435,15 @@ internal object NotificationContentExtractor {
             var iconBmp: Bitmap? = null
             var isMonochrome = true
             if (loadActionIcons) {
-                val loaded = act.getIcon()?.let { loadActionIcon(context, it, sourcePkg, maxDimPx) }
-                if (loaded != null) {
-                    iconBmp = loaded.bitmap
-                    isMonochrome = loaded.isMonochrome
+                val decoded = act.getIcon()?.let { loadActionIconBitmap(context, it, sourcePkg, maxDimPx) }
+                if (decoded != null) {
+                    val analysis = inspectActionIconBitmap(decoded)
+                    if (analysis.hasVisiblePixels) {
+                        iconBmp = decoded
+                        isMonochrome = analysis.isMonochrome
+                    } else if (!decoded.isRecycled) {
+                        decoded.recycle()
+                    }
                 }
             }
             if (title.isEmpty() && remoteInputs.isEmpty() && iconBmp == null) continue
@@ -518,7 +518,7 @@ internal object NotificationContentExtractor {
         }
 
         // Preserve any icon with intentional color (single-hue brand/semantic colors or multi-color) untinted.
-        val hasColor = coloredCount >= (visibleCount * 0.04f).toInt().coerceAtLeast(3)
+        val hasColor = coloredCount >= (visibleCount * 0.08f).toInt().coerceAtLeast(3)
         if (hasColor) {
             return ActionIconAnalysis(hasVisiblePixels = true, isMonochrome = false)
         }
@@ -770,116 +770,41 @@ internal object NotificationContentExtractor {
         }
     }
 
-    fun loadAppDrawableIcon(
-        context: Context,
-        sourcePkg: String,
-        resId: Int,
-        maxDimPx: Int = MAX_MEDIA_ACTION_ICON_PX
-    ): LoadedActionIcon? {
-        if (resId == 0 || sourcePkg.isBlank()) return null
-        val drawable = loadPackageResourceDrawable(context, sourcePkg, resId) ?: return null
-        val bmp = drawableToBitmapPreservingAspect(drawable, maxDimPx, allowRgb565 = false) ?: return null
-        val analysis = inspectActionIconBitmap(bmp)
-        return if (analysis.hasVisiblePixels) {
-            LoadedActionIcon(bmp, analysis.isMonochrome)
-        } else {
-            if (!bmp.isRecycled) bmp.recycle()
-            null
-        }
-    }
-
-    fun isMediaPlayPauseTitle(title: String): Boolean {
-        val t = title.trim()
-        return t.contains("play", true) ||
-            t.contains("pause", true) ||
-            t.contains("resume", true)
-    }
-
-    fun isMediaSkipPrevTitle(title: String): Boolean {
-        val t = title.trim()
-        return t.contains("prev", true) ||
-            t.contains("skip back", true) ||
-            t.contains("skip to prev", true) ||
-            t.equals("back", true)
-    }
-
-    fun isMediaRewindTitle(title: String): Boolean {
-        val t = title.trim()
-        return t.contains("rewind", true) ||
-            t.contains("replay", true) ||
-            t.contains("backward", true) ||
-            t.contains("seek back", true)
-    }
-
-    fun isMediaSkipNextTitle(title: String): Boolean {
-        val t = title.trim()
-        return t.contains("next", true) ||
-            t.contains("skip forward", true) ||
-            t.contains("skip to next", true) ||
-            t.equals("skip", true)
-    }
-
-    fun isMediaFastForwardTitle(title: String): Boolean {
-        val t = title.trim()
-        return t.contains("fast forward", true) ||
-            t.contains("fast-forward", true) ||
-            t.contains("seek forward", true) ||
-            t.equals("forward", true)
-    }
-
-    fun isMediaDismissOrStopTitle(title: String): Boolean {
-        val t = title.trim()
-        return t.equals("stop", true) ||
-            t.equals("close", true) ||
-            t.equals("dismiss", true) ||
-            t.equals("cancel", true) ||
-            t.equals("exit", true) ||
-            t.contains("close player", true) ||
-            t.contains("stop playback", true)
-    }
-
-    private fun loadActionIcon(
+    private fun loadActionIconBitmap(
         context: Context,
         icon: Icon,
         sourcePkg: String,
         maxDimPx: Int
-    ): LoadedActionIcon? {
-        val primary = loadIconBitmapScaled(context, icon, sourcePkg, maxDimPx)
-        if (primary != null) {
-            val analysis = inspectActionIconBitmap(primary)
-            if (analysis.hasVisiblePixels) {
-                return LoadedActionIcon(primary, analysis.isMonochrome)
-            }
-            if (!primary.isRecycled) primary.recycle()
-        }
-        // Fallback for themed VectorDrawables whose ?attr/... resolved transparently under our context
+    ): Bitmap? {
+        // Match anu-launcher: for resource icons, prefer loading directly from the source package
+        // (with themed fallback) before falling back to Icon.loadDrawable(context).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val type = runCatching { icon.type }.getOrDefault(-1)
             if (type == Icon.TYPE_RESOURCE) {
                 val resId = runCatching { icon.resId }.getOrDefault(0)
                 val resPkg = runCatching { icon.resPackage }.getOrNull().orEmpty().ifBlank { sourcePkg }
                 if (resId != 0 && resPkg.isNotBlank()) {
-                    return loadAppDrawableIcon(context, resPkg, resId, maxDimPx)
+                    loadPackageResourceDrawable(context, resPkg, resId)
+                        ?.let { drawableToBitmapPreservingAspect(it, maxDimPx, allowRgb565 = false) }
+                        ?.let { bmp ->
+                            if (inspectActionIconBitmap(bmp).hasVisiblePixels) return bmp
+                            if (!bmp.isRecycled) bmp.recycle()
+                        }
                 }
             }
         }
-        return null
+        return loadIconBitmapScaled(context, icon, sourcePkg, maxDimPx, allowRgb565 = false)
     }
 
     private fun loadPackageResourceDrawable(context: Context, resPkg: String, resId: Int): Drawable? {
         runCatching {
-            val pkgCtx = context.createPackageContext(resPkg, 0)
-            ContextThemeWrapper(pkgCtx, android.R.style.Theme_DeviceDefault).getDrawable(resId)
-        }.getOrNull()?.let { return it }
-
-        runCatching {
             context.packageManager.getResourcesForApplication(resPkg)
-                .getDrawable(resId, context.theme)
+                .getDrawable(resId, null)
         }.getOrNull()?.let { return it }
 
         return runCatching {
-            context.packageManager.getResourcesForApplication(resPkg)
-                .getDrawable(resId, null)
+            val pkgCtx = context.createPackageContext(resPkg, 0)
+            ContextThemeWrapper(pkgCtx, android.R.style.Theme_DeviceDefault).getDrawable(resId)
         }.getOrNull()
     }
 
@@ -911,9 +836,11 @@ internal object NotificationContentExtractor {
             val resId = runCatching { icon.resId }.getOrDefault(0)
             val resPkg = runCatching { icon.resPackage }.getOrNull().orEmpty().ifBlank { sourcePkg }
             if (resId != 0 && resPkg.isNotBlank()) {
-                loadPackageResourceDrawable(context, resPkg, resId)
-                    ?.let { drawableToBitmapPreservingAspect(it, maxDimPx, allowRgb565) }
-                    ?.let { return it }
+                runCatching {
+                    context.packageManager.getResourcesForApplication(resPkg)
+                        .getDrawable(resId, null)
+                        ?.let { drawableToBitmapPreservingAspect(it, maxDimPx, allowRgb565) }
+                }.getOrNull()?.let { return it }
             }
         }
         return null
