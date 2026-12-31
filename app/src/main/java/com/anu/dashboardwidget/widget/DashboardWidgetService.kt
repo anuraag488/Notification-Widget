@@ -956,10 +956,10 @@ internal object WidgetRowBuilder {
             val prev = visibleMessages.getOrNull(idx - 1)
             val next = visibleMessages.getOrNull(idx + 1)
             val isContinuation = prev != null &&
-                prev.isSelf == msg.isFromSelf &&
+                prev.isFromSelf == msg.isFromSelf &&
                 prev.sender.equals(msg.sender, ignoreCase = true)
             val isLastInRun = next == null ||
-                next.isSelf != msg.isFromSelf ||
+                next.isFromSelf != msg.isFromSelf ||
                 !next.sender.equals(msg.sender, ignoreCase = true)
 
             val showSenderHeader = !isContinuation && when {
