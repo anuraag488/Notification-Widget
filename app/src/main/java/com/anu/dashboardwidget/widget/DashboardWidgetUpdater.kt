@@ -142,8 +142,13 @@ object DashboardWidgetUpdater {
         val cachedWeather = DashboardSnapshotStore.currentWeatherSnapshot()
         val staleWeatherMs = settings.weatherUpdateIntervalMinutes.toLong() * 60_000L
         val weatherIsStale = cachedWeather == null || (System.currentTimeMillis() - cachedWeather.fetchedAtMillis) >= staleWeatherMs
-        val needWeather = (pendingWeatherRefresh.getAndSet(false) || weatherIsStale) && settings.showWeatherSection
-        val needWeatherForce = pendingWeatherForce.getAndSet(false)
+        val wantsWeather = (pendingWeatherRefresh.getAndSet(false) || weatherIsStale) && settings.showWeatherSection
+        val canFetchWeather = wantsWeather && WeatherRepository.isNetworkAvailable(appCtx)
+        if (wantsWeather && !canFetchWeather) {
+            pendingWeatherRefresh.set(true)
+        }
+        val needWeather = canFetchWeather
+        val needWeatherForce = if (canFetchWeather) pendingWeatherForce.getAndSet(false) else false
         val needRuleWindow = pendingRuleWindowRefresh.getAndSet(false) && settings.showNotificationsSection
         val notifHydrating = if (needRuleWindow) {
             NotificationHub.refresh()
@@ -238,8 +243,7 @@ object DashboardWidgetUpdater {
             prev.showNotificationActionIcons != next.showNotificationActionIcons ||
             prev.showCustomContentViews != next.showCustomContentViews ||
             prev.notificationRulesEnabled != next.notificationRulesEnabled ||
-            prev.notificationHistoryEnabled != next.notificationHistoryEnabled ||
-            prev.notificationHistoryRetentionDays != next.notificationHistoryRetentionDays
+            prev.notificationHistoryEnabled != next.notificationHistoryEnabled
 
         if (needsJobReschedule) schedulePeriodicRefresh(appCtx)
         if (prev.notificationHistoryRetentionDays != next.notificationHistoryRetentionDays) {
@@ -477,12 +481,13 @@ object DashboardWidgetUpdater {
         if (settings.showWeatherSection) {
             val intervalMs = (settings.weatherUpdateIntervalMinutes.coerceAtLeast(15).toLong()) * 60_000L
             val existing = scheduler.getPendingJob(WEATHER_JOB_ID)
+            val flexMs = (intervalMs / 5L).coerceIn(5L * 60_000L, intervalMs)
             if (existing == null || lastScheduledIntervalMs != intervalMs || existing.intervalMillis != intervalMs) {
                 val info = JobInfo.Builder(
                     WEATHER_JOB_ID,
                     ComponentName(appCtx, WeatherRefreshJobService::class.java)
                 )
-                    .setPeriodic(intervalMs)
+                    .setPeriodic(intervalMs, flexMs)
                     .setPersisted(true)
                     .setRequiresBatteryNotLow(true)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)

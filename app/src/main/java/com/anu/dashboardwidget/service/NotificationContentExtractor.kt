@@ -15,7 +15,16 @@ import android.graphics.Paint
 import android.graphics.BitmapShader
 import android.graphics.Matrix
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Shader
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StrikethroughSpan
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
+import android.text.style.UnderlineSpan
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
@@ -37,6 +46,8 @@ import com.anu.dashboardwidget.model.NotificationCallInfo
 import com.anu.dashboardwidget.model.NotificationChronometerInfo
 import com.anu.dashboardwidget.model.NotificationMessageItem
 import com.anu.dashboardwidget.model.NotificationProgressInfo
+import com.anu.dashboardwidget.model.NotificationProgressPoint
+import com.anu.dashboardwidget.model.NotificationProgressSegment
 import kotlinx.coroutines.CancellationException
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -50,7 +61,6 @@ internal data class ParsedConversation(
     val messages: List<NotificationMessageItem>,
     val isGroup: Boolean,
     val conversationTitle: String,
-    val latestPhotoBitmap: Bitmap? = null,
     val hasMediaAttachment: Boolean = false,
     val latestSenderIcon: Icon? = null,
     val totalMessageCount: Int = messages.size
@@ -74,7 +84,30 @@ private fun Bundle.parcelableArrayCompat(key: String): Array<out Parcelable>? = 
     }
 }.getOrNull()
 
+private inline fun <reified T : Parcelable> Bundle.parcelableArrayListCompat(key: String): ArrayList<T>? = runCatching {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        getParcelableArrayList(key, T::class.java)
+    } else {
+        @Suppress("DEPRECATION")
+        getParcelableArrayList(key)
+    }
+}.getOrNull()
+
 internal object NotificationContentExtractor {
+    const val FLAG_PROMOTED_ONGOING = 0x00040000
+    const val EXTRA_SHORT_CRITICAL_TEXT = "android.shortCriticalText"
+    const val EXTRA_PROGRESS_SEGMENTS = "android.progressSegments"
+    const val EXTRA_PROGRESS_POINTS = "android.progressPoints"
+    const val EXTRA_PROGRESS_START_ICON = "android.progressStartIcon"
+    const val EXTRA_PROGRESS_END_ICON = "android.progressEndIcon"
+    const val EXTRA_PROGRESS_TRACKER_ICON = "android.progressTrackerIcon"
+    const val EXTRA_STYLED_BY_PROGRESS = "android.styledByProgress"
+    const val EXTRA_VERIFICATION_TEXT = "android.verificationText"
+    const val EXTRA_ANSWER_COLOR = "android.answerColor"
+    const val EXTRA_DECLINE_COLOR = "android.declineColor"
+    const val EXTRA_LARGE_ICON_BIG = "android.largeIcon.big"
+    const val EXTRA_COMPACT_ACTIONS = "android.compactActions"
+
     private const val MAX_PARSED_MESSAGES = 12
     private const val MAX_LARGE_ICON_PX = 96
     private const val MAX_BIG_PICTURE_PX = 400
@@ -83,6 +116,9 @@ internal object NotificationContentExtractor {
     private const val MAX_INLINE_CHAT_PREVIEWS = 3
     private const val MAX_ACTION_ICON_PX = 56
     private const val MAX_MEDIA_ACTION_ICON_PX = 64
+    private const val MAX_PROGRESS_ICON_PX = 32
+    private const val PROGRESS_STYLE_BAR_W = 480
+    private const val PROGRESS_STYLE_BAR_H = 38
     private const val MAX_URI_IMAGE_BYTES = 4 * 1024 * 1024
 
     private val BLOCKED_URI_AUTHORITIES = setOf(
@@ -107,6 +143,9 @@ internal object NotificationContentExtractor {
     fun isOngoingNotification(sbn: StatusBarNotification): Boolean =
         sbn.isOngoing || (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
 
+    fun isPromotedOngoing(sbn: StatusBarNotification): Boolean =
+        (sbn.notification.flags and FLAG_PROMOTED_ONGOING) != 0
+
     fun isMediaNotification(sbn: StatusBarNotification): Boolean {
         val n = sbn.notification ?: return false
         val extras = n.extras
@@ -116,14 +155,80 @@ internal object NotificationContentExtractor {
             template.contains("MediaStyle", ignoreCase = true)
     }
 
+    fun isProgressStyleNotification(extras: Bundle?): Boolean {
+        if (extras == null) return false
+        val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        return template.contains("ProgressStyle", ignoreCase = true) ||
+            extras.containsKey(EXTRA_PROGRESS_SEGMENTS) ||
+            extras.containsKey(EXTRA_PROGRESS_POINTS)
+    }
+
     fun isProgressNotification(notif: Notification, extras: Bundle?, isMedia: Boolean): Boolean {
         if (isMedia) return false
         if (notif.category == Notification.CATEGORY_PROGRESS) return true
         if (extras == null) return false
         if (extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)) return true
         if (extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0) return true
-        val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
-        return template.contains("ProgressStyle", ignoreCase = true)
+        return isProgressStyleNotification(extras)
+    }
+
+    /**
+     * Preserves safe ParcelableSpans (bold/italic/color/underline/strike/size/typeface) for
+     * BigTextStyle & InboxStyle while stripping any third-party spans that cannot unparcel in the launcher.
+     */
+    fun extractFormattedBody(extras: Bundle?, isInboxStyle: Boolean): CharSequence? {
+        if (extras == null) return null
+        if (isInboxStyle) {
+            val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+                ?.filterNotNull()
+                ?.filter { it.toString().isNotBlank() }
+                .orEmpty()
+            if (lines.isNotEmpty() && lines.any { it is Spanned }) {
+                val sb = SpannableStringBuilder()
+                lines.forEachIndexed { idx, line ->
+                    if (idx > 0) sb.append('\n')
+                    appendSanitizedCharSequence(sb, line)
+                }
+                return sb
+            }
+        }
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+        if (bigText is Spanned && bigText.toString().isNotBlank()) {
+            return SpannableStringBuilder().also { appendSanitizedCharSequence(it, bigText) }
+        }
+        val plainText = extras.getCharSequence(Notification.EXTRA_TEXT)
+        if (plainText is Spanned && plainText.toString().isNotBlank()) {
+            return SpannableStringBuilder().also { appendSanitizedCharSequence(it, plainText) }
+        }
+        return null
+    }
+
+    private fun appendSanitizedCharSequence(out: SpannableStringBuilder, src: CharSequence) {
+        val raw = src.toString()
+        val trimmedStart = raw.indexOfFirst { !it.isWhitespace() }
+        if (trimmedStart < 0) return
+        val trimmedEnd = raw.indexOfLast { !it.isWhitespace() } + 1
+        val baseOffset = out.length
+        out.append(raw, trimmedStart, trimmedEnd)
+        if (src !is Spanned) return
+        val spans = src.getSpans(trimmedStart, trimmedEnd, Any::class.java)
+        for (span in spans) {
+            val s = (src.getSpanStart(span) - trimmedStart).coerceIn(0, trimmedEnd - trimmedStart)
+            val e = (src.getSpanEnd(span) - trimmedStart).coerceIn(s, trimmedEnd - trimmedStart)
+            if (s >= e) continue
+            val copy: Any? = when (span) {
+                is StyleSpan -> StyleSpan(span.style)
+                is ForegroundColorSpan -> ForegroundColorSpan(span.foregroundColor)
+                is UnderlineSpan -> UnderlineSpan()
+                is StrikethroughSpan -> StrikethroughSpan()
+                is RelativeSizeSpan -> RelativeSizeSpan(span.sizeChange)
+                is TypefaceSpan -> span.family?.let { TypefaceSpan(it) }
+                else -> null
+            }
+            if (copy != null) {
+                out.setSpan(copy, baseOffset + s, baseOffset + e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
     }
 
     fun groupIdOf(sbn: StatusBarNotification): Pair<String, String>? =
@@ -192,9 +297,13 @@ internal object NotificationContentExtractor {
         resolveMediaDuration: Boolean = decodeVisuals
     ): ParsedConversation {
         if (extras == null) return ParsedConversation(emptyList(), false, "")
-        val raw = extras.parcelableArrayCompat(Notification.EXTRA_MESSAGES)?.takeIf { it.isNotEmpty() }
-            ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) extras.parcelableArrayCompat(Notification.EXTRA_HISTORIC_MESSAGES) else null
-        if (raw.isNullOrEmpty()) return ParsedConversation(emptyList(), false, "")
+        val currentRaw = extras.parcelableArrayCompat(Notification.EXTRA_MESSAGES)?.mapNotNull { it as? Bundle }.orEmpty()
+        val historicRaw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            extras.parcelableArrayCompat(Notification.EXTRA_HISTORIC_MESSAGES)?.mapNotNull { it as? Bundle }.orEmpty()
+        } else {
+            emptyList()
+        }
+        if (currentRaw.isEmpty() && historicRaw.isEmpty()) return ParsedConversation(emptyList(), false, "")
 
         val selfPerson = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) extras.parcelableCompat<Person>(Notification.EXTRA_MESSAGING_PERSON) else null
         val selfName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -205,7 +314,19 @@ internal object NotificationContentExtractor {
         }
 
         val convTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim().orEmpty()
-        val allBundles = raw.mapNotNull { it as? Bundle }
+        val allBundles = if (historicRaw.isNotEmpty() && currentRaw.isNotEmpty()) {
+            val seen = HashSet<String>(historicRaw.size + currentRaw.size)
+            buildList(historicRaw.size + currentRaw.size) {
+                for (b in historicRaw + currentRaw) {
+                    val sig = "${b.getLong("time", 0L)}|${b.getCharSequence("sender")?.toString().orEmpty()}|${b.getCharSequence("text")?.toString().orEmpty()}"
+                    if (seen.add(sig)) add(b)
+                }
+            }
+        } else if (currentRaw.isNotEmpty()) {
+            currentRaw
+        } else {
+            historicRaw
+        }
         val totalRawCount = allBundles.size
         val bundles = allBundles.takeLast(MAX_PARSED_MESSAGES)
         val hasMediaAttachment = bundles.any { b ->
@@ -341,7 +462,6 @@ internal object NotificationContentExtractor {
             messages = messages,
             isGroup = isGroup,
             conversationTitle = convTitle,
-            latestPhotoBitmap = null,
             hasMediaAttachment = hasMediaAttachment,
             latestSenderIcon = latestSenderIcon,
             totalMessageCount = totalRawCount.coerceAtLeast(messages.size)
@@ -421,18 +541,231 @@ internal object NotificationContentExtractor {
         }
     }
 
-    fun extractNotificationProgress(extras: Bundle?): NotificationProgressInfo? {
+    fun extractNotificationProgress(
+        context: Context,
+        extras: Bundle?,
+        sourcePkg: String = "",
+        fallbackAccentColor: Int = 0xFF5B9BFF.toInt()
+    ): NotificationProgressInfo? {
         if (extras == null) return null
-        if (extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)) {
-            return NotificationProgressInfo(progress = 0, max = 100, indeterminate = true)
+        val isStyle = isProgressStyleNotification(extras)
+        val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        val styledByProgress = extras.getBoolean(EXTRA_STYLED_BY_PROGRESS, true)
+
+        val segments = if (isStyle) {
+            extras.parcelableArrayListCompat<Bundle>(EXTRA_PROGRESS_SEGMENTS)
+                ?.mapNotNull { b ->
+                    val len = b.getInt("length", 0)
+                    if (len <= 0) null else {
+                        val rawColor = b.getInt("color", Color.TRANSPARENT)
+                        NotificationProgressSegment(
+                            length = len,
+                            colorArgb = rawColor.takeIf { Color.alpha(it) > 0 }
+                        )
+                    }
+                }
+                .orEmpty()
+        } else {
+            emptyList()
         }
-        val maxVal = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+
+        val points = if (isStyle) {
+            extras.parcelableArrayListCompat<Bundle>(EXTRA_PROGRESS_POINTS)
+                ?.mapNotNull { b ->
+                    val pos = b.getInt("position", -1)
+                    if (pos < 0) null else {
+                        val rawColor = b.getInt("color", Color.TRANSPARENT)
+                        NotificationProgressPoint(
+                            position = pos,
+                            colorArgb = rawColor.takeIf { Color.alpha(it) > 0 }
+                        )
+                    }
+                }
+                .orEmpty()
+        } else {
+            emptyList()
+        }
+
+        if (indeterminate) {
+            return NotificationProgressInfo(
+                progress = 0,
+                max = 100,
+                indeterminate = true,
+                isProgressStyle = isStyle,
+                styledByProgress = styledByProgress,
+                segments = segments,
+                points = points
+            )
+        }
+
+        val segTotal = segments.sumOf { it.length }
+        val maxVal = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0).let {
+            if (it > 0) it else segTotal
+        }
         val progVal = extras.getInt(Notification.EXTRA_PROGRESS, 0)
-        return if (maxVal > 0 && progVal >= 0) {
-            NotificationProgressInfo(progress = progVal.coerceIn(0, maxVal), max = maxVal, indeterminate = false)
+        if (maxVal <= 0 || progVal < 0) return null
+        val clampedProg = progVal.coerceIn(0, maxVal)
+
+        val startIconBmp = if (isStyle) {
+            extras.parcelableCompat<Icon>(EXTRA_PROGRESS_START_ICON)
+                ?.let { loadIconBitmapScaled(context, it, sourcePkg, MAX_PROGRESS_ICON_PX) }
+        } else null
+        val endIconBmp = if (isStyle) {
+            extras.parcelableCompat<Icon>(EXTRA_PROGRESS_END_ICON)
+                ?.let { loadIconBitmapScaled(context, it, sourcePkg, MAX_PROGRESS_ICON_PX) }
+        } else null
+        val trackerIconBmp = if (isStyle) {
+            extras.parcelableCompat<Icon>(EXTRA_PROGRESS_TRACKER_ICON)
+                ?.let { loadIconBitmapScaled(context, it, sourcePkg, MAX_PROGRESS_ICON_PX) }
+        } else null
+
+        val renderedBar = if (isStyle && (segments.isNotEmpty() || points.isNotEmpty() || startIconBmp != null || endIconBmp != null || trackerIconBmp != null)) {
+            renderProgressStyleBarBitmap(
+                progress = clampedProg,
+                max = maxVal,
+                styledByProgress = styledByProgress,
+                segments = segments,
+                points = points,
+                startIcon = startIconBmp,
+                endIcon = endIconBmp,
+                trackerIcon = trackerIconBmp,
+                fallbackColor = fallbackAccentColor
+            )
         } else {
             null
         }
+        startIconBmp?.let { if (!it.isRecycled) it.recycle() }
+        endIconBmp?.let { if (!it.isRecycled) it.recycle() }
+        trackerIconBmp?.let { if (!it.isRecycled) it.recycle() }
+
+        return NotificationProgressInfo(
+            progress = clampedProg,
+            max = maxVal,
+            indeterminate = false,
+            isProgressStyle = isStyle,
+            styledByProgress = styledByProgress,
+            segments = segments,
+            points = points,
+            renderedBarBitmap = renderedBar
+        )
+    }
+
+    private fun renderProgressStyleBarBitmap(
+        progress: Int,
+        max: Int,
+        styledByProgress: Boolean,
+        segments: List<NotificationProgressSegment>,
+        points: List<NotificationProgressPoint>,
+        startIcon: Bitmap?,
+        endIcon: Bitmap?,
+        trackerIcon: Bitmap?,
+        fallbackColor: Int
+    ): Bitmap {
+        val w = PROGRESS_STYLE_BAR_W
+        val h = PROGRESS_STYLE_BAR_H
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val iconSize = 26f
+        val iconGap = 8f
+        val padL = if (startIcon != null) iconSize + iconGap else 10f
+        val padR = if (endIcon != null) iconSize + iconGap else 10f
+        val trackLeft = padL
+        val trackRight = (w - padR).coerceAtLeast(trackLeft + 24f)
+        val trackW = trackRight - trackLeft
+        val cy = h * 0.5f
+        val trackH = 10f
+        val trackTop = cy - trackH * 0.5f
+        val trackBottom = cy + trackH * 0.5f
+        val radius = trackH * 0.5f
+
+        val safeMax = max.coerceAtLeast(1).toFloat()
+        val progressFrac = (progress.toFloat() / safeMax).coerceIn(0f, 1f)
+        val progressX = trackLeft + trackW * progressFrac
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+        // Draw rounded track clipped so segments stay inside pill ends
+        val trackRect = RectF(trackLeft, trackTop, trackRight, trackBottom)
+        val clipPath = Path().apply { addRoundRect(trackRect, radius, radius, Path.Direction.CW) }
+
+        canvas.save()
+        canvas.clipPath(clipPath)
+        paint.color = 0x44888888
+        canvas.drawRect(trackRect, paint)
+
+        if (segments.isNotEmpty()) {
+            val segTotal = segments.sumOf { it.length }.coerceAtLeast(max).toFloat()
+            var cursor = 0f
+            for (seg in segments) {
+                val segStart = cursor
+                val segEnd = (cursor + seg.length).coerceAtMost(segTotal)
+                cursor = segEnd
+                val x0 = trackLeft + (segStart / segTotal) * trackW
+                val x1 = trackLeft + (segEnd / segTotal) * trackW
+                val baseColor = (seg.colorArgb ?: fallbackColor) or (0xFF shl 24)
+                val mutedColor = (baseColor and 0x00FFFFFF) or (0x59 shl 24)
+                if (!styledByProgress) {
+                    paint.color = baseColor
+                    canvas.drawRect(x0, trackTop, x1, trackBottom, paint)
+                } else {
+                    if (progressX >= x1) {
+                        paint.color = baseColor
+                        canvas.drawRect(x0, trackTop, x1, trackBottom, paint)
+                    } else if (progressX <= x0) {
+                        paint.color = mutedColor
+                        canvas.drawRect(x0, trackTop, x1, trackBottom, paint)
+                    } else {
+                        paint.color = baseColor
+                        canvas.drawRect(x0, trackTop, progressX, trackBottom, paint)
+                        paint.color = mutedColor
+                        canvas.drawRect(progressX, trackTop, x1, trackBottom, paint)
+                    }
+                }
+            }
+        } else {
+            paint.color = fallbackColor or (0xFF shl 24)
+            canvas.drawRect(trackLeft, trackTop, progressX, trackBottom, paint)
+        }
+        canvas.restore()
+
+        // Draw milestone points
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.WHITE
+        }
+        for (pt in points) {
+            val ptFrac = (pt.position.toFloat() / safeMax).coerceIn(0f, 1f)
+            val px = trackLeft + ptFrac * trackW
+            val ptColor = (pt.colorArgb ?: fallbackColor) or (0xFF shl 24)
+            canvas.drawCircle(px, cy, 6.5f, ringPaint)
+            paint.color = ptColor
+            canvas.drawCircle(px, cy, 4.5f, paint)
+        }
+
+        // Draw start & end icons
+        val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        if (startIcon != null && !startIcon.isRecycled) {
+            val dst = RectF(0f, cy - iconSize * 0.5f, iconSize, cy + iconSize * 0.5f)
+            canvas.drawBitmap(startIcon, null, dst, bmpPaint)
+        }
+        if (endIcon != null && !endIcon.isRecycled) {
+            val dst = RectF(w - iconSize, cy - iconSize * 0.5f, w.toFloat(), cy + iconSize * 0.5f)
+            canvas.drawBitmap(endIcon, null, dst, bmpPaint)
+        }
+
+        // Draw tracker icon or indicator thumb at current progress
+        if (trackerIcon != null && !trackerIcon.isRecycled) {
+            val tSize = 28f
+            val tx = progressX.coerceIn(trackLeft + tSize * 0.35f, trackRight - tSize * 0.35f)
+            val dst = RectF(tx - tSize * 0.5f, cy - tSize * 0.5f, tx + tSize * 0.5f, cy + tSize * 0.5f)
+            canvas.drawBitmap(trackerIcon, null, dst, bmpPaint)
+        } else {
+            canvas.drawCircle(progressX, cy, 8f, ringPaint)
+            paint.color = fallbackColor or (0xFF shl 24)
+            canvas.drawCircle(progressX, cy, 5.5f, paint)
+        }
+
+        return bmp
     }
 
     fun extractChronometerInfo(notification: Notification, extras: Bundle?): NotificationChronometerInfo? {
@@ -455,12 +788,23 @@ internal object NotificationContentExtractor {
             val hangUp = extras.parcelableCompat<PendingIntent>(Notification.EXTRA_HANG_UP_INTENT)
             val person = extras.parcelableCompat<Person>(Notification.EXTRA_CALL_PERSON)
             if (isCall || answer != null || decline != null || hangUp != null) {
+                val verificationText = extras.getCharSequence(EXTRA_VERIFICATION_TEXT)
+                    ?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                val answerColor = if (extras.containsKey(EXTRA_ANSWER_COLOR)) {
+                    extras.getInt(EXTRA_ANSWER_COLOR, Color.TRANSPARENT).takeIf { Color.alpha(it) > 0 }
+                } else null
+                val declineColor = if (extras.containsKey(EXTRA_DECLINE_COLOR)) {
+                    extras.getInt(EXTRA_DECLINE_COLOR, Color.TRANSPARENT).takeIf { Color.alpha(it) > 0 }
+                } else null
                 return NotificationCallInfo(
                     isVideo = extras.getBoolean(Notification.EXTRA_CALL_IS_VIDEO, false),
                     callerName = person?.name?.toString()?.trim()?.takeIf { it.isNotEmpty() },
                     answerIntent = answer,
                     declineIntent = decline,
-                    hangUpIntent = hangUp
+                    hangUpIntent = hangUp,
+                    verificationText = verificationText,
+                    answerColorArgb = answerColor,
+                    declineColorArgb = declineColor
                 ) to person?.icon
             }
         } else if (isCall) {
@@ -475,8 +819,20 @@ internal object NotificationContentExtractor {
         callPersonIcon: Icon?,
         sourcePkg: String,
         mediaMetadata: MediaMetadata?,
-        senderPersonIcon: Icon? = null
+        senderPersonIcon: Icon? = null,
+        hasBigPicture: Boolean = false
     ): Bitmap? {
+        val extras = notif.extras
+        if (hasBigPicture && extras != null && extras.containsKey(EXTRA_LARGE_ICON_BIG)) {
+            extras.parcelableCompat<Icon>(EXTRA_LARGE_ICON_BIG)?.let { icon ->
+                loadIconBitmapScaled(context, icon, sourcePkg, MAX_LARGE_ICON_PX)?.let { return it }
+            }
+            extras.parcelableCompat<Bitmap>(EXTRA_LARGE_ICON_BIG)?.takeIf { !it.isRecycled }?.let { bmp ->
+                scaleBitmapPreservingAspect(bmp, MAX_LARGE_ICON_PX)?.let { return it }
+            }
+            // BigPictureStyle.bigLargeIcon(null) intentionally hides the large icon when expanded.
+            return null
+        }
         callPersonIcon?.let { loadIconBitmapScaled(context, it, sourcePkg, MAX_LARGE_ICON_PX)?.let { bmp -> return bmp } }
         notif.getLargeIcon()?.let { loadIconBitmapScaled(context, it, sourcePkg, MAX_LARGE_ICON_PX)?.let { bmp -> return bmp } }
         senderPersonIcon?.let { loadIconBitmapScaled(context, it, sourcePkg, MAX_LARGE_ICON_PX)?.let { bmp -> return bmp } }
@@ -516,12 +872,37 @@ internal object NotificationContentExtractor {
         notif: Notification,
         sourcePkg: String,
         isMedia: Boolean,
-        loadActionIcons: Boolean = true
+        loadActionIcons: Boolean = true,
+        extraActions: List<Notification.Action> = emptyList()
     ): List<NotificationActionItem> {
-        val raw = notif.actions ?: return emptyList()
+        val baseRaw = notif.actions?.toList().orEmpty()
+        val orderedRaw = if (isMedia && baseRaw.size > 6) {
+            val compactIndices = notif.extras?.getIntArray(EXTRA_COMPACT_ACTIONS)?.filter { it in baseRaw.indices }.orEmpty()
+            if (compactIndices.isNotEmpty()) {
+                val kept = LinkedHashSet<Int>(compactIndices)
+                for (i in baseRaw.indices) {
+                    if (kept.size >= 6) break
+                    kept.add(i)
+                }
+                kept.sorted().map { baseRaw[it] }
+            } else {
+                baseRaw
+            }
+        } else {
+            baseRaw
+        }
+        val combined = if (extraActions.isEmpty()) orderedRaw else {
+            val existingTitles = orderedRaw.mapNotNullTo(HashSet()) { it.title?.toString()?.trim()?.lowercase(Locale.ROOT) }
+            orderedRaw + extraActions.filter { sa ->
+                val t = sa.title?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                t.isEmpty() || existingTitles.add(t)
+            }
+        }
+        if (combined.isEmpty()) return emptyList()
+
         val maxDimPx = if (isMedia) MAX_MEDIA_ACTION_ICON_PX else MAX_ACTION_ICON_PX
-        val result = ArrayList<NotificationActionItem>(min(raw.size, 6))
-        for (act in raw) {
+        val result = ArrayList<NotificationActionItem>(min(combined.size, 6))
+        for (act in combined) {
             if (result.size >= 6) break
             val pi = act.actionIntent ?: continue
             val title = act.title?.toString()?.trim().orEmpty()

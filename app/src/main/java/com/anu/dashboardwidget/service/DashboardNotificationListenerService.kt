@@ -32,6 +32,7 @@ import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.MediaProgressInfo
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -284,6 +285,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         visualsDeferred.set(false)
         mediaRefreshDeferred.set(false)
         clearAllMediaSessions()
+        evictCaches()
         pendingDeltas.clear()
         pendingMediaKeys.clear()
         pendingCancelKeys.clear()
@@ -293,6 +295,16 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             NotificationHub.activeService = null
         }
         NotificationHub.publish(emptyList())
+        val metaToClear = activeMetaByKey
+        val sbnToClear = retainedSbnByKey
+        val parsedToClear = parsedByKey
+        syncQueue.execute {
+            if (!isConnected) {
+                metaToClear.clear()
+                sbnToClear.clear()
+                parsedToClear.clear()
+            }
+        }
         DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
         super.onListenerDisconnected()
     }
@@ -419,6 +431,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     }
                     parsedByKey[key] = rec.copy(
                         item = it.copy(
+                            formattedText = null,
                             appIconBitmap = null,
                             largeIconBitmap = null,
                             bigPictureBitmap = null,
@@ -752,6 +765,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         pendingMediaKeys.toList().forEach { key ->
             if (pendingMediaKeys.remove(key)) drainedMedia.add(key)
         }
+        pruneExpiredPendingCancels()
         if (posted.isEmpty() && removed.isEmpty() && drainedMedia.isEmpty()) return
 
         val persisted = SettingsStore.ensureLoaded(applicationContext)
@@ -951,9 +965,35 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         // --- Phase 1: Lightweight metadata, text & rule evaluation (zero bitmap / codec work) ---
         val appName = getCachedAppLabel(sbn.packageName)
         val isOngoing = NotificationContentExtractor.isOngoingNotification(sbn)
+        val isPromotedOngoing = NotificationContentExtractor.isPromotedOngoing(sbn)
         val isMedia = NotificationContentExtractor.isMediaNotification(sbn)
+        val isColorized = extras?.getBoolean(Notification.EXTRA_COLORIZED, false) == true
+        val showWhen = extras?.getBoolean(Notification.EXTRA_SHOW_WHEN, true) ?: true
         val subText = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
             .ifEmpty { extras?.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString()?.trim().orEmpty() }
+        val infoText = extras?.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString()?.trim().orEmpty()
+        val shortCriticalText = extras?.getCharSequence(NotificationContentExtractor.EXTRA_SHORT_CRITICAL_TEXT)
+            ?.toString()?.trim().orEmpty()
+
+        val ranking: android.service.notification.NotificationListenerService.Ranking? = runCatching {
+            val map = currentRanking ?: return@runCatching null
+            val r = android.service.notification.NotificationListenerService.Ranking()
+            if (map.getRanking(sbn.key, r)) r else null
+        }.getOrNull()
+        val smartReplies = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ranking?.smartReplies
+                ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
+                ?.distinct()
+                ?.take(6)
+                .orEmpty()
+        } else {
+            emptyList()
+        }
+        val smartActions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ranking?.smartActions.orEmpty()
+        } else {
+            emptyList()
+        }
 
         val lightConversation = NotificationContentExtractor.extractMessagingConversation(
             context = applicationContext,
@@ -968,9 +1008,11 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                     extras.containsKey(Notification.EXTRA_PICTURE_ICON))
             )
+        val isProgressStyle = !isMedia && NotificationContentExtractor.isProgressStyleNotification(extras)
         val hasRawProgress = !isMedia && extras != null && (
             extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false) ||
-                extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0
+                extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 ||
+                isProgressStyle
             )
         val isProgressNotif = hasRawProgress || NotificationContentExtractor.isProgressNotification(notif, extras, isMedia)
 
@@ -985,6 +1027,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         val textLines = extras?.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
             ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
             .orEmpty()
+        val templateName = extras?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        val isInboxStyle = templateName.contains("InboxStyle", ignoreCase = true) || textLines.isNotEmpty()
 
         // Lightweight text fallback (RemoteViews setText actions / tickerText) so custom-view-only
         // notifications still populate History, keyword/OTP Rules, and budget-exhausted fallback rows.
@@ -1018,7 +1062,6 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     isGroupConversation = conv.isGroup
                 )
             }
-            conv.latestPhotoBitmap != null -> ""
             bigText.isNotBlank() -> bigText
             textLines.isNotEmpty() -> textLines.joinToString("\n")
             plainText.isNotBlank() -> plainText
@@ -1037,7 +1080,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             notif = notif,
             sourcePkg = sbn.packageName,
             isMedia = isMedia,
-            loadActionIcons = false
+            loadActionIcons = false,
+            extraActions = smartActions
         )
 
         val safeTitle = resolvedTitle.ifBlank { appName }
@@ -1148,6 +1192,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             !hideOngoingForHistory ||
                 isMedia ||
                 callInfo != null ||
+                isPromotedOngoing ||
                 (sbn.isClearable && !isOngoing) ||
                 forceInclude
             )
@@ -1178,14 +1223,9 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             lightConversation
         }
         val hasInlineChatPreview = conversation.messages.any { it.attachmentPreviewBitmap != null }
-        val bigPictureBmp = if (hasInlineChatPreview) null else (styleBigPic ?: conversation.latestPhotoBitmap)
+        val bigPictureBmp = if (hasInlineChatPreview) null else styleBigPic
         val body = if (conversation === lightConversation) lightBody else resolveBodyText(conversation)
 
-        val progress = if (willRenderOnWidget && !usingCustomContent && hasRawProgress) {
-            NotificationContentExtractor.extractNotificationProgress(extras)
-        } else {
-            null
-        }
         val chronometer = if (willRenderOnWidget) {
             NotificationContentExtractor.extractChronometerInfo(notif, extras)
         } else {
@@ -1196,32 +1236,45 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         } else {
             null
         }
-        if (!usingCustomContent && !deferredCustomContent && rawTitle.isBlank() && body.isBlank() && conversation.messages.isEmpty() && bigPictureBmp == null && !isMedia && callInfo == null && progress == null) {
+        val mediaMeta = if (isMedia) mediaSessions[sbn.key]?.controller?.metadata else null
+        val finalTitle = if (isMedia && rawTitle.isBlank()) {
+            mediaMeta?.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty().ifBlank { safeTitle }
+        } else {
+            safeTitle
+        }
+        val finalBody = if (isMedia && body.isBlank()) {
+            mediaMeta?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.trim().orEmpty()
+                .ifEmpty { mediaMeta?.getString(MediaMetadata.METADATA_KEY_ALBUM)?.trim().orEmpty() }
+        } else {
+            body
+        }
+        if (!usingCustomContent && !deferredCustomContent && rawTitle.isBlank() && finalBody.isBlank() && conversation.messages.isEmpty() && bigPictureBmp == null && !isMedia && callInfo == null && !hasRawProgress) {
             return ParseOutcome.Ignore
         }
 
         val largeIconBmp = if (willRenderOnWidget && !usingCustomContent) {
-            val mediaMeta = if (isMedia) mediaSessions[sbn.key]?.controller?.metadata else null
             NotificationContentExtractor.extractLargeIconBitmap(
                 context = applicationContext,
                 notif = notif,
                 callPersonIcon = callPersonIcon,
                 sourcePkg = sbn.packageName,
                 mediaMetadata = mediaMeta,
-                senderPersonIcon = conversation.latestSenderIcon
+                senderPersonIcon = conversation.latestSenderIcon,
+                hasBigPicture = bigPictureBmp != null
             )
         } else {
             null
         }
 
         val loadActionIconsForRow = isMedia || (loadStandardActionIcons && (extractedContentView == null || extractedContentView.isDecorated))
-        val actions = if (willRenderOnWidget && loadActionIconsForRow && !notif.actions.isNullOrEmpty()) {
+        val actions = if (willRenderOnWidget && loadActionIconsForRow && (!notif.actions.isNullOrEmpty() || smartActions.isNotEmpty())) {
             NotificationContentExtractor.extractActions(
                 context = applicationContext,
                 notif = notif,
                 sourcePkg = sbn.packageName,
                 isMedia = isMedia,
-                loadActionIcons = true
+                loadActionIcons = true,
+                extraActions = smartActions
             )
         } else {
             lightActions
@@ -1240,17 +1293,41 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             }
         }
 
+        val progress = if (willRenderOnWidget && !usingCustomContent && hasRawProgress) {
+            NotificationContentExtractor.extractNotificationProgress(
+                context = applicationContext,
+                extras = extras,
+                sourcePkg = sbn.packageName,
+                fallbackAccentColor = accentColorArgb ?: 0xFF5B9BFF.toInt()
+            )
+        } else {
+            null
+        }
+
+        val formattedText = if (willRenderOnWidget && !usingCustomContent && conversation.messages.isEmpty()) {
+            NotificationContentExtractor.extractFormattedBody(extras, isInboxStyle)
+        } else {
+            null
+        }
+
         val item = ActiveNotificationItem(
             key = sbn.key,
             packageName = sbn.packageName,
             appName = appName,
             subText = subText,
-            title = safeTitle,
-            text = body,
+            infoText = infoText,
+            shortCriticalText = shortCriticalText,
+            title = finalTitle,
+            text = finalBody,
+            formattedText = formattedText,
             postTime = sbn.postTime,
+            showWhen = showWhen,
             isClearable = sbn.isClearable,
             isOngoing = isOngoing,
+            isPromotedOngoing = isPromotedOngoing,
             isMedia = isMedia,
+            isColorized = isColorized,
+            isInboxStyle = isInboxStyle,
             category = notif.category,
             contentIntent = notif.contentIntent
                 ?: (if (isMedia) runCatching { mediaSessions[sbn.key]?.controller?.sessionActivity }.getOrNull() else null)
@@ -1273,6 +1350,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             mediaProgress = mediaProgress,
             callInfo = callInfo,
             actions = actions,
+            smartReplies = smartReplies,
             isRulePinned = pinned,
             ruleHighlightColorArgb = highlightColor,
             isRuleForceIncluded = forceInclude,
@@ -1355,20 +1433,38 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             mediaSessions.remove(sbnKey, existing)
             runQuietly { existing.controller.unregisterCallback(existing.callback) }
         }
+        val serviceRef = WeakReference(this)
         return runCatching {
             val controller = MediaController(applicationContext, token)
             val callback = object : MediaController.Callback() {
+                private var lastState: Int = PlaybackState.STATE_NONE
+                private var lastPosMs: Long = Long.MIN_VALUE
+                private var lastDispatchedElapsedMs: Long = 0L
+
                 override fun onPlaybackStateChanged(state: PlaybackState?) {
-                    scheduleMediaKeyUpdate(sbnKey, MEDIA_UPDATE_DEBOUNCE_MS)
+                    val svc = serviceRef.get() ?: return
+                    val now = SystemClock.elapsedRealtime()
+                    val newState = state?.state ?: PlaybackState.STATE_NONE
+                    val newPos = state?.position ?: 0L
+                    val stateChanged = newState != lastState
+                    val posJumped = lastPosMs != Long.MIN_VALUE && abs(newPos - lastPosMs) >= MEDIA_POSITION_REDRAW_THRESHOLD_MS
+                    val intervalElapsed = (now - lastDispatchedElapsedMs) >= MEDIA_POSITION_REDRAW_THRESHOLD_MS
+                    if (stateChanged || posJumped || intervalElapsed) {
+                        lastState = newState
+                        lastPosMs = newPos
+                        lastDispatchedElapsedMs = now
+                        svc.scheduleMediaKeyUpdate(sbnKey, MEDIA_UPDATE_DEBOUNCE_MS)
+                    }
                 }
 
                 override fun onMetadataChanged(metadata: MediaMetadata?) {
-                    scheduleMediaKeyUpdate(sbnKey, 150L)
+                    serviceRef.get()?.scheduleMediaKeyUpdate(sbnKey, 150L)
                 }
 
                 override fun onSessionDestroyed() {
-                    unregisterMediaSession(sbnKey)
-                    scheduleMediaKeyUpdate(sbnKey, 150L)
+                    val svc = serviceRef.get() ?: return
+                    svc.unregisterMediaSession(sbnKey)
+                    svc.scheduleMediaKeyUpdate(sbnKey, 150L)
                 }
             }
             controller.registerCallback(callback, SharedMainHandler)

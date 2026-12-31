@@ -26,6 +26,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 fun DashboardAppTheme(
     themeMode: WidgetThemeMode,
     accent: WidgetAccentOption,
+    applySystemBarAppearance: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -43,7 +44,7 @@ fun DashboardAppTheme(
     val onPrimary = if (primary.luminance() > 0.30f) Color(0xFF0A0F1A) else Color.White
 
     val view = LocalView.current
-    if (!view.isInEditMode) {
+    if (!view.isInEditMode && applySystemBarAppearance) {
         SideEffect {
             val window = view.context.findActivity()?.window ?: return@SideEffect
             val insets = WindowCompat.getInsetsController(window, view)

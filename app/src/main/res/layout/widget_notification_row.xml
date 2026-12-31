@@ -289,6 +289,14 @@
                 android:progress="0"
                 android:progressDrawable="@drawable/widget_progress_drawable" />
 
+            <ImageView
+                android:id="@+id/row_progress_style_bar"
+                android:layout_width="match_parent"
+                android:layout_height="22dp"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/row_progress_labels"
                 android:layout_width="match_parent"
@@ -503,7 +511,6 @@
                 android:id="@+id/row_call_answer"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_call_answer_bg"
                 android:gravity="center"
@@ -528,6 +535,12 @@
                     android:fontFamily="sans-serif"
                     android:textSize="12sp"/>
             </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/row_call_gap"
+                android:layout_width="6dp"
+                android:layout_height="1dp"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/row_call_decline"

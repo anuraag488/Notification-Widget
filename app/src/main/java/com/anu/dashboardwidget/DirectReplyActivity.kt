@@ -81,17 +81,22 @@ class DirectReplyActivity : ComponentActivity() {
                 return@setContent
             }
 
-            val smartChoices = remember(action) {
-                action.remoteInputs
+            val smartChoices = remember(item, action) {
+                val inputChoices = action.remoteInputs
                     .firstOrNull()
                     ?.choices
                     ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
-                    ?.distinct()
-                    ?.take(6)
                     .orEmpty()
+                (inputChoices + item.smartReplies)
+                    .distinct()
+                    .take(6)
             }
 
-            DashboardAppTheme(themeMode = settings.themeMode, accent = settings.accentOption) {
+            DashboardAppTheme(
+                themeMode = settings.themeMode,
+                accent = settings.accentOption,
+                applySystemBarAppearance = false
+            ) {
                 var draft by remember(targetKey, targetActionIndex) { mutableStateOf("") }
                 val focusRequester = remember { FocusRequester() }
                 val canSend = draft.isNotBlank()

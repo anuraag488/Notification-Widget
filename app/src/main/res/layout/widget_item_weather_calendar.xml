@@ -13,7 +13,9 @@
         android:id="@+id/wc_card_bg"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:clickable="false"
         android:contentDescription="@null"
+        android:focusable="false"
         android:scaleType="fitXY"
         android:src="@drawable/widget_card_solid_r12" />
 
@@ -22,7 +24,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:baselineAligned="false"
-        android:gravity="center_vertical"
+        android:gravity="top"
         android:orientation="horizontal"
         android:paddingHorizontal="9dp"
         android:paddingVertical="7dp">

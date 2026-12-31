@@ -21,9 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Collection items ignore PendingIntent clicks, so each one is recorded in
  * [NotificationContentView.clicks] and replaced with a fill-in intent that names it by index.
- * This reads private RemoteViews fields. If a platform release blocks that, the layout is still
- * shown, though any untouched child PendingIntent listeners inside it may consume taps instead of
- * bubbling to the row.
+ * Walks landscape/portrait variants and API 31+ responsive size maps when present.
  */
 internal object NotificationContentViews {
     private const val TAG = "NotificationContentViews"
@@ -39,6 +37,8 @@ internal object NotificationContentViews {
     private val actionsField: Field? by lazy { lookupField(RemoteViews::class.java, "mActions") }
     private val landscapeField: Field? by lazy { lookupField(RemoteViews::class.java, "mLandscape") }
     private val portraitField: Field? by lazy { lookupField(RemoteViews::class.java, "mPortrait") }
+    private val sizedRemoteViewsField: Field? by lazy { lookupField(RemoteViews::class.java, "mSizedRemoteViews") }
+    private val sizeMapField: Field? by lazy { lookupField(RemoteViews::class.java, "mSizeMap") }
     private val actionFieldCache = ConcurrentHashMap<Pair<Class<*>, String>, FieldBox>()
 
     private fun lookupField(clazz: Class<*>, name: String): Field? =
@@ -51,7 +51,7 @@ internal object NotificationContentViews {
 
     fun hasContentView(notification: Notification): Boolean =
         @Suppress("DEPRECATION")
-        (notification.bigContentView != null || notification.contentView != null)
+        (notification.bigContentView != null || notification.contentView != null || notification.headsUpContentView != null)
 
     fun isDecoratedCustomView(notification: Notification): Boolean =
         notification.extras?.getString(Notification.EXTRA_TEMPLATE)
@@ -73,7 +73,7 @@ internal object NotificationContentViews {
     fun extractFallbackLines(notification: Notification): List<String> {
         val lines = LinkedHashSet<String>()
         @Suppress("DEPRECATION")
-        val primary = notification.bigContentView ?: notification.contentView
+        val primary = notification.bigContentView ?: notification.contentView ?: notification.headsUpContentView
         if (primary != null) {
             val visited = Collections.newSetFromMap(IdentityHashMap<RemoteViews, Boolean>())
             runQuietly { collectActionText(primary, lines, visited, depth = 0) }
@@ -93,9 +93,12 @@ internal object NotificationContentViews {
         val bigView = notification.bigContentView
         @Suppress("DEPRECATION")
         val normalView = notification.contentView
+        @Suppress("DEPRECATION")
+        val headsUpView = notification.headsUpContentView
         val candidates = buildList<RemoteViews> {
             if (bigView != null) add(bigView)
             if (normalView != null && normalView !== bigView) add(normalView)
+            if (headsUpView != null && headsUpView !== bigView && headsUpView !== normalView) add(headsUpView)
         }
         if (candidates.isEmpty()) return null
 
@@ -228,7 +231,6 @@ internal object NotificationContentViews {
         }
 
         if (replacements.isNotEmpty()) {
-            // Remove the original SetOnClickResponse entries so dead PendingIntents aren't parceled over Binder.
             val mutable = rawList as? MutableList<*>
             if (mutable != null) {
                 runQuietly {
@@ -244,9 +246,17 @@ internal object NotificationContentViews {
     }
 
     private fun variantRemoteViews(views: RemoteViews): List<RemoteViews> {
-        val out = ArrayList<RemoteViews>(2)
+        val out = ArrayList<RemoteViews>(4)
         runCatching { landscapeField?.get(views) as? RemoteViews }.getOrNull()?.let(out::add)
         runCatching { portraitField?.get(views) as? RemoteViews }.getOrNull()?.let(out::add)
+        runCatching {
+            val sized = sizedRemoteViewsField?.get(views) as? List<*>
+            sized?.forEach { if (it is RemoteViews) out.add(it) }
+        }
+        runCatching {
+            val map = sizeMapField?.get(views) as? Map<*, *>
+            map?.values?.forEach { if (it is RemoteViews) out.add(it) }
+        }
         return out
     }
 

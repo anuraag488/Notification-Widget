@@ -93,7 +93,11 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_LOCALE_CHANGED,
             Intent.ACTION_BOOT_COMPLETED -> {
+                if (intent.action == Intent.ACTION_LOCALE_CHANGED) {
+                    MainActivity.clearInstalledAppsCache()
+                }
                 runAsyncBroadcast {
                     if (DashboardWidgetUpdater.hasActiveWidgets(appCtx, forceQuery = true)) {
                         DashboardWidgetUpdater.schedulePeriodicRefresh(appCtx)

@@ -100,11 +100,25 @@ enum class NotificationCategoryFilter(val label: String, val androidCategory: St
     ANY("Any", null),
     MESSAGE("Messages", "msg"),
     CALL("Calls", "call"),
+    MISSED_CALL("Missed Calls", "missed_call"),
+    VOICEMAIL("Voicemail", "voicemail"),
     EMAIL("Email", "email"),
     SOCIAL("Social", "social"),
     ALARM("Alarms", "alarm"),
+    STOPWATCH("Stopwatch", "stopwatch"),
     REMINDER("Reminders", "reminder"),
-    PROMO("Promotions", "promo");
+    EVENT("Events", "event"),
+    NAVIGATION("Navigation", "navigation"),
+    TRANSPORT("Media / Transport", "transport"),
+    PROGRESS("Progress", "progress"),
+    WORKOUT("Workout", "workout"),
+    LOCATION_SHARING("Location Sharing", "location_sharing"),
+    PROMO("Promotions", "promo"),
+    RECOMMENDATION("Recommendations", "recommendation"),
+    STATUS("Status", "status"),
+    SERVICE("Service", "service"),
+    SYSTEM("System", "sys"),
+    ERROR("Errors", "err");
 
     fun matchesCategory(raw: String?): Boolean =
         androidCategory == null || raw.equals(androidCategory, ignoreCase = true)
@@ -702,10 +716,27 @@ data class NotificationMessageItem(
 )
 
 @Immutable
+data class NotificationProgressSegment(
+    val length: Int,
+    val colorArgb: Int? = null
+)
+
+@Immutable
+data class NotificationProgressPoint(
+    val position: Int,
+    val colorArgb: Int? = null
+)
+
+@Immutable
 data class NotificationProgressInfo(
     val progress: Int,
     val max: Int,
-    val indeterminate: Boolean = false
+    val indeterminate: Boolean = false,
+    val isProgressStyle: Boolean = false,
+    val styledByProgress: Boolean = true,
+    val segments: List<NotificationProgressSegment> = emptyList(),
+    val points: List<NotificationProgressPoint> = emptyList(),
+    val renderedBarBitmap: Bitmap? = null
 )
 
 @Immutable
@@ -739,7 +770,10 @@ data class NotificationCallInfo(
     val callerName: String? = null,
     val answerIntent: PendingIntent? = null,
     val declineIntent: PendingIntent? = null,
-    val hangUpIntent: PendingIntent? = null
+    val hangUpIntent: PendingIntent? = null,
+    val verificationText: String? = null,
+    val answerColorArgb: Int? = null,
+    val declineColorArgb: Int? = null
 )
 
 @Immutable
@@ -748,12 +782,19 @@ data class ActiveNotificationItem(
     val packageName: String,
     val appName: String,
     val subText: String = "",
+    val infoText: String = "",
+    val shortCriticalText: String = "",
     val title: String,
     val text: String,
+    val formattedText: CharSequence? = null,
     val postTime: Long,
+    val showWhen: Boolean = true,
     val isClearable: Boolean,
     val isOngoing: Boolean,
+    val isPromotedOngoing: Boolean = false,
     val isMedia: Boolean = false,
+    val isColorized: Boolean = false,
+    val isInboxStyle: Boolean = false,
     val category: String? = null,
     val contentIntent: PendingIntent? = null,
     val appIconBitmap: Bitmap? = null,
@@ -768,6 +809,7 @@ data class ActiveNotificationItem(
     val mediaProgress: MediaProgressInfo? = null,
     val callInfo: NotificationCallInfo? = null,
     val actions: List<NotificationActionItem> = emptyList(),
+    val smartReplies: List<String> = emptyList(),
     val isRulePinned: Boolean = false,
     val ruleHighlightColorArgb: Int? = null,
     val isRuleForceIncluded: Boolean = false,

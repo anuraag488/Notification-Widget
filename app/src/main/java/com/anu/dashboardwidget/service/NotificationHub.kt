@@ -43,6 +43,7 @@ object NotificationHub {
         compareByDescending<ActiveNotificationItem> { it.callInfo != null }
             .thenByDescending { it.isRulePinned }
             .thenByDescending { it.isMedia }
+            .thenByDescending { it.isPromotedOngoing }
             .thenByDescending { it.postTime }
 
     @Volatile
@@ -213,6 +214,7 @@ object NotificationHub {
                 } else {
                     notif.isMedia ||
                         notif.callInfo != null ||
+                        notif.isPromotedOngoing ||
                         (notif.isClearable && !notif.isOngoing) ||
                         notif.isRuleForceIncluded
                 }

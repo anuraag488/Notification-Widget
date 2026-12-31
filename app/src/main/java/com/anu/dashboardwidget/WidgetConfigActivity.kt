@@ -76,11 +76,7 @@ class WidgetConfigActivity : ComponentActivity() {
                         WidgetSettingsTabContent(
                             settings = settings,
                             onUpdateSettings = { block ->
-                                val appCtx = applicationContext
-                                val prev = SettingsStore.ensureLoaded(appCtx).settings
-                                SettingsStore.updateSettings(appCtx, block)
-                                val next = SettingsStore.stateFlow.value.settings
-                                DashboardWidgetUpdater.onSettingsUpdated(appCtx, prev, next)
+                                SettingsStore.updateAndNotify(applicationContext, transform = block)
                             }
                         )
                     }

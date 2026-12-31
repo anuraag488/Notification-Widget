@@ -315,9 +315,25 @@ internal object WidgetRowBuilder {
             if (item.isRulePinned) append("★ ")
             if (item.callInfo != null) append(if (item.callInfo.isVideo) "Video • " else "Call • ")
             append(item.appName)
+            if (item.shortCriticalText.isNotBlank()) {
+                append(" • ")
+                append(item.shortCriticalText)
+            }
+            val verifyText = item.callInfo?.verificationText
+            if (!verifyText.isNullOrBlank()) {
+                append(" • ✓ ")
+                append(verifyText)
+            }
             if (item.subText.isNotBlank() && !item.subText.equals(item.appName, ignoreCase = true)) {
                 append(" • ")
                 append(item.subText)
+            }
+            if (item.infoText.isNotBlank() &&
+                !item.infoText.equals(item.subText, ignoreCase = true) &&
+                !item.infoText.equals(item.appName, ignoreCase = true)
+            ) {
+                append(" • ")
+                append(item.infoText)
             }
             if (msgCount > 1 && item.callInfo == null && !item.isMedia) {
                 append(" • ")
@@ -325,15 +341,16 @@ internal object WidgetRowBuilder {
                 append(" msgs")
             }
         }
+        val accentHeader = item.isRulePinned || item.callInfo != null || item.isPromotedOngoing || item.isColorized
         WidgetTextStyler.setText(rv, R.id.row_app_name, appHeader, font, settings.notifMetaStyle)
         WidgetThemeColor.setTextColor(
             rv, R.id.row_app_name, mode, isLight,
-            lightScheme.notifMetaColorArgb ?: if (item.isRulePinned || item.callInfo != null) lBorder else 0xFF000000.toInt(),
-            darkScheme.notifMetaColorArgb ?: if (item.isRulePinned || item.callInfo != null) dBorder else 0xFFFFFFFF.toInt()
+            lightScheme.notifMetaColorArgb ?: if (accentHeader) lBorder else 0xFF000000.toInt(),
+            darkScheme.notifMetaColorArgb ?: if (accentHeader) dBorder else 0xFFFFFFFF.toInt()
         )
         WidgetScaleHelper.setTextSp(rv, R.id.row_app_name, metaSp)
 
-        // Live Chronometer or formatted timestamp
+        // Live Chronometer or formatted timestamp (respects EXTRA_SHOW_WHEN)
         val chrono = item.chronometer
         if (chrono != null) {
             val baseElapsed = SystemClock.elapsedRealtime() + (chrono.baseWhenMillis - System.currentTimeMillis())
@@ -347,12 +364,15 @@ internal object WidgetRowBuilder {
                 darkScheme.notifMetaColorArgb ?: dBorder
             )
             WidgetScaleHelper.setTextSp(rv, R.id.row_chronometer, metaSp)
-        } else {
+        } else if (item.showWhen && item.postTime > 0L) {
             rv.setViewVisibility(R.id.row_chronometer, View.GONE)
             rv.setViewVisibility(R.id.row_time, View.VISIBLE)
             WidgetTextStyler.setText(rv, R.id.row_time, CalendarRepository.formatLocalTime(item.postTime, snap.is24h), font, settings.notifMetaStyle)
             WidgetThemeColor.setTextColor(rv, R.id.row_time, mode, isLight, lMeta, dMeta)
             WidgetScaleHelper.setTextSp(rv, R.id.row_time, metaSp)
+        } else {
+            rv.setViewVisibility(R.id.row_chronometer, View.GONE)
+            rv.setViewVisibility(R.id.row_time, View.GONE)
         }
 
         // Configurable top-left or top-right Snooze + Dismiss pill
@@ -469,13 +489,15 @@ internal object WidgetRowBuilder {
                 )
             } else {
                 rv.setViewVisibility(R.id.row_messages_container, View.GONE)
-                val styledBody: CharSequence = WidgetTextStyler.format(item.text, font, settings.notifBodyStyle)
+                val styledBody: CharSequence = item.formattedText
+                    ?.let { WidgetTextStyler.formatRich(it, font, settings.notifBodyStyle) }
+                    ?: WidgetTextStyler.format(item.text, font, settings.notifBodyStyle)
                 if (styledBody.isNotBlank()) {
                     rv.setViewVisibility(R.id.row_text, View.VISIBLE)
                     rv.setTextViewText(R.id.row_text, styledBody)
                     WidgetThemeColor.setTextColor(rv, R.id.row_text, mode, isLight, lBody, dBody)
                     WidgetScaleHelper.setTextSp(rv, R.id.row_text, bodySp)
-                    rv.setInt(R.id.row_text, "setMaxLines", if (fullText) 40 else 2)
+                    rv.setInt(R.id.row_text, "setMaxLines", if (fullText) 40 else if (item.isInboxStyle) 6 else 2)
                 } else {
                     rv.setViewVisibility(R.id.row_text, View.GONE)
                 }
@@ -502,13 +524,15 @@ internal object WidgetRowBuilder {
                 rv.setViewVisibility(R.id.row_big_picture, View.GONE)
             }
 
-            // Progress Bar (Media playback progress OR standard notification progress)
+            // Progress Bar (Media playback progress, Android 16+ ProgressStyle, OR standard notification progress)
             if (item.isMedia && mediaProg != null && mediaProg.durationMs > 0L) {
                 val nowElapsed = SystemClock.elapsedRealtime()
                 val currentPos = mediaProg.currentPositionMs(nowElapsed)
                 val maxScaled = 1000
                 val curScaled = ((currentPos.toDouble() / mediaProg.durationMs.toDouble()) * maxScaled).toInt().coerceIn(0, maxScaled)
                 rv.setViewVisibility(R.id.row_progress_section, View.VISIBLE)
+                rv.setViewVisibility(R.id.row_progress_style_bar, View.GONE)
+                rv.setViewVisibility(R.id.row_progress_bar, View.VISIBLE)
                 rv.setProgressBar(R.id.row_progress_bar, maxScaled, curScaled, false)
                 tintProgressBar(rv, accentColor)
 
@@ -528,8 +552,17 @@ internal object WidgetRowBuilder {
                 }
             } else if (stdProg != null) {
                 rv.setViewVisibility(R.id.row_progress_section, View.VISIBLE)
-                rv.setProgressBar(R.id.row_progress_bar, stdProg.max.coerceAtLeast(1), stdProg.progress, stdProg.indeterminate)
-                tintProgressBar(rv, accentColor)
+                val styleBarBmp = stdProg.renderedBarBitmap?.let { if (budget != null) budget.tryTake(it) else it }
+                if (styleBarBmp != null) {
+                    rv.setViewVisibility(R.id.row_progress_bar, View.GONE)
+                    rv.setViewVisibility(R.id.row_progress_style_bar, View.VISIBLE)
+                    rv.setImageViewBitmap(R.id.row_progress_style_bar, styleBarBmp)
+                } else {
+                    rv.setViewVisibility(R.id.row_progress_style_bar, View.GONE)
+                    rv.setViewVisibility(R.id.row_progress_bar, View.VISIBLE)
+                    rv.setProgressBar(R.id.row_progress_bar, stdProg.max.coerceAtLeast(1), stdProg.progress, stdProg.indeterminate)
+                    tintProgressBar(rv, accentColor)
+                }
 
                 rv.setViewVisibility(R.id.row_progress_labels, View.VISIBLE)
                 WidgetThemeColor.setTextColor(rv, R.id.row_progress_start_label, mode, isLight, lMeta, dMeta)
@@ -664,8 +697,15 @@ internal object WidgetRowBuilder {
         val hasCallButtons = activeCall != null
         if (activeCall != null) {
             rv.setViewVisibility(R.id.row_call_actions_bar, View.VISIBLE)
+            val showCallGap = activeCall.answerIntent != null &&
+                (activeCall.declineIntent != null || activeCall.hangUpIntent != null)
+            rv.setViewVisibility(R.id.row_call_gap, if (showCallGap) View.VISIBLE else View.GONE)
             if (activeCall.answerIntent != null) {
                 rv.setViewVisibility(R.id.row_call_answer, View.VISIBLE)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    val tint = activeCall.answerColorArgb?.let { ColorStateList.valueOf(it) }
+                    rv.setColorStateList(R.id.row_call_answer, "setBackgroundTintList", tint)
+                }
                 WidgetTextStyler.setText(rv, R.id.row_call_answer_label, if (activeCall.isVideo) "Video" else "Answer", font, settings.notifActionStyle)
                 WidgetScaleHelper.setTextSp(rv, R.id.row_call_answer_label, actionSp)
                 rv.setOnClickFillInIntent(R.id.row_call_answer, Intent().apply {
@@ -677,8 +717,12 @@ internal object WidgetRowBuilder {
             }
 
             if (activeCall.declineIntent != null || activeCall.hangUpIntent != null) {
-                val isHangUp = activeCall.hangUpIntent != null && activeCall.answerIntent == null
+                val isHangUp = activeCall.hangUpIntent != null && activeCall.declineIntent == null
                 rv.setViewVisibility(R.id.row_call_decline, View.VISIBLE)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    val tint = activeCall.declineColorArgb?.let { ColorStateList.valueOf(it) }
+                    rv.setColorStateList(R.id.row_call_decline, "setBackgroundTintList", tint)
+                }
                 WidgetTextStyler.setText(rv, R.id.row_call_decline_label, if (isHangUp) "Hang up" else "Decline", font, settings.notifActionStyle)
                 WidgetScaleHelper.setTextSp(rv, R.id.row_call_decline_label, actionSp)
                 rv.setOnClickFillInIntent(R.id.row_call_decline, Intent().apply {
@@ -703,15 +747,24 @@ internal object WidgetRowBuilder {
 
         // Bottom standard action buttons: Divider Line + Equal-Width Icon + Label Buttons Separated by Dots
         // Only keep the separate action row on custom layouts that opt into DecoratedCustomViewStyle.
-        val showStandardActions = settings.showNotificationActions && !item.isMedia && !hasCallButtons && (custom == null || custom.isDecorated)
+        val showStandardActions = settings.showNotificationActions && !item.isMedia && (custom == null || custom.isDecorated)
         val resolvedActions: List<Pair<Int, String>> = if (showStandardActions) {
+            val duplicateCallLabels = setOf("answer", "decline", "hang up", "end call", "reject", "accept")
             buildList {
                 val replyIdx = item.actions.indexOfFirst { it.hasRemoteInput }
                 if (replyIdx >= 0) add(replyIdx to "Reply")
                 item.actions.indices
                     .filter { idx ->
                         val a = item.actions[idx]
-                        !a.hasRemoteInput && (a.title.isNotBlank() || (settings.showNotificationActionIcons && a.iconBitmap != null))
+                        val isDupCallAction = activeCall != null && (
+                            a.actionIntent == activeCall.answerIntent ||
+                                a.actionIntent == activeCall.declineIntent ||
+                                a.actionIntent == activeCall.hangUpIntent ||
+                                a.title.trim().lowercase() in duplicateCallLabels
+                            )
+                        !a.hasRemoteInput &&
+                            !isDupCallAction &&
+                            (a.title.isNotBlank() || (settings.showNotificationActionIcons && a.iconBitmap != null))
                     }
                     .take(4 - size)
                     .forEach { idx -> add(idx to item.actions[idx].title) }

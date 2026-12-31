@@ -17,13 +17,16 @@ import kotlinx.coroutines.launch
 class DashboardWidgetApp : Application() {
 
     private var lastNightMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
+    private var lastLocaleTag: String = ""
 
     override fun onCreate() {
         super.onCreate()
-        lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val cfg = resources.configuration
+        lastNightMode = cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        lastLocaleTag = cfg.locales.toLanguageTags()
         DashboardWidgetProvider.updateObservedSystemNightMode(lastNightMode)
-        SettingsStore.ensureLoaded(this)
         AppCoroutineScopes.io.launch {
+            SettingsStore.ensureLoaded(this@DashboardWidgetApp)
             DashboardSnapshotStore.ensureLoaded(this@DashboardWidgetApp)
             NotificationHistoryStore.ensureLoaded(this@DashboardWidgetApp)
             NotificationSnoozeStore.ensureLoaded(this@DashboardWidgetApp)
@@ -33,12 +36,24 @@ class DashboardWidgetApp : Application() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        val currentLocaleTag = newConfig.locales.toLanguageTags()
+        val localeChanged = currentLocaleTag != lastLocaleTag
+        if (localeChanged) {
+            lastLocaleTag = currentLocaleTag
+            MainActivity.clearInstalledAppsCache()
+        }
+
         val currentNight = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        if (currentNight == lastNightMode) return
-        lastNightMode = currentNight
-        DashboardWidgetProvider.updateObservedSystemNightMode(currentNight)
+        val nightChanged = currentNight != lastNightMode
+        if (nightChanged) {
+            lastNightMode = currentNight
+            DashboardWidgetProvider.updateObservedSystemNightMode(currentNight)
+        }
+
+        if (!nightChanged && !localeChanged) return
         val settings = SettingsStore.ensureLoaded(this).settings
-        if (settings.themeMode == WidgetThemeMode.SYSTEM && DashboardWidgetUpdater.hasActiveWidgets(this)) {
+        val shouldRedraw = localeChanged || settings.themeMode == WidgetThemeMode.SYSTEM
+        if (shouldRedraw && DashboardWidgetUpdater.hasActiveWidgets(this)) {
             DashboardWidgetUpdater.updateAllWidgets(this, notifyListDataChanged = true)
         }
     }

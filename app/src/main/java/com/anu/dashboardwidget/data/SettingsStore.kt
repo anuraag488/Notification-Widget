@@ -8,6 +8,7 @@ import com.anu.dashboardwidget.core.CoalescingDiskWriter
 import com.anu.dashboardwidget.model.DashboardPersistedState
 import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.NotificationRule
+import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,14 +66,35 @@ object SettingsStore {
         }
     }
 
-    fun updateSettings(context: Context, transform: DashboardSettings.() -> DashboardSettings) {
+    fun updateSettings(
+        context: Context,
+        transform: DashboardSettings.() -> DashboardSettings
+    ): Pair<DashboardSettings, DashboardSettings> {
         val appCtx = context.applicationContext
         ensureLoaded(appCtx)
         synchronized(lock) {
-            val next = _state.value.copy(settings = _state.value.settings.transform().sanitized())
-            _state.value = next
-            writer.enqueue(appCtx to next, debounceMs = 150L)
+            val prev = _state.value.settings
+            val next = prev.transform().sanitized()
+            val updated = _state.value.copy(settings = next)
+            _state.value = updated
+            writer.enqueue(appCtx to updated, debounceMs = 150L)
+            return prev to next
         }
+    }
+
+    fun updateAndNotify(
+        context: Context,
+        debounceWidgetRedraw: Boolean = true,
+        transform: DashboardSettings.() -> DashboardSettings
+    ) {
+        val appCtx = context.applicationContext
+        val (prev, next) = updateSettings(appCtx, transform)
+        DashboardWidgetUpdater.onSettingsUpdated(
+            context = appCtx,
+            prev = prev,
+            next = next,
+            debounceWidgetRedraw = debounceWidgetRedraw
+        )
     }
 
     fun upsertRule(context: Context, rule: NotificationRule) {

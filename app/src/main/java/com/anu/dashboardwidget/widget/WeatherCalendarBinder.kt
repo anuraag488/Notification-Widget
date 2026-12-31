@@ -7,8 +7,6 @@ import android.graphics.Typeface
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.os.Build
@@ -19,7 +17,6 @@ import android.widget.RemoteViews
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.model.DashboardSettings
-import com.anu.dashboardwidget.model.NotificationMessageItem
 import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import com.anu.dashboardwidget.model.WeatherInfoField
 import com.anu.dashboardwidget.model.WeatherSnapshot
@@ -165,65 +162,34 @@ internal object WidgetCardDrawables {
         rv.setInt(viewId, "setImageAlpha", alpha)
     }
 
-    fun applyTintedShape(
-        rv: RemoteViews,
-        viewId: Int,
-        radiusDp: Int,
-        mode: WidgetThemeMode,
-        isLight: Boolean,
-        lightColor: Int,
-        darkColor: Int,
-        alpha: Int
-    ) {
-        rv.setImageViewResource(viewId, solidCard(radiusDp))
-        WidgetThemeColor.setColorFilter(rv, viewId, mode, isLight, lightColor, darkColor)
-        rv.setInt(viewId, "setImageAlpha", alpha)
-    }
 }
 
 internal object WidgetTextStyler {
+    fun formatRich(
+        text: CharSequence,
+        fontFamily: WidgetFontFamily,
+        style: WidgetTextStyle
+    ): CharSequence {
+        if (text.isEmpty()) return text
+        if (text !is Spanned) return format(text.toString(), fontFamily, style)
+        val (resolvedFamily, typefaceStyle) = resolveFontAndStyle(fontFamily, style)
+        val sb = SpannableStringBuilder(text)
+        if (resolvedFamily != null) {
+            sb.setSpan(TypefaceSpan(resolvedFamily), 0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (typefaceStyle != Typeface.NORMAL && sb.getSpans(0, sb.length, StyleSpan::class.java).isEmpty()) {
+            sb.setSpan(StyleSpan(typefaceStyle), 0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return sb
+    }
+
     fun format(
         text: String,
         fontFamily: WidgetFontFamily,
         style: WidgetTextStyle
     ): CharSequence {
         if (text.isEmpty()) return text
-        val resolvedFamily: String?
-        val typefaceStyle: Int
-        when (style) {
-            WidgetTextStyle.REGULAR -> {
-                resolvedFamily = fontFamily.androidFamily
-                typefaceStyle = Typeface.NORMAL
-            }
-            WidgetTextStyle.MEDIUM -> {
-                when {
-                    fontFamily.mediumAndroidFamily != null -> {
-                        resolvedFamily = fontFamily.mediumAndroidFamily
-                        typefaceStyle = Typeface.NORMAL
-                    }
-                    fontFamily == WidgetFontFamily.SYSTEM -> {
-                        resolvedFamily = "sans-serif-medium"
-                        typefaceStyle = Typeface.NORMAL
-                    }
-                    else -> {
-                        resolvedFamily = fontFamily.androidFamily
-                        typefaceStyle = Typeface.BOLD
-                    }
-                }
-            }
-            WidgetTextStyle.BOLD -> {
-                resolvedFamily = fontFamily.androidFamily
-                typefaceStyle = Typeface.BOLD
-            }
-            WidgetTextStyle.ITALIC -> {
-                resolvedFamily = fontFamily.androidFamily
-                typefaceStyle = Typeface.ITALIC
-            }
-            WidgetTextStyle.BOLD_ITALIC -> {
-                resolvedFamily = fontFamily.androidFamily
-                typefaceStyle = Typeface.BOLD_ITALIC
-            }
-        }
+        val (resolvedFamily, typefaceStyle) = resolveFontAndStyle(fontFamily, style)
         if (resolvedFamily == null && typefaceStyle == Typeface.NORMAL) return text
         val span = SpannableString(text)
         if (resolvedFamily != null) {
@@ -272,102 +238,6 @@ internal object WidgetTextStyler {
         WidgetTextStyle.BOLD -> fontFamily.androidFamily to Typeface.BOLD
         WidgetTextStyle.ITALIC -> fontFamily.androidFamily to Typeface.ITALIC
         WidgetTextStyle.BOLD_ITALIC -> fontFamily.androidFamily to Typeface.BOLD_ITALIC
-    }
-
-    private fun appendStyled(
-        sb: SpannableStringBuilder,
-        text: String,
-        fontFamily: WidgetFontFamily,
-        style: WidgetTextStyle,
-        colorArgb: Int? = null,
-        relativeSize: Float? = null
-    ) {
-        if (text.isEmpty()) return
-        val start = sb.length
-        sb.append(text)
-        val end = sb.length
-        val (resolvedFamily, typefaceStyle) = resolveFontAndStyle(fontFamily, style)
-        if (resolvedFamily != null) {
-            sb.setSpan(TypefaceSpan(resolvedFamily), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        if (typefaceStyle != Typeface.NORMAL) {
-            sb.setSpan(StyleSpan(typefaceStyle), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        if (colorArgb != null) {
-            sb.setSpan(ForegroundColorSpan(colorArgb), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        if (relativeSize != null) {
-            sb.setSpan(RelativeSizeSpan(relativeSize), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-    }
-
-    /**
-     * Formats EXTRA_MESSAGES into a rich SpannableStringBuilder for RemoteViews:
-     * - Optional self-message hiding
-     * - Consecutive same-sender grouping (avoids repeating "Sender:" on every line)
-     * - Bold/medium color-coded sender names in group chats and muted italic "You"
-     * - Optional muted per-message timestamps
-     */
-    fun formatConversation(
-        messages: List<NotificationMessageItem>,
-        title: String,
-        isGroupConversation: Boolean,
-        maxMessages: Int,
-        hideSelfMessages: Boolean,
-        showTimestamps: Boolean,
-        is24h: Boolean,
-        fontFamily: WidgetFontFamily,
-        bodyStyle: WidgetTextStyle,
-        isLight: Boolean,
-        metaColorArgb: Int
-    ): CharSequence {
-        if (messages.isEmpty()) return ""
-        val filtered = if (hideSelfMessages) {
-            messages.filterNot { it.isFromSelf }.ifEmpty { messages }
-        } else {
-            messages
-        }
-        val slice = if (filtered.size > maxMessages) filtered.takeLast(maxMessages) else filtered
-        val sb = SpannableStringBuilder()
-        var lastSenderKey: String? = null
-
-        for ((idx, msg) in slice.withIndex()) {
-            val showSender = msg.sender.isNotBlank() &&
-                (isGroupConversation || msg.isFromSelf || !msg.sender.equals(title, ignoreCase = true))
-            val curSenderKey = if (showSender) "${msg.isFromSelf}:${msg.sender.lowercase()}" else ""
-            val sameAsPrev = idx > 0 && showSender && curSenderKey == lastSenderKey
-
-            if (idx > 0) {
-                sb.append("\n\n")
-            }
-
-            if (showSender && !sameAsPrev) {
-                val senderStyle = if (msg.isFromSelf) WidgetTextStyle.ITALIC else WidgetTextStyle.BOLD
-                val senderColor = when {
-                    msg.isFromSelf -> metaColorArgb
-                    isGroupConversation -> senderColorForName(msg.sender, isLight)
-                    else -> null
-                }
-                appendStyled(sb, "${msg.sender}: ", fontFamily, senderStyle, colorArgb = senderColor)
-            }
-
-            appendStyled(sb, msg.text, fontFamily, bodyStyle)
-
-            if (showTimestamps && msg.timestampMillis > 0L) {
-                val timeStr = CalendarRepository.formatLocalTime(msg.timestampMillis, is24h)
-                appendStyled(
-                    sb = sb,
-                    text = "  $timeStr",
-                    fontFamily = fontFamily,
-                    style = WidgetTextStyle.MEDIUM,
-                    colorArgb = metaColorArgb,
-                    relativeSize = 0.85f
-                )
-            }
-
-            lastSenderKey = if (showSender) curSenderKey else null
-        }
-        return sb
     }
 
     fun setText(
@@ -605,7 +475,7 @@ internal object WeatherCalendarBinder {
 
             rv.setViewVisibility(R.id.wc_cal_refresh, if (!showWeather) View.VISIBLE else View.GONE)
             if (!showWeather) {
-                WidgetThemeColor.setColorFilter(rv, R.id.wc_cal_refresh, mode, isLight, LIGHT_MUTED, DARK_MUTED)
+                WidgetThemeColor.setColorFilter(rv, R.id.wc_cal_refresh, mode, isLight, lCalDate, dCalDate)
                 WidgetScaleHelper.setSquareDp(rv, R.id.wc_cal_refresh, (calIconDp * 1.4f).coerceIn(18f, 32f))
                 bindClick(
                     R.id.wc_cal_refresh,

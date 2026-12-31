@@ -73,4 +73,10 @@ class WeatherRefreshJobService : JobService() {
         job?.cancel()
         return wasRunning
     }
+
+    override fun onDestroy() {
+        activeJobs.values.forEach { it.cancel() }
+        activeJobs.clear()
+        super.onDestroy()
+    }
 }

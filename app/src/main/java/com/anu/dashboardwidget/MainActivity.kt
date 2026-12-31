@@ -303,22 +303,16 @@ class MainActivity : ComponentActivity() {
                                 onConsumeSeedRule = { ruleSeedFromHistory = null },
                                 onSaveRule = { rule ->
                                     SettingsStore.upsertRule(applicationContext, rule)
-                                    DashboardWidgetUpdater.scheduleRuleWindowBoundary(applicationContext)
-                                    NotificationHub.refresh()
-                                    DashboardWidgetUpdater.updateAllWidgets(applicationContext, notifyListDataChanged = true)
+                                    onRulesMutated()
                                     showToast("Saved rule '${rule.name}'")
                                 },
                                 onToggleRule = { id, on ->
                                     SettingsStore.toggleRule(applicationContext, id, on)
-                                    DashboardWidgetUpdater.scheduleRuleWindowBoundary(applicationContext)
-                                    NotificationHub.refresh()
-                                    DashboardWidgetUpdater.updateAllWidgets(applicationContext, notifyListDataChanged = true)
+                                    onRulesMutated()
                                 },
                                 onDeleteRule = { id ->
                                     SettingsStore.deleteRule(applicationContext, id)
-                                    DashboardWidgetUpdater.scheduleRuleWindowBoundary(applicationContext)
-                                    NotificationHub.refresh()
-                                    DashboardWidgetUpdater.updateAllWidgets(applicationContext, notifyListDataChanged = true)
+                                    onRulesMutated()
                                     showToast("Rule deleted")
                                 }
                             )
@@ -385,11 +379,18 @@ class MainActivity : ComponentActivity() {
         debounceWidgetRedraw: Boolean,
         block: DashboardSettings.() -> DashboardSettings
     ) {
+        SettingsStore.updateAndNotify(
+            context = applicationContext,
+            debounceWidgetRedraw = debounceWidgetRedraw,
+            transform = block
+        )
+    }
+
+    private fun onRulesMutated() {
         val appCtx = applicationContext
-        val prev = SettingsStore.ensureLoaded(appCtx).settings
-        SettingsStore.updateSettings(appCtx, block)
-        val next = SettingsStore.stateFlow.value.settings
-        DashboardWidgetUpdater.onSettingsUpdated(appCtx, prev, next, debounceWidgetRedraw = debounceWidgetRedraw)
+        DashboardWidgetUpdater.scheduleRuleWindowBoundary(appCtx)
+        NotificationHub.refresh()
+        DashboardWidgetUpdater.updateAllWidgets(appCtx, notifyListDataChanged = true)
     }
 
     private fun requestPinWidget() {
