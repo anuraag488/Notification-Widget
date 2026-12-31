@@ -141,7 +141,7 @@ fun RulesTabContent(
                 if (!rulesEnabled) {
                     item(key = "__rules_paused__") {
                         Text(
-                            text = "Notification rules are paused — enable them in Widget → Behavior.",
+                            text = "Notification rules are paused — enable them in Widget → Rules & History.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier

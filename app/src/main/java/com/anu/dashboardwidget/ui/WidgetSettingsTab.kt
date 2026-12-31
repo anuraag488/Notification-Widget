@@ -24,23 +24,7 @@ import com.anu.dashboardwidget.model.DashboardDefaults as Def
 import com.anu.dashboardwidget.model.*
 import kotlin.math.roundToInt
 
-private enum class SettingsTab(val label: String, val iconRes: Int) {
-    BEHAVIOR("Behavior", R.drawable.ic_tune),
-    LAYOUT("Layout", R.drawable.ic_layout),
-    TEXT("Text", R.drawable.ic_typography),
-    COLORS("Colors", R.drawable.ic_palette),
-    ICONS("Icons", R.drawable.ic_shapes)
-}
-
-private enum class ColorGroup(val title: String, val iconRes: Int) {
-    SURFACES("Surfaces", R.drawable.ic_layout),
-    WEATHER_CAL("Weather & Calendar", R.drawable.ic_weather),
-    NOTIFS("Notifications", R.drawable.ic_notifications),
-    BOTTOM_BAR("Bottom Action Bar", R.drawable.ic_widgets)
-}
-
 private enum class ColorTarget(
-    val group: ColorGroup,
     val label: String,
     val subtitle: String,
     val isSurface: Boolean,
@@ -50,130 +34,122 @@ private enum class ColorTarget(
     val get: (WidgetColorScheme) -> Int?,
     val set: WidgetColorScheme.(Int?) -> WidgetColorScheme
 ) {
-    WIDGET_BG(ColorGroup.SURFACES, "Widget Background", "Outer frame backdrop", true, 0xFF141822.toInt(), 0xFFF4F7FC.toInt(), 0xFF000000.toInt(), { it.widgetBgColorArgb }, { copy(widgetBgColorArgb = it) }),
-    CARD_BG(ColorGroup.SURFACES, "Card Background", "Weather, calendar & notifications", true, 0xFF1E2534.toInt(), 0xFFFFFFFF.toInt(), 0xFF11141C.toInt(), { it.cardBgColorArgb }, { copy(cardBgColorArgb = it) }),
-    BOTTOM_BAR_BG(ColorGroup.SURFACES, "Bottom Bar Pill", "Floating action dock surface", true, 0xFF1E2534.toInt(), 0xFFFFFFFF.toInt(), 0xFF11141C.toInt(), { it.bottomBarBgColorArgb }, { copy(bottomBarBgColorArgb = it) }),
-    WEATHER_TEMP(ColorGroup.WEATHER_CAL, "Temperature", "Primary weather reading", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.weatherTempColorArgb }, { copy(weatherTempColorArgb = it) }),
-    WEATHER_INFO(ColorGroup.WEATHER_CAL, "Location & Info", "City, condition & details", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.weatherInfoColorArgb }, { copy(weatherInfoColorArgb = it) }),
-    CALENDAR_DATE(ColorGroup.WEATHER_CAL, "Date Header", "Day & date heading", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.calendarDateColorArgb }, { copy(calendarDateColorArgb = it) }),
-    CALENDAR_EVENT(ColorGroup.WEATHER_CAL, "Calendar Events", "Agenda titles & times", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.calendarEventColorArgb }, { copy(calendarEventColorArgb = it) }),
-    NOTIF_TITLE(ColorGroup.NOTIFS, "Notification Title", "Headline & sender name", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifTitleColorArgb }, { copy(notifTitleColorArgb = it) }),
-    NOTIF_BODY(ColorGroup.NOTIFS, "Notification Body", "Message & content text", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifBodyColorArgb }, { copy(notifBodyColorArgb = it) }),
-    NOTIF_META(ColorGroup.NOTIFS, "App Name & Time", "Card header metadata", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifMetaColorArgb }, { copy(notifMetaColorArgb = it) }),
-    NOTIF_ACTION_TEXT(ColorGroup.NOTIFS, "Actions & Media", "Reply chips & media icons", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifActionTextColorArgb }, { copy(notifActionTextColorArgb = it) }),
-    MORE_NOTIFS(ColorGroup.NOTIFS, "\"N more\" Text", "Overflow counter row", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.moreNotifsColorArgb }, { copy(moreNotifsColorArgb = it) }),
-    EMPTY_NOTIFS(ColorGroup.NOTIFS, "\"No Notifications\"", "Empty state message", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.emptyNotifsColorArgb }, { copy(emptyNotifsColorArgb = it) }),
-    BOTTOM_BAR_ICONS(ColorGroup.BOTTOM_BAR, "Bottom Bar Icons", "History, refresh & settings", false, 0xFFB8C4D8.toInt(), 0xFF475569.toInt(), null, { it.bottomBarColorArgb }, { copy(bottomBarColorArgb = it) });
+    WIDGET_BG("Widget Background", "Outer frame backdrop", true, 0xFF141822.toInt(), 0xFFF4F7FC.toInt(), 0xFF000000.toInt(), { it.widgetBgColorArgb }, { copy(widgetBgColorArgb = it) }),
+    CARD_BG("Card Background", "Weather, calendar & notifications", true, 0xFF1E2534.toInt(), 0xFFFFFFFF.toInt(), 0xFF11141C.toInt(), { it.cardBgColorArgb }, { copy(cardBgColorArgb = it) }),
+    BOTTOM_BAR_BG("Bottom Bar Pill", "Floating action dock surface", true, 0xFF1E2534.toInt(), 0xFFFFFFFF.toInt(), 0xFF11141C.toInt(), { it.bottomBarBgColorArgb }, { copy(bottomBarBgColorArgb = it) }),
+    WEATHER_TEMP("Temperature Color", "Primary weather reading", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.weatherTempColorArgb }, { copy(weatherTempColorArgb = it) }),
+    WEATHER_INFO("Location & Info Color", "City, condition & details", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.weatherInfoColorArgb }, { copy(weatherInfoColorArgb = it) }),
+    CALENDAR_DATE("Date Header Color", "Day & date heading", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.calendarDateColorArgb }, { copy(calendarDateColorArgb = it) }),
+    CALENDAR_EVENT("Calendar Events Color", "Agenda titles & times", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.calendarEventColorArgb }, { copy(calendarEventColorArgb = it) }),
+    NOTIF_TITLE("Title Color", "Headline & sender name", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifTitleColorArgb }, { copy(notifTitleColorArgb = it) }),
+    NOTIF_BODY("Body & Messages Color", "Message & content text", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifBodyColorArgb }, { copy(notifBodyColorArgb = it) }),
+    NOTIF_META("App Name & Time Color", "Card header metadata", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifMetaColorArgb }, { copy(notifMetaColorArgb = it) }),
+    NOTIF_ACTION_TEXT("Actions & Media Color", "Reply chips & media icons", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifActionTextColorArgb }, { copy(notifActionTextColorArgb = it) }),
+    MORE_NOTIFS("\"N more\" Color", "Overflow counter row", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.moreNotifsColorArgb }, { copy(moreNotifsColorArgb = it) }),
+    EMPTY_NOTIFS("\"No Notifications\" Color", "Empty state message", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.emptyNotifsColorArgb }, { copy(emptyNotifsColorArgb = it) }),
+    BOTTOM_BAR_ICONS("Bottom Bar Icons Color", "History, refresh & settings", false, 0xFFB8C4D8.toInt(), 0xFF475569.toInt(), null, { it.bottomBarColorArgb }, { copy(bottomBarColorArgb = it) });
 
     fun read(s: DashboardSettings, light: Boolean): Int? = get(s.activeColors(light))
     fun fallback(s: DashboardSettings, light: Boolean): Int =
         if (light) lightFallback else if (s.themeMode == WidgetThemeMode.AMOLED) (amoledFallback ?: darkFallback) else darkFallback
     fun write(s: DashboardSettings, light: Boolean, v: Int?): DashboardSettings = s.updateColors(light) { set(v) }
     fun resetBoth(s: DashboardSettings): DashboardSettings = write(write(s, false, null), true, null)
+    fun hasCustom(s: DashboardSettings): Boolean = read(s, false) != null || read(s, true) != null
 }
 
-private enum class ResetAction(val title: String, val message: String, val apply: DashboardSettings.() -> DashboardSettings) {
-    SPACING("Reset Spacing & Padding?", "Restores widget margins, card gaps, card padding, and bottom bar spacing.", { resetSpacingToDefaults() }),
-    TYPOGRAPHY("Reset Typography?", "Restores font family, all text sizes, styles, and empty-state text.", { resetTypographyToDefaults() }),
-    COLORS("Reset All Custom Colors?", "Clears all Dark & Light color overrides back to Auto.", { resetColorsToDefaults() }),
-    ICONS("Reset Icon & Media Sizes?", "Restores all icon sizes, album art, photo height, and pill shapes.", { resetIconSizesToDefaults() })
+private enum class ResetAction(val label: String, val title: String, val message: String, val apply: DashboardSettings.() -> DashboardSettings) {
+    TYPOGRAPHY("Text", "Reset Typography?", "Restores font family, all text sizes, styles, and empty-state text.", { resetTypographyToDefaults() }),
+    COLORS("Colors", "Reset All Custom Colors?", "Clears all Dark & Light color overrides back to Auto.", { resetColorsToDefaults() }),
+    ICONS("Icons", "Reset Icon & Media Sizes?", "Restores all icon sizes, album art, photo height, and pill shapes.", { resetIconSizesToDefaults() }),
+    SPACING("Spacing", "Reset Spacing & Padding?", "Restores widget margins, card gaps, card padding, and bottom bar spacing.", { resetSpacingToDefaults() })
 }
 
-private sealed interface ControlSpec {
-    fun isModified(s: DashboardSettings): Boolean = false
+private data class SliderSpec(
+    val label: String,
+    val unit: String,
+    val defaultVal: Int,
+    val range: IntRange,
+    val stepSize: Int = 1,
+    val pillAtMax: Boolean = false,
+    val get: (DashboardSettings) -> Int,
+    val set: DashboardSettings.(Int) -> DashboardSettings
+) {
+    fun isModified(s: DashboardSettings): Boolean = get(s) != defaultVal
 }
-private data class SliderSpec(val label: String, val unit: String, val defaultVal: Int, val range: IntRange, val stepSize: Int = 1, val pillAtMax: Boolean = false, val get: (DashboardSettings) -> Int, val set: DashboardSettings.(Int) -> DashboardSettings) : ControlSpec {
-    override fun isModified(s: DashboardSettings) = get(s) != defaultVal
-}
-private data class StyleSpec(val label: String, val defaultVal: WidgetTextStyle, val get: (DashboardSettings) -> WidgetTextStyle, val set: DashboardSettings.(WidgetTextStyle) -> DashboardSettings) : ControlSpec {
-    override fun isModified(s: DashboardSettings) = get(s) != defaultVal
-}
-private data class SubHeaderSpec(val title: String) : ControlSpec
-private data object DividerSpec : ControlSpec
 
-private val SPACING_SPECS = listOf(
-    SubHeaderSpec("Widget Frame"),
+private data class StyleSpec(
+    val label: String,
+    val defaultVal: WidgetTextStyle,
+    val get: (DashboardSettings) -> WidgetTextStyle,
+    val set: DashboardSettings.(WidgetTextStyle) -> DashboardSettings
+) {
+    fun isModified(s: DashboardSettings): Boolean = get(s) != defaultVal
+}
+
+private val FRAME_SLIDERS = listOf(
+    SliderSpec("Background Opacity", "%", 82, 0..100, get = { it.backgroundOpacityPercent }, set = { copy(backgroundOpacityPercent = it) }),
+    SliderSpec("Widget Corner Radius", "dp", 20, 0..32, stepSize = 4, get = { it.cornerRadiusDp }, set = { copy(cornerRadiusDp = it) }),
+    SliderSpec("Card & Pill Opacity", "%", Def.DEFAULT_CARD_OPACITY_PERCENT, 0..100, get = { it.cardOpacityPercent }, set = { copy(cardOpacityPercent = it) }),
+    SliderSpec("Card Corner Radius", "dp", Def.DEFAULT_CARD_CORNER_DP, Def.MIN_CARD_CORNER_DP..Def.MAX_CARD_CORNER_DP, stepSize = 4, get = { it.cardCornerRadiusDp }, set = { copy(cardCornerRadiusDp = it) }),
     SliderSpec("Outer Padding (Horizontal)", "dp", Def.DEFAULT_WIDGET_PADDING_H_DP, 0..20, get = { it.widgetPaddingHorizontalDp }, set = { copy(widgetPaddingHorizontalDp = it) }),
     SliderSpec("Outer Padding (Vertical)", "dp", Def.DEFAULT_WIDGET_PADDING_V_DP, 0..20, get = { it.widgetPaddingVerticalDp }, set = { copy(widgetPaddingVerticalDp = it) }),
-    SliderSpec("Space Between Cards", "dp", Def.DEFAULT_CARD_SPACING_DP, 0..16, get = { it.cardSpacingDp }, set = { copy(cardSpacingDp = it) }),
-    DividerSpec, SubHeaderSpec("Notification Cards"),
-    SliderSpec("Card Padding (Horizontal)", "dp", Def.DEFAULT_NOTIF_CARD_PADDING_H_DP, 4..18, get = { it.notifCardPaddingHorizontalDp }, set = { copy(notifCardPaddingHorizontalDp = it) }),
-    SliderSpec("Card Padding (Vertical)", "dp", Def.DEFAULT_NOTIF_CARD_PADDING_V_DP, 2..16, get = { it.notifCardPaddingVerticalDp }, set = { copy(notifCardPaddingVerticalDp = it) }),
-    SliderSpec("Action Button Row Padding", "dp", Def.DEFAULT_NOTIF_ACTION_ROW_PADDING_V_DP, 0..16, get = { it.notifActionRowPaddingVerticalDp }, set = { copy(notifActionRowPaddingVerticalDp = it) }),
-    DividerSpec, SubHeaderSpec("Weather & Calendar Card"),
-    SliderSpec("Card Padding (Horizontal)", "dp", Def.DEFAULT_WC_CARD_PADDING_H_DP, 4..18, get = { it.wcCardPaddingHorizontalDp }, set = { copy(wcCardPaddingHorizontalDp = it) }),
-    SliderSpec("Card Padding (Vertical)", "dp", Def.DEFAULT_WC_CARD_PADDING_V_DP, 2..16, get = { it.wcCardPaddingVerticalDp }, set = { copy(wcCardPaddingVerticalDp = it) }),
-    DividerSpec, SubHeaderSpec("Bottom Action Bar"),
-    SliderSpec("Top Spacing", "dp", Def.DEFAULT_BOTTOM_BAR_TOP_SPACING_DP, 0..16, get = { it.bottomBarTopSpacingDp }, set = { copy(bottomBarTopSpacingDp = it) }),
-    SliderSpec("Icon Spacing", "dp", Def.DEFAULT_BOTTOM_BAR_ICON_SPACING_DP, 0..18, get = { it.bottomBarIconSpacingDp }, set = { copy(bottomBarIconSpacingDp = it) })
+    SliderSpec("Space Between Cards", "dp", Def.DEFAULT_CARD_SPACING_DP, 0..16, get = { it.cardSpacingDp }, set = { copy(cardSpacingDp = it) })
 )
 
-private val WEATHER_TEXT_SPECS = listOf(
-    SliderSpec("Temperature Size", "sp", Def.DEFAULT_WEATHER_TEMP_SP, 14..34, get = { it.weatherTempTextSp }, set = { copy(weatherTempTextSp = it) }),
-    StyleSpec("Temperature Style", WidgetTextStyle.BOLD, { it.weatherTempStyle }, { copy(weatherTempStyle = it) }),
-    DividerSpec,
-    SliderSpec("Location & Info Size", "sp", Def.DEFAULT_WEATHER_INFO_SP, 8..20, get = { it.weatherInfoTextSp }, set = { copy(weatherInfoTextSp = it) }),
-    StyleSpec("Location Style", WidgetTextStyle.MEDIUM, { it.weatherLocationStyle }, { copy(weatherLocationStyle = it) }),
-    StyleSpec("Condition, Feels & Info Style", WidgetTextStyle.MEDIUM, { it.weatherInfoStyle }, { copy(weatherInfoStyle = it) })
-)
+private val NOTIF_TITLE_SIZE = SliderSpec("Title Size", "sp", Def.DEFAULT_NOTIF_TITLE_SP, 9..22, get = { it.notifTitleTextSp }, set = { copy(notifTitleTextSp = it) })
+private val NOTIF_TITLE_STYLE = StyleSpec("Title Style", WidgetTextStyle.BOLD, { it.notifTitleStyle }, { copy(notifTitleStyle = it) })
+private val NOTIF_BODY_SIZE = SliderSpec("Body & Messages Size", "sp", Def.DEFAULT_NOTIF_BODY_SP, 8..20, get = { it.notifBodyTextSp }, set = { copy(notifBodyTextSp = it) })
+private val NOTIF_BODY_STYLE = StyleSpec("Body & Messages Style", WidgetTextStyle.MEDIUM, { it.notifBodyStyle }, { copy(notifBodyStyle = it) })
+private val NOTIF_META_SIZE = SliderSpec("App Name & Time Size", "sp", Def.DEFAULT_NOTIF_META_SP, 8..18, get = { it.notifMetaTextSp }, set = { copy(notifMetaTextSp = it) })
+private val NOTIF_META_STYLE = StyleSpec("App Name & Time Style", WidgetTextStyle.MEDIUM, { it.notifMetaStyle }, { copy(notifMetaStyle = it) })
+private val NOTIF_ACTION_SIZE = SliderSpec("Action Buttons Size", "sp", Def.DEFAULT_NOTIF_ACTION_SP, 8..18, get = { it.notifActionTextSp }, set = { copy(notifActionTextSp = it) })
+private val NOTIF_ACTION_STYLE = StyleSpec("Action Buttons Style", WidgetTextStyle.MEDIUM, { it.notifActionStyle }, { copy(notifActionStyle = it) })
+private val NOTIF_EMPTY_SIZE = SliderSpec("\"No Notifications\" Size", "sp", Def.DEFAULT_EMPTY_NOTIFS_SP, 8..24, get = { it.emptyNotifsTextSp }, set = { copy(emptyNotifsTextSp = it) })
+private val NOTIF_EMPTY_STYLE = StyleSpec("\"No Notifications\" Style", WidgetTextStyle.MEDIUM, { it.emptyNotifsStyle }, { copy(emptyNotifsStyle = it) })
+private val NOTIF_MORE_SIZE = SliderSpec("\"N more\" Size", "sp", Def.DEFAULT_MORE_NOTIFS_SP, 8..22, get = { it.moreNotifsTextSp }, set = { copy(moreNotifsTextSp = it) })
+private val NOTIF_MORE_STYLE = StyleSpec("\"N more\" Style", WidgetTextStyle.MEDIUM, { it.moreNotifsStyle }, { copy(moreNotifsStyle = it) })
 
-private val CALENDAR_TEXT_SPECS = listOf(
-    SliderSpec("Date Header Size", "sp", Def.DEFAULT_CALENDAR_DATE_SP, 9..22, get = { it.calendarDateTextSp }, set = { copy(calendarDateTextSp = it) }),
-    StyleSpec("Date Header Style", WidgetTextStyle.BOLD, { it.calendarDateStyle }, { copy(calendarDateStyle = it) }),
-    DividerSpec,
-    SliderSpec("Events Size", "sp", Def.DEFAULT_CALENDAR_EVENT_SP, 8..20, get = { it.calendarEventTextSp }, set = { copy(calendarEventTextSp = it) }),
-    StyleSpec("Event Title Style", WidgetTextStyle.MEDIUM, { it.calendarEventStyle }, { copy(calendarEventStyle = it) }),
-    StyleSpec("Event Time Style", WidgetTextStyle.MEDIUM, { it.calendarTimeStyle }, { copy(calendarTimeStyle = it) })
-)
-
-private val NOTIF_TEXT_SPECS = listOf(
-    SliderSpec("Title Size", "sp", Def.DEFAULT_NOTIF_TITLE_SP, 9..22, get = { it.notifTitleTextSp }, set = { copy(notifTitleTextSp = it) }),
-    StyleSpec("Title Style", WidgetTextStyle.BOLD, { it.notifTitleStyle }, { copy(notifTitleStyle = it) }),
-    DividerSpec,
-    SliderSpec("Body & Messages Size", "sp", Def.DEFAULT_NOTIF_BODY_SP, 8..20, get = { it.notifBodyTextSp }, set = { copy(notifBodyTextSp = it) }),
-    StyleSpec("Body & Messages Style", WidgetTextStyle.MEDIUM, { it.notifBodyStyle }, { copy(notifBodyStyle = it) }),
-    DividerSpec,
-    SliderSpec("App Name & Time Size", "sp", Def.DEFAULT_NOTIF_META_SP, 8..18, get = { it.notifMetaTextSp }, set = { copy(notifMetaTextSp = it) }),
-    StyleSpec("App Name & Time Style", WidgetTextStyle.MEDIUM, { it.notifMetaStyle }, { copy(notifMetaStyle = it) }),
-    DividerSpec,
-    SliderSpec("Action Buttons Size", "sp", Def.DEFAULT_NOTIF_ACTION_SP, 8..18, get = { it.notifActionTextSp }, set = { copy(notifActionTextSp = it) }),
-    StyleSpec("Action Buttons Style", WidgetTextStyle.MEDIUM, { it.notifActionStyle }, { copy(notifActionStyle = it) })
-)
-
-private val EXTRA_TEXT_SPECS = listOf(
-    SliderSpec("\"No Notifications\" Size", "sp", Def.DEFAULT_EMPTY_NOTIFS_SP, 8..24, get = { it.emptyNotifsTextSp }, set = { copy(emptyNotifsTextSp = it) }),
-    StyleSpec("\"No Notifications\" Style", WidgetTextStyle.MEDIUM, { it.emptyNotifsStyle }, { copy(emptyNotifsStyle = it) }),
-    DividerSpec,
-    SliderSpec("\"N more\" Size", "sp", Def.DEFAULT_MORE_NOTIFS_SP, 8..22, get = { it.moreNotifsTextSp }, set = { copy(moreNotifsTextSp = it) }),
-    StyleSpec("\"N more\" Style", WidgetTextStyle.MEDIUM, { it.moreNotifsStyle }, { copy(moreNotifsStyle = it) }),
-    DividerSpec,
-    SliderSpec("Bottom Bar Count Size", "sp", Def.DEFAULT_BOTTOM_BAR_SP, 8..22, get = { it.bottomBarTextSp }, set = { copy(bottomBarTextSp = it) }),
-    StyleSpec("Bottom Bar Count Style", WidgetTextStyle.BOLD, { it.bottomBarCountStyle }, { copy(bottomBarCountStyle = it) })
-)
-
-private val WC_ICON_SPECS = listOf(
-    SliderSpec("Weather Icon Size", "dp", Def.DEFAULT_WEATHER_ICON_DP, 18..52, get = { it.weatherIconSizeDp }, set = { copy(weatherIconSizeDp = it) }),
-    SliderSpec("Calendar Icon Size", "dp", Def.DEFAULT_CALENDAR_ICON_DP, 10..26, get = { it.calendarIconSizeDp }, set = { copy(calendarIconSizeDp = it) })
-)
-
-private val NOTIF_ICON_SPECS = listOf(
+private val NOTIF_ICON_SLIDERS = listOf(
     SliderSpec("App Icon Size", "dp", Def.DEFAULT_NOTIF_APP_ICON_DP, 14..40, get = { it.notifAppIconSizeDp }, set = { copy(notifAppIconSizeDp = it) }),
     SliderSpec("Action Button Icon Size", "dp", Def.DEFAULT_NOTIF_ACTION_ICON_DP, 10..24, get = { it.notifActionIconSizeDp }, set = { copy(notifActionIconSizeDp = it) }),
-    DividerSpec,
     SliderSpec("Close / Snooze Button Size", "dp", Def.DEFAULT_NOTIF_PILL_ICON_DP, 14..36, get = { it.notifQuickPillIconSizeDp }, set = { copy(notifQuickPillIconSizeDp = it) }),
     SliderSpec("Close / Snooze Corner Radius", "dp", Def.DEFAULT_NOTIF_PILL_CORNER_DP, Def.MIN_CARD_CORNER_DP..Def.MAX_CARD_CORNER_DP, stepSize = 4, pillAtMax = true, get = { it.notifQuickPillCornerRadiusDp }, set = { copy(notifQuickPillCornerRadiusDp = it) }),
-    DividerSpec,
     SliderSpec("Media Controls Icon Size", "dp", Def.DEFAULT_MEDIA_ICON_DP, 20..44, get = { it.mediaControlIconSizeDp }, set = { copy(mediaControlIconSizeDp = it) }),
     SliderSpec("Album Art / Avatar Size", "dp", Def.DEFAULT_NOTIF_LARGE_ICON_DP, 24..64, get = { it.notifLargeIconSizeDp }, set = { copy(notifLargeIconSizeDp = it) }),
     SliderSpec("Big Picture Max Height", "dp", Def.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP, 80..280, get = { it.notifBigPictureHeightDp }, set = { copy(notifBigPictureHeightDp = it) })
 )
 
-private val BAR_ICON_SPECS = listOf(
-    SliderSpec("Bottom Bar Icon Size", "dp", Def.DEFAULT_BOTTOM_BAR_ICON_DP, 12..34, get = { it.bottomBarIconSizeDp }, set = { copy(bottomBarIconSizeDp = it) }),
-    SliderSpec("Bottom Bar Corner Radius", "dp", Def.DEFAULT_BOTTOM_BAR_CORNER_DP, Def.MIN_CARD_CORNER_DP..Def.MAX_CARD_CORNER_DP, stepSize = 4, pillAtMax = true, get = { it.bottomBarCornerRadiusDp }, set = { copy(bottomBarCornerRadiusDp = it) })
+private val NOTIF_PADDING_SLIDERS = listOf(
+    SliderSpec("Card Padding (Horizontal)", "dp", Def.DEFAULT_NOTIF_CARD_PADDING_H_DP, 4..18, get = { it.notifCardPaddingHorizontalDp }, set = { copy(notifCardPaddingHorizontalDp = it) }),
+    SliderSpec("Card Padding (Vertical)", "dp", Def.DEFAULT_NOTIF_CARD_PADDING_V_DP, 2..16, get = { it.notifCardPaddingVerticalDp }, set = { copy(notifCardPaddingVerticalDp = it) }),
+    SliderSpec("Action Button Row Padding", "dp", Def.DEFAULT_NOTIF_ACTION_ROW_PADDING_V_DP, 0..16, get = { it.notifActionRowPaddingVerticalDp }, set = { copy(notifActionRowPaddingVerticalDp = it) })
 )
 
-private fun List<ControlSpec>.modCount(s: DashboardSettings): Int = count { it.isModified(s) }
+private val WEATHER_TEMP_SIZE = SliderSpec("Temperature Size", "sp", Def.DEFAULT_WEATHER_TEMP_SP, 14..34, get = { it.weatherTempTextSp }, set = { copy(weatherTempTextSp = it) })
+private val WEATHER_TEMP_STYLE = StyleSpec("Temperature Style", WidgetTextStyle.BOLD, { it.weatherTempStyle }, { copy(weatherTempStyle = it) })
+private val WEATHER_INFO_SIZE = SliderSpec("Location & Info Size", "sp", Def.DEFAULT_WEATHER_INFO_SP, 8..20, get = { it.weatherInfoTextSp }, set = { copy(weatherInfoTextSp = it) })
+private val WEATHER_LOC_STYLE = StyleSpec("Location Style", WidgetTextStyle.MEDIUM, { it.weatherLocationStyle }, { copy(weatherLocationStyle = it) })
+private val WEATHER_INFO_STYLE = StyleSpec("Condition, Feels & Info Style", WidgetTextStyle.MEDIUM, { it.weatherInfoStyle }, { copy(weatherInfoStyle = it) })
+private val WEATHER_ICON_SIZE = SliderSpec("Weather Icon Size", "dp", Def.DEFAULT_WEATHER_ICON_DP, 18..52, get = { it.weatherIconSizeDp }, set = { copy(weatherIconSizeDp = it) })
+
+private val CAL_DATE_SIZE = SliderSpec("Date Header Size", "sp", Def.DEFAULT_CALENDAR_DATE_SP, 9..22, get = { it.calendarDateTextSp }, set = { copy(calendarDateTextSp = it) })
+private val CAL_DATE_STYLE = StyleSpec("Date Header Style", WidgetTextStyle.BOLD, { it.calendarDateStyle }, { copy(calendarDateStyle = it) })
+private val CAL_EVENT_SIZE = SliderSpec("Events Size", "sp", Def.DEFAULT_CALENDAR_EVENT_SP, 8..20, get = { it.calendarEventTextSp }, set = { copy(calendarEventTextSp = it) })
+private val CAL_EVENT_STYLE = StyleSpec("Event Title Style", WidgetTextStyle.MEDIUM, { it.calendarEventStyle }, { copy(calendarEventStyle = it) })
+private val CAL_TIME_STYLE = StyleSpec("Event Time Style", WidgetTextStyle.MEDIUM, { it.calendarTimeStyle }, { copy(calendarTimeStyle = it) })
+private val CAL_ICON_SIZE = SliderSpec("Calendar Icon Size", "dp", Def.DEFAULT_CALENDAR_ICON_DP, 10..26, get = { it.calendarIconSizeDp }, set = { copy(calendarIconSizeDp = it) })
+
+private val WC_PADDING_SLIDERS = listOf(
+    SliderSpec("Card Padding (Horizontal)", "dp", Def.DEFAULT_WC_CARD_PADDING_H_DP, 4..18, get = { it.wcCardPaddingHorizontalDp }, set = { copy(wcCardPaddingHorizontalDp = it) }),
+    SliderSpec("Card Padding (Vertical)", "dp", Def.DEFAULT_WC_CARD_PADDING_V_DP, 2..16, get = { it.wcCardPaddingVerticalDp }, set = { copy(wcCardPaddingVerticalDp = it) })
+)
+
+private val BB_COUNT_SIZE = SliderSpec("Count Text Size", "sp", Def.DEFAULT_BOTTOM_BAR_SP, 8..22, get = { it.bottomBarTextSp }, set = { copy(bottomBarTextSp = it) })
+private val BB_COUNT_STYLE = StyleSpec("Count Text Style", WidgetTextStyle.BOLD, { it.bottomBarCountStyle }, { copy(bottomBarCountStyle = it) })
+private val BB_ICON_SIZE = SliderSpec("Icon Size", "dp", Def.DEFAULT_BOTTOM_BAR_ICON_DP, 12..34, get = { it.bottomBarIconSizeDp }, set = { copy(bottomBarIconSizeDp = it) })
+private val BB_CORNER_RADIUS = SliderSpec("Corner Radius", "dp", Def.DEFAULT_BOTTOM_BAR_CORNER_DP, Def.MIN_CARD_CORNER_DP..Def.MAX_CARD_CORNER_DP, stepSize = 4, pillAtMax = true, get = { it.bottomBarCornerRadiusDp }, set = { copy(bottomBarCornerRadiusDp = it) })
+private val BB_TOP_SPACING = SliderSpec("Top Spacing", "dp", Def.DEFAULT_BOTTOM_BAR_TOP_SPACING_DP, 0..16, get = { it.bottomBarTopSpacingDp }, set = { copy(bottomBarTopSpacingDp = it) })
+private val BB_ICON_SPACING = SliderSpec("Icon Spacing", "dp", Def.DEFAULT_BOTTOM_BAR_ICON_SPACING_DP, 0..18, get = { it.bottomBarIconSpacingDp }, set = { copy(bottomBarIconSpacingDp = it) })
 
 private fun accentDisplayColor(opt: WidgetAccentOption, isLightTheme: Boolean): Color =
     if (isLightTheme && opt == WidgetAccentOption.MONO) Color(0xFF334155) else Color(opt.colorArgb)
@@ -217,62 +193,108 @@ fun WidgetSettingsTabContent(
     onExportBackup: (() -> Unit)? = null,
     onRestoreBackup: (() -> Unit)? = null
 ) {
-    var activeTab by rememberSaveable { mutableStateOf(SettingsTab.BEHAVIOR) }
     var activeColorDialog by remember { mutableStateOf<ColorTarget?>(null) }
     var pendingReset by remember { mutableStateOf<ResetAction?>(null) }
-
-    val layoutMods = remember(settings) {
-        SPACING_SPECS.modCount(settings) + listOf(
-            !settings.showWidgetBackground, settings.backgroundOpacityPercent != 82,
-            settings.cornerRadiusDp != 20, !settings.showWidgetBorder,
-            settings.cardOpacityPercent != Def.DEFAULT_CARD_OPACITY_PERCENT,
-            settings.cardCornerRadiusDp != Def.DEFAULT_CARD_CORNER_DP
-        ).count { it }
-    }
-    val textMods = remember(settings) {
-        (if (settings.widgetFontFamily != WidgetFontFamily.SANS_SERIF) 1 else 0) +
-            (if (settings.emptyNotifsText != Def.DEFAULT_EMPTY_NOTIFS_TEXT) 1 else 0) +
-            WEATHER_TEXT_SPECS.modCount(settings) + CALENDAR_TEXT_SPECS.modCount(settings) +
-            NOTIF_TEXT_SPECS.modCount(settings) + EXTRA_TEXT_SPECS.modCount(settings)
-    }
-    val colorMods = remember(settings) {
-        ColorTarget.entries.sumOf { (if (it.read(settings, false) != null) 1 else 0) + (if (it.read(settings, true) != null) 1 else 0) }
-    }
-    val iconMods = remember(settings) {
-        WC_ICON_SPECS.modCount(settings) + NOTIF_ICON_SPECS.modCount(settings) + BAR_ICON_SPECS.modCount(settings)
-    }
-
     val cs = MaterialTheme.colorScheme
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SettingsTab.entries.forEach { tab ->
-                val badge = when (tab) {
-                    SettingsTab.LAYOUT -> layoutMods; SettingsTab.TEXT -> textMods
-                    SettingsTab.COLORS -> colorMods; SettingsTab.ICONS -> iconMods; else -> 0
-                }
-                CategoryPill(tab, activeTab == tab, badge) { activeTab = tab }
-            }
-        }
-        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.7f))
+    val frameMods = remember(settings) {
+        FRAME_SLIDERS.count { it.isModified(settings) } +
+            (if (!settings.showWidgetBackground) 1 else 0) +
+            (if (!settings.showWidgetBorder) 1 else 0) +
+            (if (settings.widgetFontFamily != WidgetFontFamily.SANS_SERIF) 1 else 0) +
+            (if (ColorTarget.WIDGET_BG.hasCustom(settings)) 1 else 0) +
+            (if (ColorTarget.CARD_BG.hasCustom(settings)) 1 else 0)
+    }
 
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            when (activeTab) {
-                SettingsTab.LAYOUT -> LayoutPage(settings, { pendingReset = ResetAction.SPACING }, onUpdateSettings)
-                SettingsTab.TEXT -> TextPage(settings, textMods, { pendingReset = ResetAction.TYPOGRAPHY }, onUpdateSettings)
-                SettingsTab.COLORS -> ColorsPage(settings, colorMods, { activeColorDialog = it }, { pendingReset = ResetAction.COLORS }, onUpdateSettings)
-                SettingsTab.ICONS -> IconsPage(settings, iconMods, { pendingReset = ResetAction.ICONS }, onUpdateSettings)
-                SettingsTab.BEHAVIOR -> BehaviorPage(settings, onOpenRules, onUpdateSettings, onExportBackup, onRestoreBackup)
-            }
-            Spacer(Modifier.height(8.dp))
-        }
+    val notifMods = remember(settings) {
+        listOf(NOTIF_TITLE_SIZE, NOTIF_BODY_SIZE, NOTIF_META_SIZE, NOTIF_ACTION_SIZE, NOTIF_EMPTY_SIZE, NOTIF_MORE_SIZE).count { it.isModified(settings) } +
+            listOf(NOTIF_TITLE_STYLE, NOTIF_BODY_STYLE, NOTIF_META_STYLE, NOTIF_ACTION_STYLE, NOTIF_EMPTY_STYLE, NOTIF_MORE_STYLE).count { it.isModified(settings) } +
+            NOTIF_ICON_SLIDERS.count { it.isModified(settings) } +
+            NOTIF_PADDING_SLIDERS.count { it.isModified(settings) } +
+            listOf(ColorTarget.NOTIF_TITLE, ColorTarget.NOTIF_BODY, ColorTarget.NOTIF_META, ColorTarget.NOTIF_ACTION_TEXT, ColorTarget.EMPTY_NOTIFS, ColorTarget.MORE_NOTIFS).count { it.hasCustom(settings) } +
+            (if (settings.emptyNotifsText != Def.DEFAULT_EMPTY_NOTIFS_TEXT) 1 else 0)
+    }
+
+    val wcMods = remember(settings) {
+        listOf(WEATHER_TEMP_SIZE, WEATHER_INFO_SIZE, WEATHER_ICON_SIZE, CAL_DATE_SIZE, CAL_EVENT_SIZE, CAL_ICON_SIZE).count { it.isModified(settings) } +
+            listOf(WEATHER_TEMP_STYLE, WEATHER_LOC_STYLE, WEATHER_INFO_STYLE, CAL_DATE_STYLE, CAL_EVENT_STYLE, CAL_TIME_STYLE).count { it.isModified(settings) } +
+            WC_PADDING_SLIDERS.count { it.isModified(settings) } +
+            listOf(ColorTarget.WEATHER_TEMP, ColorTarget.WEATHER_INFO, ColorTarget.CALENDAR_DATE, ColorTarget.CALENDAR_EVENT).count { it.hasCustom(settings) }
+    }
+
+    val barMods = remember(settings) {
+        listOf(BB_COUNT_SIZE, BB_ICON_SIZE, BB_CORNER_RADIUS, BB_TOP_SPACING, BB_ICON_SPACING).count { it.isModified(settings) } +
+            (if (BB_COUNT_STYLE.isModified(settings)) 1 else 0) +
+            (if (ColorTarget.BOTTOM_BAR_BG.hasCustom(settings)) 1 else 0) +
+            (if (ColorTarget.BOTTOM_BAR_ICONS.hasCustom(settings)) 1 else 0)
+    }
+
+    val typographyMods = remember(settings) {
+        (if (settings.widgetFontFamily != WidgetFontFamily.SANS_SERIF) 1 else 0) +
+            (if (settings.emptyNotifsText != Def.DEFAULT_EMPTY_NOTIFS_TEXT) 1 else 0) +
+            listOf(WEATHER_TEMP_SIZE, WEATHER_INFO_SIZE, CAL_DATE_SIZE, CAL_EVENT_SIZE, NOTIF_TITLE_SIZE, NOTIF_BODY_SIZE, NOTIF_META_SIZE, NOTIF_ACTION_SIZE, NOTIF_EMPTY_SIZE, NOTIF_MORE_SIZE, BB_COUNT_SIZE).count { it.isModified(settings) } +
+            listOf(WEATHER_TEMP_STYLE, WEATHER_LOC_STYLE, WEATHER_INFO_STYLE, CAL_DATE_STYLE, CAL_EVENT_STYLE, CAL_TIME_STYLE, NOTIF_TITLE_STYLE, NOTIF_BODY_STYLE, NOTIF_META_STYLE, NOTIF_ACTION_STYLE, NOTIF_EMPTY_STYLE, NOTIF_MORE_STYLE, BB_COUNT_STYLE).count { it.isModified(settings) }
+    }
+    val colorMods = remember(settings) { ColorTarget.entries.count { it.hasCustom(settings) } }
+    val iconMods = remember(settings) {
+        (listOf(WEATHER_ICON_SIZE, CAL_ICON_SIZE, BB_ICON_SIZE, BB_CORNER_RADIUS) + NOTIF_ICON_SLIDERS).count { it.isModified(settings) }
+    }
+    val spacingMods = remember(settings) {
+        (FRAME_SLIDERS.drop(4) + NOTIF_PADDING_SLIDERS + WC_PADDING_SLIDERS + listOf(BB_TOP_SPACING, BB_ICON_SPACING)).count { it.isModified(settings) }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        WidgetFrameSection(
+            settings = settings,
+            badgeCount = frameMods,
+            onEditColor = { activeColorDialog = it },
+            onUpdate = onUpdateSettings
+        )
+
+        NotificationsSection(
+            settings = settings,
+            badgeCount = notifMods,
+            onEditColor = { activeColorDialog = it },
+            onUpdate = onUpdateSettings
+        )
+
+        WeatherCalendarSection(
+            settings = settings,
+            badgeCount = wcMods,
+            onEditColor = { activeColorDialog = it },
+            onUpdate = onUpdateSettings
+        )
+
+        BottomBarSection(
+            settings = settings,
+            badgeCount = barMods,
+            onEditColor = { activeColorDialog = it },
+            onUpdate = onUpdateSettings
+        )
+
+        RulesAndHistorySection(
+            settings = settings,
+            onOpenRules = onOpenRules,
+            onUpdate = onUpdateSettings
+        )
+
+        BackupAndResetSection(
+            typographyMods = typographyMods,
+            colorMods = colorMods,
+            iconMods = iconMods,
+            spacingMods = spacingMods,
+            onExportBackup = onExportBackup,
+            onRestoreBackup = onRestoreBackup,
+            onRequestReset = { pendingReset = it }
+        )
+
+        Spacer(Modifier.height(8.dp))
     }
 
     activeColorDialog?.let { t ->
@@ -312,21 +334,35 @@ fun WidgetSettingsTabContent(
     }
 }
 
-/* --------------------------------- PAGES ---------------------------------- */
+/* ----------------------------- SECTION CARDS ------------------------------ */
 
 @Composable
-private fun LayoutPage(settings: DashboardSettings, onResetSpacing: () -> Unit, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
+private fun WidgetFrameSection(
+    settings: DashboardSettings,
+    badgeCount: Int,
+    onEditColor: (ColorTarget) -> Unit,
+    onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit
+) {
     val cs = MaterialTheme.colorScheme
     val isLightApp = cs.background.luminance() > 0.5f
+    val font = settings.widgetFontFamily
+    val composeFont = font.toComposeFontFamily()
 
-    SettingsCard("Theme & Accent", "${settings.themeMode.label} • ${settings.accentOption.label}", R.drawable.ic_palette) {
+    SettingsCard(
+        title = "Widget & Theme",
+        subtitle = "${settings.themeMode.label} • ${settings.accentOption.label} • ${font.label}",
+        iconRes = R.drawable.ic_palette,
+        collapsible = true,
+        initiallyExpanded = false,
+        badgeCount = badgeCount
+    ) {
+        SubHeader("Theme & Accent")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             WidgetThemeMode.entries.forEach { mode ->
                 ThemeTile(mode, settings.themeMode == mode, settings.accentOption, Modifier.weight(1f)) { onUpdate { copy(themeMode = mode) } }
             }
         }
-        RowDivider()
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             WidgetAccentOption.entries.forEach { opt ->
                 val sel = settings.accentOption == opt
                 val c = accentDisplayColor(opt, isLightApp)
@@ -348,95 +384,9 @@ private fun LayoutPage(settings: DashboardSettings, onResetSpacing: () -> Unit, 
                 }
             }
         }
-    }
 
-    SettingsCard("Visible Sections", iconRes = R.drawable.ic_layout) {
-        Column(Modifier.fillMaxWidth()) {
-            SwitchRow("Weather & Date Header", settings.showWeatherSection) { onUpdate { copy(showWeatherSection = it) } }
-            RowDivider()
-            SwitchRow("Upcoming Calendar Events", settings.showCalendarSection) { onUpdate { copy(showCalendarSection = it) } }
-            RowDivider()
-            SwitchRow("Pin Weather & Calendar at top", settings.pinWeatherCalendarToTop, "Keep 50/50 card fixed while notifications scroll") { onUpdate { copy(pinWeatherCalendarToTop = it) } }
-            RowDivider()
-            SwitchRow("Notifications List", settings.showNotificationsSection) { onUpdate { copy(showNotificationsSection = it) } }
-        }
-    }
-
-    val activeBbItems = listOf(
-        settings.showNotificationsSection && settings.showBottomBarCount,
-        settings.showNotificationsSection && settings.showBottomBarClearAll,
-        settings.showBottomBarHistory,
-        settings.showBottomBarSettings,
-        settings.showBottomBarRefresh
-    ).count { it }
-    SettingsCard(
-        title = "Bottom Action Bar",
-        subtitle = if (!settings.showBottomBar) "Disabled" else "$activeBbItems item${if (activeBbItems == 1) "" else "s"} shown",
-        iconRes = R.drawable.ic_widgets
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            SwitchRow("Show Bottom Action Bar", settings.showBottomBar, "Toggle the floating quick-action dock at the bottom") { onUpdate { copy(showBottomBar = it) } }
-            AnimatedVisibility(settings.showBottomBar) {
-                Column(Modifier.fillMaxWidth()) {
-                    if (settings.showNotificationsSection) {
-                        RowDivider()
-                        SwitchRow("Notification Count", settings.showBottomBarCount) { onUpdate { copy(showBottomBarCount = it) } }
-                        RowDivider()
-                        SwitchRow("Clear All Button", settings.showBottomBarClearAll) { onUpdate { copy(showBottomBarClearAll = it) } }
-                    }
-                    RowDivider()
-                    SwitchRow("History Button", settings.showBottomBarHistory) { onUpdate { copy(showBottomBarHistory = it) } }
-                    RowDivider()
-                    SwitchRow("Settings Button", settings.showBottomBarSettings) { onUpdate { copy(showBottomBarSettings = it) } }
-                    RowDivider()
-                    SwitchRow("Refresh Button", settings.showBottomBarRefresh) { onUpdate { copy(showBottomBarRefresh = it) } }
-                }
-            }
-        }
-    }
-
-    SettingsCard(
-        title = "Background & Corners",
-        subtitle = if (settings.showWidgetBackground) "Frame ${settings.backgroundOpacityPercent}% • Cards ${settings.cardOpacityPercent}%" else "Floating cards • ${settings.cardOpacityPercent}%",
-        iconRes = R.drawable.ic_shapes
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            SwitchRow("Show widget background", settings.showWidgetBackground, "Disable for floating cards directly on wallpaper") { onUpdate { copy(showWidgetBackground = it) } }
-            AnimatedVisibility(settings.showWidgetBackground) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RowDivider()
-                    SliderRow(SliderSpec("Background Opacity", "%", 82, 0..100, get = { it.backgroundOpacityPercent }, set = { copy(backgroundOpacityPercent = it) }), settings, onUpdate)
-                    SliderRow(SliderSpec("Widget Corner Radius", "dp", 20, 0..32, stepSize = 4, get = { it.cornerRadiusDp }, set = { copy(cornerRadiusDp = it) }), settings, onUpdate)
-                    SwitchRow("Show Subtle Border", settings.showWidgetBorder) { onUpdate { copy(showWidgetBorder = it) } }
-                }
-            }
-            RowDivider()
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SliderRow(SliderSpec("Card & Pill Opacity", "%", Def.DEFAULT_CARD_OPACITY_PERCENT, 0..100, get = { it.cardOpacityPercent }, set = { copy(cardOpacityPercent = it) }), settings, onUpdate)
-                SliderRow(SliderSpec("Card Corner Radius", "dp", Def.DEFAULT_CARD_CORNER_DP, Def.MIN_CARD_CORNER_DP..Def.MAX_CARD_CORNER_DP, stepSize = 4, get = { it.cardCornerRadiusDp }, set = { copy(cardCornerRadiusDp = it) }), settings, onUpdate)
-            }
-        }
-    }
-
-    val spMods = SPACING_SPECS.modCount(settings)
-    SettingsCard(
-        title = "Spacing & Padding",
-        subtitle = "Outer ${settings.widgetPaddingHorizontalDp}×${settings.widgetPaddingVerticalDp}dp • Gap ${settings.cardSpacingDp}dp",
-        iconRes = R.drawable.ic_tune,
-        collapsible = true,
-        badgeCount = spMods,
-        actionLabel = if (spMods > 0) "Reset" else null,
-        onAction = onResetSpacing
-    ) { RenderSpecs(SPACING_SPECS, settings, onUpdate) }
-}
-
-@Composable
-private fun TextPage(settings: DashboardSettings, totalMods: Int, onResetAll: () -> Unit, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
-    val font = settings.widgetFontFamily
-    val composeFont = font.toComposeFontFamily()
-    val cs = MaterialTheme.colorScheme
-
-    SettingsCard("Widget Typeface", "Applied across weather, calendar, notifications & dock", R.drawable.ic_typography, actionLabel = if (totalMods > 0) "Reset All" else null, onAction = onResetAll) {
+        SectionDivider()
+        SubHeader("Typeface")
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WidgetFontFamily.entries.forEach { family ->
                 val sel = font == family
@@ -466,84 +416,71 @@ private fun TextPage(settings: DashboardSettings, totalMods: Int, onResetAll: ()
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).padding(horizontal = 14.dp, vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Regular", fontFamily = composeFont, fontWeight = WidgetTextStyle.REGULAR.toComposeWeight(font), color = cs.onSurface, fontSize = 12.sp)
             Text("Medium", fontFamily = composeFont, fontWeight = WidgetTextStyle.MEDIUM.toComposeWeight(font), color = cs.onSurface, fontSize = 12.sp)
             Text("Bold", fontFamily = composeFont, fontWeight = WidgetTextStyle.BOLD.toComposeWeight(font), color = cs.onSurface, fontSize = 12.sp)
             Text("Italic", fontFamily = composeFont, fontWeight = WidgetTextStyle.ITALIC.toComposeWeight(font), fontStyle = FontStyle.Italic, color = cs.onSurface, fontSize = 12.sp)
         }
-    }
 
-    SettingsCard("Weather Text", "Temp ${settings.weatherTempTextSp}sp • Info ${settings.weatherInfoTextSp}sp", R.drawable.ic_weather, collapsible = true, initiallyExpanded = true, badgeCount = WEATHER_TEXT_SPECS.modCount(settings)) {
-        RenderSpecs(WEATHER_TEXT_SPECS, settings, onUpdate)
-    }
-    SettingsCard("Calendar Text", "Date ${settings.calendarDateTextSp}sp • Events ${settings.calendarEventTextSp}sp", R.drawable.ic_calendar, collapsible = true, badgeCount = CALENDAR_TEXT_SPECS.modCount(settings)) {
-        RenderSpecs(CALENDAR_TEXT_SPECS, settings, onUpdate)
-    }
-    SettingsCard("Notifications Text", "Title ${settings.notifTitleTextSp}sp • Body ${settings.notifBodyTextSp}sp • Meta ${settings.notifMetaTextSp}sp", R.drawable.ic_notifications, collapsible = true, badgeCount = NOTIF_TEXT_SPECS.modCount(settings)) {
-        RenderSpecs(NOTIF_TEXT_SPECS, settings, onUpdate)
-    }
-
-    val extraMods = EXTRA_TEXT_SPECS.modCount(settings) + if (settings.emptyNotifsText != Def.DEFAULT_EMPTY_NOTIFS_TEXT) 1 else 0
-    SettingsCard("Empty, Overflow & Bottom Bar", "\"${settings.emptyNotifsText.ifBlank { "Hidden" }}\" • Count ${settings.bottomBarTextSp}sp", R.drawable.ic_widgets, collapsible = true, badgeCount = extraMods) {
-        val v = settings.emptyNotifsText
-        OutlinedTextField(
-            value = v,
-            onValueChange = { next -> next.take(60).let { if (it != v) onUpdate { copy(emptyNotifsText = it) } } },
-            label = { Text("\"No Notifications\" Text") }, placeholder = { Text("Leave blank to hide") },
-            singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
-            trailingIcon = if (v != Def.DEFAULT_EMPTY_NOTIFS_TEXT) { { IconAction(R.drawable.ic_reset, "Reset text") { onUpdate { copy(emptyNotifsText = Def.DEFAULT_EMPTY_NOTIFS_TEXT) } } } } else null
-        )
-        RenderSpecs(EXTRA_TEXT_SPECS, settings, onUpdate)
-    }
-}
-
-@Composable
-private fun ColorsPage(settings: DashboardSettings, customCount: Int, onEdit: (ColorTarget) -> Unit, onResetAll: () -> Unit, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
-    StatusBanner(R.drawable.ic_palette, if (customCount == 0) "Using Auto Theme Colors" else "$customCount custom color override${if (customCount == 1) "" else "s"}", "Tap any row to tune Dark (D) & Light (L) independently", if (customCount > 0) "Reset All" else null, onResetAll)
-    ColorGroup.entries.forEach { group ->
-        val targets = ColorTarget.entries.filter {
-            it.group == group &&
-                (it != ColorTarget.WIDGET_BG || settings.showWidgetBackground) &&
-                ((it != ColorTarget.BOTTOM_BAR_BG && it != ColorTarget.BOTTOM_BAR_ICONS) || settings.showBottomBar)
+        SectionDivider()
+        SubHeader("Visible Sections")
+        Column(Modifier.fillMaxWidth()) {
+            SwitchRow("Weather & Date Header", settings.showWeatherSection) { onUpdate { copy(showWeatherSection = it) } }
+            RowDivider()
+            SwitchRow("Upcoming Calendar Events", settings.showCalendarSection) { onUpdate { copy(showCalendarSection = it) } }
+            RowDivider()
+            SwitchRow("Pin Weather & Calendar at top", settings.pinWeatherCalendarToTop, "Keep 50/50 card fixed while notifications scroll") { onUpdate { copy(pinWeatherCalendarToTop = it) } }
+            RowDivider()
+            SwitchRow("Notifications List", settings.showNotificationsSection) { onUpdate { copy(showNotificationsSection = it) } }
         }
-        if (targets.isNotEmpty()) {
-            SettingsCard(group.title, iconRes = group.iconRes) {
-                Column(Modifier.fillMaxWidth()) {
-                    targets.forEachIndexed { i, t -> if (i > 0) RowDivider(); DualColorRow(t, settings, { onEdit(t) }, onUpdate) }
-                }
+
+        SectionDivider()
+        SubHeader("Background, Cards & Colors")
+        SwitchRow("Show widget background", settings.showWidgetBackground, "Disable for floating cards directly on wallpaper") { onUpdate { copy(showWidgetBackground = it) } }
+        AnimatedVisibility(settings.showWidgetBackground) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DualColorRow(ColorTarget.WIDGET_BG, settings, { onEditColor(ColorTarget.WIDGET_BG) }, onUpdate)
+                SliderRow(FRAME_SLIDERS[0], settings, onUpdate)
+                SliderRow(FRAME_SLIDERS[1], settings, onUpdate)
+                SwitchRow("Show Subtle Border", settings.showWidgetBorder) { onUpdate { copy(showWidgetBorder = it) } }
             }
         }
+        DualColorRow(ColorTarget.CARD_BG, settings, { onEditColor(ColorTarget.CARD_BG) }, onUpdate)
+        SliderRow(FRAME_SLIDERS[2], settings, onUpdate)
+        SliderRow(FRAME_SLIDERS[3], settings, onUpdate)
+
+        SectionDivider()
+        SubHeader("Outer Spacing")
+        SliderRow(FRAME_SLIDERS[4], settings, onUpdate)
+        SliderRow(FRAME_SLIDERS[5], settings, onUpdate)
+        SliderRow(FRAME_SLIDERS[6], settings, onUpdate)
     }
 }
 
 @Composable
-private fun IconsPage(settings: DashboardSettings, totalMods: Int, onResetAll: () -> Unit, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
-    StatusBanner(R.drawable.ic_shapes, if (totalMods == 0) "Default Icon & Media Sizes" else "$totalMods custom size${if (totalMods == 1) "" else "s"} active", "Scale icons, album art, photo height & pill shapes", if (totalMods > 0) "Reset All" else null, onResetAll)
-    SettingsCard("Weather & Calendar Icons", "Weather ${settings.weatherIconSizeDp}dp • Calendar ${settings.calendarIconSizeDp}dp", R.drawable.ic_weather, collapsible = true, initiallyExpanded = true, badgeCount = WC_ICON_SPECS.modCount(settings)) {
-        RenderSpecs(WC_ICON_SPECS, settings, onUpdate)
-    }
-    SettingsCard("Notification Icons & Media", "App ${settings.notifAppIconSizeDp}dp • Art ${settings.notifLargeIconSizeDp}dp • Photo ${settings.notifBigPictureHeightDp}dp", R.drawable.ic_notifications, collapsible = true, initiallyExpanded = true, badgeCount = NOTIF_ICON_SPECS.modCount(settings)) {
-        RenderSpecs(NOTIF_ICON_SPECS, settings, onUpdate)
-    }
-    if (settings.showBottomBar) {
-        val barRadius = if (settings.bottomBarCornerRadiusDp >= Def.MAX_CARD_CORNER_DP) "Pill" else "${settings.bottomBarCornerRadiusDp}dp"
-        SettingsCard("Bottom Bar Icons & Shape", "Icons ${settings.bottomBarIconSizeDp}dp • Radius $barRadius", R.drawable.ic_widgets, collapsible = true, badgeCount = BAR_ICON_SPECS.modCount(settings)) {
-            RenderSpecs(BAR_ICON_SPECS, settings, onUpdate)
-        }
-    }
-}
-
-@Composable
-private fun BehaviorPage(
+private fun NotificationsSection(
     settings: DashboardSettings,
-    onOpenRules: (() -> Unit)?,
-    onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit,
-    onExportBackup: (() -> Unit)?,
-    onRestoreBackup: (() -> Unit)?
+    badgeCount: Int,
+    onEditColor: (ColorTarget) -> Unit,
+    onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    SettingsCard("Notification Display & Controls", iconRes = R.drawable.ic_notifications) {
+    val subtitle = if (!settings.showNotificationsSection) {
+        "Hidden from widget"
+    } else {
+        "Max ${settings.maxVisibleNotifications} • Title ${settings.notifTitleTextSp}sp • Icons ${settings.notifAppIconSizeDp}dp"
+    }
+
+    SettingsCard(
+        title = "Notifications",
+        subtitle = subtitle,
+        iconRes = R.drawable.ic_notifications,
+        collapsible = true,
+        initiallyExpanded = false,
+        badgeCount = badgeCount
+    ) {
+        SubHeader("Display & Controls")
         Column(Modifier.fillMaxWidth()) {
             SwitchRow("Show complete notification text", settings.showFullNotificationText, "Expand full multi-line body & chat messages") { onUpdate { copy(showFullNotificationText = it) } }
             RowDivider()
@@ -576,75 +513,300 @@ private fun BehaviorPage(
                 }
             }
             RowDivider()
-            StepperRow("Default snooze duration", Def.formatSnoozeLabel(settings.defaultSnoozeMinutes), settings.defaultSnoozeMinutes > Def.MIN_SNOOZE_MINUTES, settings.defaultSnoozeMinutes < Def.MAX_SNOOZE_MINUTES,
+            StepperRow(
+                "Default snooze duration",
+                Def.formatSnoozeLabel(settings.defaultSnoozeMinutes),
+                settings.defaultSnoozeMinutes > Def.MIN_SNOOZE_MINUTES,
+                settings.defaultSnoozeMinutes < Def.MAX_SNOOZE_MINUTES,
                 { onUpdate { copy(defaultSnoozeMinutes = (defaultSnoozeMinutes - 5).coerceAtLeast(Def.MIN_SNOOZE_MINUTES)) } },
-                { onUpdate { copy(defaultSnoozeMinutes = (defaultSnoozeMinutes + 5).coerceAtMost(Def.MAX_SNOOZE_MINUTES)) } })
+                { onUpdate { copy(defaultSnoozeMinutes = (defaultSnoozeMinutes + 5).coerceAtMost(Def.MAX_SNOOZE_MINUTES)) } }
+            )
             RowDivider()
-            StepperRow("Max visible notifications", "${settings.maxVisibleNotifications}", settings.maxVisibleNotifications > Def.MIN_NOTIF_COUNT, settings.maxVisibleNotifications < Def.MAX_NOTIF_COUNT,
+            StepperRow(
+                "Max visible notifications",
+                "${settings.maxVisibleNotifications}",
+                settings.maxVisibleNotifications > Def.MIN_NOTIF_COUNT,
+                settings.maxVisibleNotifications < Def.MAX_NOTIF_COUNT,
                 { onUpdate { copy(maxVisibleNotifications = (maxVisibleNotifications - 1).coerceAtLeast(Def.MIN_NOTIF_COUNT)) } },
-                { onUpdate { copy(maxVisibleNotifications = (maxVisibleNotifications + 1).coerceAtMost(Def.MAX_NOTIF_COUNT)) } })
+                { onUpdate { copy(maxVisibleNotifications = (maxVisibleNotifications + 1).coerceAtMost(Def.MAX_NOTIF_COUNT)) } }
+            )
         }
-    }
 
-    SettingsCard("Chat & Messaging", iconRes = R.drawable.ic_send) {
+        SectionDivider()
+        SubHeader("Chat & Messaging")
         Column(Modifier.fillMaxWidth()) {
             SwitchRow("Hide my own replies (\"You\")", settings.hideSelfMessages, "Focus chat cards on incoming unread messages") { onUpdate { copy(hideSelfMessages = it) } }
             RowDivider()
             SwitchRow("Show per-message timestamps", settings.showMessageTimestamps, "Show send time beside each message") { onUpdate { copy(showMessageTimestamps = it) } }
         }
-    }
 
-    SettingsCard("Notification Rules", "Hide apps, filter by keyword/category, pin alerts & run auto-actions", R.drawable.ic_rule) {
-        Column(Modifier.fillMaxWidth()) {
-            SwitchRow(
-                "Enable Notification Rules",
-                settings.notificationRulesEnabled,
-                if (settings.notificationRulesEnabled) "Active rules run on incoming notifications" else "All rules paused — notifications appear normally"
-            ) { onUpdate { copy(notificationRulesEnabled = it) } }
-            if (onOpenRules != null) {
-                RowDivider()
-                Spacer(Modifier.height(4.dp))
-                FilledTonalButton(onClick = onOpenRules, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                    Icon(painterResource(R.drawable.ic_rule), null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
-                    Text("Manage Notification Rules", fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-    }
+        SectionDivider()
+        SubHeader("Text, Style & Colors")
+        SliderRow(NOTIF_TITLE_SIZE, settings, onUpdate)
+        StyleRow(NOTIF_TITLE_STYLE, settings, onUpdate)
+        DualColorRow(ColorTarget.NOTIF_TITLE, settings, { onEditColor(ColorTarget.NOTIF_TITLE) }, onUpdate)
 
-    SettingsCard("Notification History", "Local archive of received and dismissed notifications", R.drawable.ic_history) {
-        Column(Modifier.fillMaxWidth()) {
-            SwitchRow(
-                "Record Notification History",
-                settings.notificationHistoryEnabled,
-                if (settings.notificationHistoryEnabled) "Keeping entries for ${Def.formatRetentionDays(settings.notificationHistoryRetentionDays)}" else "Paused — new notifications won't be logged"
-            ) { onUpdate { copy(notificationHistoryEnabled = it) } }
-            AnimatedVisibility(settings.notificationHistoryEnabled) {
+        RowDivider()
+        SliderRow(NOTIF_BODY_SIZE, settings, onUpdate)
+        StyleRow(NOTIF_BODY_STYLE, settings, onUpdate)
+        DualColorRow(ColorTarget.NOTIF_BODY, settings, { onEditColor(ColorTarget.NOTIF_BODY) }, onUpdate)
+
+        RowDivider()
+        SliderRow(NOTIF_META_SIZE, settings, onUpdate)
+        StyleRow(NOTIF_META_STYLE, settings, onUpdate)
+        DualColorRow(ColorTarget.NOTIF_META, settings, { onEditColor(ColorTarget.NOTIF_META) }, onUpdate)
+
+        RowDivider()
+        SliderRow(NOTIF_ACTION_SIZE, settings, onUpdate)
+        StyleRow(NOTIF_ACTION_STYLE, settings, onUpdate)
+        DualColorRow(ColorTarget.NOTIF_ACTION_TEXT, settings, { onEditColor(ColorTarget.NOTIF_ACTION_TEXT) }, onUpdate)
+
+        RowDivider()
+        val emptyVal = settings.emptyNotifsText
+        OutlinedTextField(
+            value = emptyVal,
+            onValueChange = { next -> next.take(60).let { if (it != emptyVal) onUpdate { copy(emptyNotifsText = it) } } },
+            label = { Text("\"No Notifications\" Text") },
+            placeholder = { Text("Leave blank to hide") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+            trailingIcon = if (emptyVal != Def.DEFAULT_EMPTY_NOTIFS_TEXT) {
+                { IconAction(R.drawable.ic_reset, "Reset text") { onUpdate { copy(emptyNotifsText = Def.DEFAULT_EMPTY_NOTIFS_TEXT) } } }
+            } else null
+        )
+        SliderRow(NOTIF_EMPTY_SIZE, settings, onUpdate)
+        StyleRow(NOTIF_EMPTY_STYLE, settings, onUpdate)
+        DualColorRow(ColorTarget.EMPTY_NOTIFS, settings, { onEditColor(ColorTarget.EMPTY_NOTIFS) }, onUpdate)
+
+        RowDivider()
+        SliderRow(NOTIF_MORE_SIZE, settings, onUpdate)
+        StyleRow(NOTIF_MORE_STYLE, settings, onUpdate)
+        DualColorRow(ColorTarget.MORE_NOTIFS, settings, { onEditColor(ColorTarget.MORE_NOTIFS) }, onUpdate)
+
+        SectionDivider()
+        SubHeader("Icons & Media")
+        NOTIF_ICON_SLIDERS.forEach { SliderRow(it, settings, onUpdate) }
+
+        SectionDivider()
+        SubHeader("Card Padding")
+        NOTIF_PADDING_SLIDERS.forEach { SliderRow(it, settings, onUpdate) }
+    }
+}
+
+@Composable
+private fun WeatherCalendarSection(
+    settings: DashboardSettings,
+    badgeCount: Int,
+    onEditColor: (ColorTarget) -> Unit,
+    onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit
+) {
+    SettingsCard(
+        title = "Weather & Calendar",
+        subtitle = "Temp ${settings.weatherTempTextSp}sp • Events ${settings.calendarEventTextSp}sp • Icons ${settings.weatherIconSizeDp}dp",
+        iconRes = R.drawable.ic_weather,
+        collapsible = true,
+        initiallyExpanded = false,
+        badgeCount = badgeCount
+    ) {
+        SubHeader("Weather")
+        SliderRow(WEATHER_TEMP_SIZE, settings, onUpdate)
+        StyleRow(WEATHER_TEMP_STYLE, settings, onUpdate)
+        DualColorRow(ColorTarget.WEATHER_TEMP, settings, { onEditColor(ColorTarget.WEATHER_TEMP) }, onUpdate)
+
+        RowDivider()
+        SliderRow(WEATHER_INFO_SIZE, settings, onUpdate)
+        StyleRow(WEATHER_LOC_STYLE, settings, onUpdate)
+        StyleRow(WEATHER_INFO_STYLE, settings, onUpdate)
+        DualColorRow(ColorTarget.WEATHER_INFO, settings, { onEditColor(ColorTarget.WEATHER_INFO) }, onUpdate)
+
+        RowDivider()
+        SliderRow(WEATHER_ICON_SIZE, settings, onUpdate)
+
+        SectionDivider()
+        SubHeader("Calendar")
+        SliderRow(CAL_DATE_SIZE, settings, onUpdate)
+        StyleRow(CAL_DATE_STYLE, settings, onUpdate)
+        DualColorRow(ColorTarget.CALENDAR_DATE, settings, { onEditColor(ColorTarget.CALENDAR_DATE) }, onUpdate)
+
+        RowDivider()
+        SliderRow(CAL_EVENT_SIZE, settings, onUpdate)
+        StyleRow(CAL_EVENT_STYLE, settings, onUpdate)
+        StyleRow(CAL_TIME_STYLE, settings, onUpdate)
+        DualColorRow(ColorTarget.CALENDAR_EVENT, settings, { onEditColor(ColorTarget.CALENDAR_EVENT) }, onUpdate)
+
+        RowDivider()
+        SliderRow(CAL_ICON_SIZE, settings, onUpdate)
+
+        SectionDivider()
+        SubHeader("Card Padding")
+        WC_PADDING_SLIDERS.forEach { SliderRow(it, settings, onUpdate) }
+    }
+}
+
+@Composable
+private fun BottomBarSection(
+    settings: DashboardSettings,
+    badgeCount: Int,
+    onEditColor: (ColorTarget) -> Unit,
+    onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit
+) {
+    val activeItems = listOf(
+        settings.showNotificationsSection && settings.showBottomBarCount,
+        settings.showNotificationsSection && settings.showBottomBarClearAll,
+        settings.showBottomBarHistory,
+        settings.showBottomBarSettings,
+        settings.showBottomBarRefresh
+    ).count { it }
+    val radiusLabel = if (settings.bottomBarCornerRadiusDp >= Def.MAX_CARD_CORNER_DP) "Pill" else "${settings.bottomBarCornerRadiusDp}dp"
+
+    SettingsCard(
+        title = "Bottom Action Bar",
+        subtitle = if (!settings.showBottomBar) "Disabled" else "$activeItems item${if (activeItems == 1) "" else "s"} • Icons ${settings.bottomBarIconSizeDp}dp • $radiusLabel",
+        iconRes = R.drawable.ic_widgets,
+        collapsible = true,
+        initiallyExpanded = false,
+        badgeCount = badgeCount
+    ) {
+        SwitchRow("Show Bottom Action Bar", settings.showBottomBar, "Floating quick-action dock at the bottom") { onUpdate { copy(showBottomBar = it) } }
+
+        AnimatedVisibility(settings.showBottomBar) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionDivider()
+                SubHeader("Buttons")
                 Column(Modifier.fillMaxWidth()) {
+                    if (settings.showNotificationsSection) {
+                        SwitchRow("Notification Count", settings.showBottomBarCount) { onUpdate { copy(showBottomBarCount = it) } }
+                        RowDivider()
+                        SwitchRow("Clear All Button", settings.showBottomBarClearAll) { onUpdate { copy(showBottomBarClearAll = it) } }
+                        RowDivider()
+                    }
+                    SwitchRow("History Button", settings.showBottomBarHistory) { onUpdate { copy(showBottomBarHistory = it) } }
                     RowDivider()
-                    StepperRow(
-                        "Retention limit",
-                        Def.formatRetentionDays(settings.notificationHistoryRetentionDays),
-                        settings.notificationHistoryRetentionDays > Def.MIN_HISTORY_RETENTION_DAYS,
-                        settings.notificationHistoryRetentionDays < Def.MAX_HISTORY_RETENTION_DAYS,
-                        { onUpdate { copy(notificationHistoryRetentionDays = Def.stepRetentionDays(notificationHistoryRetentionDays, -1)) } },
-                        { onUpdate { copy(notificationHistoryRetentionDays = Def.stepRetentionDays(notificationHistoryRetentionDays, +1)) } }
-                    )
+                    SwitchRow("Settings Button", settings.showBottomBarSettings) { onUpdate { copy(showBottomBarSettings = it) } }
+                    RowDivider()
+                    SwitchRow("Refresh Button", settings.showBottomBarRefresh) { onUpdate { copy(showBottomBarRefresh = it) } }
                 }
+
+                SectionDivider()
+                SubHeader("Appearance, Size & Colors")
+                DualColorRow(ColorTarget.BOTTOM_BAR_BG, settings, { onEditColor(ColorTarget.BOTTOM_BAR_BG) }, onUpdate)
+                DualColorRow(ColorTarget.BOTTOM_BAR_ICONS, settings, { onEditColor(ColorTarget.BOTTOM_BAR_ICONS) }, onUpdate)
+                SliderRow(BB_ICON_SIZE, settings, onUpdate)
+                SliderRow(BB_CORNER_RADIUS, settings, onUpdate)
+                SliderRow(BB_COUNT_SIZE, settings, onUpdate)
+                StyleRow(BB_COUNT_STYLE, settings, onUpdate)
+                SliderRow(BB_TOP_SPACING, settings, onUpdate)
+                SliderRow(BB_ICON_SPACING, settings, onUpdate)
             }
         }
     }
+}
 
-    if (onExportBackup != null && onRestoreBackup != null) {
-        SettingsCard("Backup & Restore", "Save or restore widget settings, colors, typography & rules as JSON", R.drawable.ic_backup) {
+@Composable
+private fun RulesAndHistorySection(
+    settings: DashboardSettings,
+    onOpenRules: (() -> Unit)?,
+    onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit
+) {
+    val rulesPart = if (settings.notificationRulesEnabled) "Rules On" else "Rules Paused"
+    val histPart = if (settings.notificationHistoryEnabled) "History ${Def.formatRetentionDays(settings.notificationHistoryRetentionDays)}" else "History Off"
+
+    SettingsCard(
+        title = "Rules & History",
+        subtitle = "$rulesPart • $histPart",
+        iconRes = R.drawable.ic_rule,
+        collapsible = true,
+        initiallyExpanded = false
+    ) {
+        SubHeader("Notification Rules")
+        SwitchRow(
+            "Enable Notification Rules",
+            settings.notificationRulesEnabled,
+            if (settings.notificationRulesEnabled) "Active rules run on incoming notifications" else "All rules paused — notifications appear normally"
+        ) { onUpdate { copy(notificationRulesEnabled = it) } }
+        if (onOpenRules != null) {
+            FilledTonalButton(onClick = onOpenRules, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Icon(painterResource(R.drawable.ic_rule), null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Manage Notification Rules", fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        SectionDivider()
+        SubHeader("Notification History")
+        SwitchRow(
+            "Record Notification History",
+            settings.notificationHistoryEnabled,
+            if (settings.notificationHistoryEnabled) "Keeping entries for ${Def.formatRetentionDays(settings.notificationHistoryRetentionDays)}" else "Paused — new notifications won't be logged"
+        ) { onUpdate { copy(notificationHistoryEnabled = it) } }
+        AnimatedVisibility(settings.notificationHistoryEnabled) {
+            Column(Modifier.fillMaxWidth()) {
+                RowDivider()
+                StepperRow(
+                    "Retention limit",
+                    Def.formatRetentionDays(settings.notificationHistoryRetentionDays),
+                    settings.notificationHistoryRetentionDays > Def.MIN_HISTORY_RETENTION_DAYS,
+                    settings.notificationHistoryRetentionDays < Def.MAX_HISTORY_RETENTION_DAYS,
+                    { onUpdate { copy(notificationHistoryRetentionDays = Def.stepRetentionDays(notificationHistoryRetentionDays, -1)) } },
+                    { onUpdate { copy(notificationHistoryRetentionDays = Def.stepRetentionDays(notificationHistoryRetentionDays, +1)) } }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupAndResetSection(
+    typographyMods: Int,
+    colorMods: Int,
+    iconMods: Int,
+    spacingMods: Int,
+    onExportBackup: (() -> Unit)?,
+    onRestoreBackup: (() -> Unit)?,
+    onRequestReset: (ResetAction) -> Unit
+) {
+    val totalMods = typographyMods + colorMods + iconMods + spacingMods
+    val hasBackup = onExportBackup != null && onRestoreBackup != null
+    val subtitle = when {
+        hasBackup && totalMods > 0 -> "JSON backup • $totalMods custom override${if (totalMods == 1) "" else "s"}"
+        hasBackup -> "Export or restore settings & rules as JSON"
+        totalMods > 0 -> "$totalMods custom override${if (totalMods == 1) "" else "s"} active"
+        else -> "All appearance values at defaults"
+    }
+
+    SettingsCard(
+        title = if (hasBackup) "Backup & Reset" else "Reset Defaults",
+        subtitle = subtitle,
+        iconRes = if (hasBackup) R.drawable.ic_backup else R.drawable.ic_reset,
+        collapsible = true,
+        initiallyExpanded = false
+    ) {
+        if (hasBackup) {
+            SubHeader("Backup & Restore")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onExportBackup, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                    Icon(painterResource(R.drawable.ic_backup), null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Backup", maxLines = 1, softWrap = false)
+                    Icon(painterResource(R.drawable.ic_backup), null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Backup", maxLines = 1, softWrap = false)
                 }
                 OutlinedButton(onClick = onRestoreBackup, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                    Icon(painterResource(R.drawable.ic_restore), null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Restore", maxLines = 1, softWrap = false)
+                    Icon(painterResource(R.drawable.ic_restore), null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Restore", maxLines = 1, softWrap = false)
                 }
             }
+            SectionDivider()
+        }
+
+        SubHeader("Reset Appearance")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ResetChip(ResetAction.TYPOGRAPHY, typographyMods, Modifier.weight(1f)) { onRequestReset(ResetAction.TYPOGRAPHY) }
+            ResetChip(ResetAction.COLORS, colorMods, Modifier.weight(1f)) { onRequestReset(ResetAction.COLORS) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ResetChip(ResetAction.ICONS, iconMods, Modifier.weight(1f)) { onRequestReset(ResetAction.ICONS) }
+            ResetChip(ResetAction.SPACING, spacingMods, Modifier.weight(1f)) { onRequestReset(ResetAction.SPACING) }
         }
     }
 }
@@ -652,53 +814,51 @@ private fun BehaviorPage(
 /* ----------------------------- UI PRIMITIVES ------------------------------ */
 
 @Composable
-private fun RenderSpecs(specs: List<ControlSpec>, settings: DashboardSettings, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    specs.forEach { spec ->
-        when (spec) {
-            is SliderSpec -> SliderRow(spec, settings, onUpdate)
-            is StyleSpec -> StyleRow(spec, settings, onUpdate)
-            is SubHeaderSpec -> Text(spec.title.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp, color = cs.onSurfaceVariant)
-            DividerSpec -> HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
-        }
-    }
-}
+private fun SubHeader(title: String) = Text(
+    text = title.uppercase(),
+    style = MaterialTheme.typography.labelSmall,
+    fontWeight = FontWeight.Bold,
+    letterSpacing = 0.7.sp,
+    color = MaterialTheme.colorScheme.primary
+)
 
 @Composable
-private fun CategoryPill(tab: SettingsTab, selected: Boolean, badge: Int, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val fg = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant
-    Row(
-        Modifier.height(38.dp).clip(RoundedCornerShape(14.dp))
-            .background(if (selected) cs.primaryContainer else cs.surface)
-            .border(if (selected) 1.25.dp else 1.dp, if (selected) cs.primary.copy(alpha = 0.7f) else cs.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick).padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Icon(painterResource(tab.iconRes), null, tint = fg, modifier = Modifier.size(16.dp))
-        Text(tab.label, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) cs.onPrimaryContainer else cs.onSurface, maxLines = 1, softWrap = false)
-        if (badge > 0) {
-            Box(Modifier.defaultMinSize(18.dp, 18.dp).clip(CircleShape).background(if (selected) cs.primary else cs.surfaceContainerHigh).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
-                Text("$badge", fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, color = if (selected) cs.onPrimary else cs.onSurfaceVariant, maxLines = 1)
-            }
-        }
-    }
-}
+private fun SectionDivider() = HorizontalDivider(
+    Modifier.padding(vertical = 2.dp),
+    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+)
 
 @Composable
-private fun StatusBanner(iconRes: Int, title: String, subtitle: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+private fun ResetChip(action: ResetAction, modCount: Int, modifier: Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val active = modCount > 0
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(cs.primaryContainer.copy(alpha = 0.65f))
-            .border(1.dp, cs.primary.copy(alpha = 0.3f), RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+        modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f))
+            .border(1.dp, if (active) cs.primary.copy(alpha = 0.5f) else cs.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+            .clickable(enabled = active, onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
-        IconBadge(iconRes)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        if (actionLabel != null && onAction != null) ResetPill(actionLabel, onAction)
+        Icon(
+            painterResource(R.drawable.ic_reset),
+            null,
+            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant.copy(alpha = 0.45f),
+            modifier = Modifier.size(14.dp)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = if (active) "${action.label} ($modCount)" else action.label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant.copy(alpha = 0.55f),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -710,8 +870,6 @@ private fun SettingsCard(
     collapsible: Boolean = false,
     initiallyExpanded: Boolean = false,
     badgeCount: Int = 0,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     var expanded by rememberSaveable(title) { mutableStateOf(!collapsible || initiallyExpanded) }
@@ -739,7 +897,6 @@ private fun SettingsCard(
                 }
                 if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = if (collapsible) 1 else 2, overflow = TextOverflow.Ellipsis)
             }
-            if (actionLabel != null && onAction != null) ResetPill(actionLabel, onAction)
             if (collapsible) Icon(painterResource(R.drawable.ic_arrow_down), if (expanded) "Collapse" else "Expand", tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(arrowRot))
         }
         AnimatedVisibility(visible = expanded) {
@@ -795,16 +952,6 @@ private fun IconBadge(iconRes: Int) = Box(
     Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer),
     contentAlignment = Alignment.Center
 ) { Icon(painterResource(iconRes), null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(17.dp)) }
-
-@Composable
-private fun ResetPill(label: String, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Box(
-        Modifier.height(28.dp).clip(RoundedCornerShape(999.dp)).background(cs.primaryContainer)
-            .border(1.dp, cs.primary.copy(alpha = 0.45f), RoundedCornerShape(999.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp),
-        contentAlignment = Alignment.Center
-    ) { Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer, maxLines = 1, softWrap = false) }
-}
 
 @Composable
 private fun IconAction(iconRes: Int, desc: String, sizeDp: Int = 24, iconDp: Int = 13, onClick: () -> Unit) {
@@ -913,7 +1060,7 @@ private fun SliderRow(spec: SliderSpec, settings: DashboardSettings, onUpdate: (
 @Composable
 private fun DualColorRow(target: ColorTarget, settings: DashboardSettings, onEdit: () -> Unit, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
     val dark = target.read(settings, false); val light = target.read(settings, true); val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onEdit).padding(vertical = 3.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onEdit).padding(vertical = 3.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(target.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(target.subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -134,13 +134,26 @@ internal object NotificationContentExtractor {
     ): String {
         if (messages.isEmpty()) return ""
         val slice = if (messages.size > maxMessages) messages.takeLast(maxMessages) else messages
-        return slice.joinToString("\n\n") { msg ->
-            if (msg.sender.isNotBlank() &&
-                (isGroupConversation || msg.isFromSelf || !msg.sender.equals(title, ignoreCase = true))
-            ) {
-                "${msg.sender}: ${msg.text}"
-            } else {
-                msg.text
+        val showFlags = BooleanArray(slice.size)
+        val keys = arrayOfNulls<String>(slice.size)
+        for (i in slice.indices) {
+            val m = slice[i]
+            val show = m.sender.isNotBlank() &&
+                (isGroupConversation || m.isFromSelf || !m.sender.equals(title, ignoreCase = true))
+            showFlags[i] = show
+            keys[i] = if (show) "${m.isFromSelf}:${m.sender.lowercase()}" else null
+        }
+        return buildString {
+            for ((idx, msg) in slice.withIndex()) {
+                val show = showFlags[idx]
+                val sameAsPrev = idx > 0 && show && keys[idx] == keys[idx - 1]
+                val sameAsNext = idx < slice.lastIndex && show && keys[idx] == keys[idx + 1]
+                if (idx > 0) append(if (sameAsPrev) "\n" else "\n\n")
+                if (show && !sameAsPrev) {
+                    append(msg.sender)
+                    append(if (sameAsNext) ":\n" else ": ")
+                }
+                append(msg.text)
             }
         }
     }

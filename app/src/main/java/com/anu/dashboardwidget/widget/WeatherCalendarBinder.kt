@@ -328,17 +328,25 @@ internal object WidgetTextStyler {
             messages
         }
         val slice = if (filtered.size > maxMessages) filtered.takeLast(maxMessages) else filtered
-        val sb = SpannableStringBuilder()
-        var lastSenderKey: String? = null
+        val showSenderFlags = BooleanArray(slice.size)
+        val senderKeys = arrayOfNulls<String>(slice.size)
+        for (i in slice.indices) {
+            val m = slice[i]
+            val show = m.sender.isNotBlank() &&
+                (isGroupConversation || m.isFromSelf || !m.sender.equals(title, ignoreCase = true))
+            showSenderFlags[i] = show
+            senderKeys[i] = if (show) "${m.isFromSelf}:${m.sender.lowercase()}" else null
+        }
 
+        val sb = SpannableStringBuilder()
         for ((idx, msg) in slice.withIndex()) {
-            val showSender = msg.sender.isNotBlank() &&
-                (isGroupConversation || msg.isFromSelf || !msg.sender.equals(title, ignoreCase = true))
-            val curSenderKey = if (showSender) "${msg.isFromSelf}:${msg.sender.lowercase()}" else ""
-            val sameAsPrev = idx > 0 && showSender && curSenderKey == lastSenderKey
+            val showSender = showSenderFlags[idx]
+            val curSenderKey = senderKeys[idx]
+            val sameAsPrev = idx > 0 && showSender && curSenderKey == senderKeys[idx - 1]
+            val sameAsNext = idx < slice.lastIndex && showSender && curSenderKey == senderKeys[idx + 1]
 
             if (idx > 0) {
-                sb.append("\n\n")
+                sb.append(if (sameAsPrev) "\n" else "\n\n")
             }
 
             if (showSender && !sameAsPrev) {
@@ -348,7 +356,8 @@ internal object WidgetTextStyler {
                     isGroupConversation -> senderColorForName(msg.sender, isLight)
                     else -> null
                 }
-                appendStyled(sb, "${msg.sender}: ", fontFamily, senderStyle, colorArgb = senderColor)
+                val suffix = if (sameAsNext) ":\n" else ": "
+                appendStyled(sb, "${msg.sender}$suffix", fontFamily, senderStyle, colorArgb = senderColor)
             }
 
             appendStyled(sb, msg.text, fontFamily, bodyStyle)
@@ -364,8 +373,6 @@ internal object WidgetTextStyler {
                     relativeSize = 0.85f
                 )
             }
-
-            lastSenderKey = if (showSender) curSenderKey else null
         }
         return sb
     }
