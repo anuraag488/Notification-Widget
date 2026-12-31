@@ -3,6 +3,7 @@ package com.anu.dashboardwidget.service
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Person
+import android.content.ContentResolver
 import android.content.Context
 import android.view.ContextThemeWrapper
 import android.graphics.Bitmap
@@ -25,6 +26,7 @@ import android.os.Parcelable
 import android.provider.OpenableColumns
 import android.service.notification.StatusBarNotification
 import android.text.format.Formatter
+import android.util.Size
 import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.NotificationActionItem
@@ -33,6 +35,8 @@ import com.anu.dashboardwidget.model.NotificationChronometerInfo
 import com.anu.dashboardwidget.model.NotificationMessageItem
 import com.anu.dashboardwidget.model.NotificationProgressInfo
 import kotlinx.coroutines.CancellationException
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -73,6 +77,23 @@ internal object NotificationContentExtractor {
     private const val MAX_BIG_PICTURE_PX = 400
     private const val MAX_ACTION_ICON_PX = 56
     private const val MAX_MEDIA_ACTION_ICON_PX = 64
+    private const val MAX_URI_IMAGE_BYTES = 4 * 1024 * 1024
+
+    private val BLOCKED_URI_AUTHORITIES = setOf(
+        "com.android.contacts",
+        "contacts",
+        "com.android.calendar",
+        "calendar",
+        "settings",
+        "com.android.settings",
+        "call_log",
+        "telephony",
+        "sms",
+        "mms",
+        "mms-sms",
+        "user_dictionary",
+        "com.android.voicemail"
+    )
 
     fun isGroupSummary(sbn: StatusBarNotification): Boolean =
         (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
@@ -180,11 +201,19 @@ internal object NotificationContentExtractor {
         return result
     }
 
+    private fun extractMessageUri(b: Bundle): Uri? =
+        b.parcelableCompat<Uri>("uri")
+            ?: b.getString("uri")?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+
+    private fun isGenericOrEmptyMime(mime: String): Boolean =
+        mime.isEmpty() || mime == "*/*" || mime == "application/octet-stream"
+
     fun extractMessagingConversation(
         context: Context,
         extras: Bundle?,
         decodeLatestPhoto: Boolean = true,
-        resolveMediaDuration: Boolean = decodeLatestPhoto
+        resolveMediaDuration: Boolean = decodeLatestPhoto,
+        hasExternalBigPicture: Boolean = false
     ): ParsedConversation {
         if (extras == null) return ParsedConversation(emptyList(), false, "")
         val raw = extras.parcelableArrayCompat(Notification.EXTRA_MESSAGES)?.takeIf { it.isNotEmpty() }
@@ -210,7 +239,7 @@ internal object NotificationContentExtractor {
         val totalRawCount = allBundles.size
         val bundles = allBundles.takeLast(MAX_PARSED_MESSAGES)
         val hasMediaAttachment = bundles.any { b ->
-            b.parcelableCompat<Uri>("uri") != null || !b.getString("type").isNullOrBlank()
+            extractMessageUri(b) != null || !b.getString("type").isNullOrBlank()
         }
 
         // Decode the most recent visual attachment (photo or video thumbnail) so the widget displays it directly
@@ -221,9 +250,9 @@ internal object NotificationContentExtractor {
         if (decodeLatestPhoto) {
             for (idx in bundles.indices.reversed()) {
                 val b = bundles[idx]
-                val uri = b.parcelableCompat<Uri>("uri") ?: continue
+                val uri = extractMessageUri(b) ?: continue
                 val mime = resolveAttachmentMime(context, b.getString("type")?.trim().orEmpty(), uri)
-                if (mime.startsWith("image/")) {
+                if (mime.startsWith("image/") || mime == "image" || isGenericOrEmptyMime(mime)) {
                     val bmp = decodeSafeUriBitmap(context, uri, MAX_BIG_PICTURE_PX, allowRgb565 = true)
                     if (bmp != null) {
                         decodedMediaBmp = bmp
@@ -231,7 +260,8 @@ internal object NotificationContentExtractor {
                         decodedMediaIsVideo = false
                         break
                     }
-                } else if (mime.startsWith("video/")) {
+                }
+                if (mime.startsWith("video/") || mime == "video") {
                     val (thumb, durMs) = decodeVideoThumbnailAndDuration(context, uri, MAX_BIG_PICTURE_PX)
                     if (thumb != null) {
                         decodedMediaBmp = thumb
@@ -244,14 +274,25 @@ internal object NotificationContentExtractor {
             }
         }
 
+        val externalImageBundleIndex = if (decodedMediaBundleIndex < 0 && hasExternalBigPicture) {
+            bundles.indices.reversed().firstOrNull { idx ->
+                val b = bundles[idx]
+                val uri = extractMessageUri(b)
+                val mime = resolveAttachmentMime(context, b.getString("type")?.trim().orEmpty(), uri)
+                mime.startsWith("image/") || mime == "image"
+            } ?: -1
+        } else {
+            -1
+        }
+
         var latestSenderIcon: Icon? = null
         val taggedMessages = ArrayList<Pair<NotificationMessageItem, String?>>(bundles.size)
         for ((idx, b) in bundles.withIndex()) {
             val text = b.getCharSequence("text")?.toString()?.trim().orEmpty()
             val rawMime = b.getString("type")?.trim().orEmpty()
-            val uri = b.parcelableCompat<Uri>("uri")
+            val uri = extractMessageUri(b)
             val mime = resolveAttachmentMime(context, rawMime, uri)
-            val isImage = mime.startsWith("image/")
+            val isImage = mime.startsWith("image/") || mime == "image" 
 
             val msgPerson = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) b.parcelableCompat<Person>("sender_person") else null
             val rawSender = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) msgPerson?.name else null)
@@ -268,7 +309,7 @@ internal object NotificationContentExtractor {
 
             var burstKind: String? = null
             val body = when {
-                idx == decodedMediaBundleIndex && !decodedMediaIsVideo -> {
+                (idx == decodedMediaBundleIndex && !decodedMediaIsVideo) || idx == externalImageBundleIndex -> {
                     val kind = imageKindLabel(mime)
                     when {
                         text.isNotEmpty() -> text
@@ -413,6 +454,11 @@ internal object NotificationContentExtractor {
         }
         extras.parcelableCompat<Uri>(Notification.EXTRA_PICTURE)?.let {
             return decodeSafeUriBitmap(context, it, MAX_BIG_PICTURE_PX, allowRgb565 = true)
+        }
+        extras.getString(Notification.EXTRA_PICTURE)?.trim()?.takeIf { it.isNotEmpty() }?.let { rawStr ->
+            runCatching { Uri.parse(rawStr) }.getOrNull()?.let { uri ->
+                return decodeSafeUriBitmap(context, uri, MAX_BIG_PICTURE_PX, allowRgb565 = true)
+            }
         }
         return null
     }
@@ -640,9 +686,36 @@ internal object NotificationContentExtractor {
 
     private fun resolveAttachmentMime(context: Context, mime: String, uri: Uri?): String {
         val clean = mime.lowercase(Locale.ROOT)
-        if (clean.isNotEmpty()) return clean
-        if (uri == null) return ""
-        return runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty().lowercase(Locale.ROOT)
+        if (clean.isNotEmpty() && !isGenericOrEmptyMime(clean)) return clean
+        if (uri != null) {
+            val resolved = runCatching { context.contentResolver.getType(uri) }
+                .getOrNull().orEmpty().lowercase(Locale.ROOT)
+            if (resolved.isNotEmpty() && !isGenericOrEmptyMime(resolved)) return resolved
+            inferMimeFromUriPath(uri)?.let { return it }
+        }
+        return clean
+    }
+
+    private fun inferMimeFromUriPath(uri: Uri): String? {
+        val path = (uri.lastPathSegment ?: uri.path)?.lowercase(Locale.ROOT) ?: return null
+        val ext = path.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it != path } ?: return null
+        return when (ext) {
+            "jpg", "jpeg", "jfif" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "heic", "heif" -> "image/heif"
+            "avif" -> "image/avif"
+            "bmp" -> "image/bmp"
+            "mp4", "m4v" -> "video/mp4"
+            "webm" -> "video/webm"
+            "mkv" -> "video/x-matroska"
+            "mov" -> "video/quicktime"
+            "3gp" -> "video/3gpp"
+            "mp3", "m4a", "aac", "ogg", "opus", "wav" -> "audio/$ext"
+            "pdf" -> "application/pdf"
+            else -> null
+        }
     }
 
     private fun decodeVideoThumbnailAndDuration(
@@ -650,34 +723,47 @@ internal object NotificationContentExtractor {
         uri: Uri,
         maxDimPx: Int
     ): Pair<Bitmap?, Long?> {
+        var durationMs: Long? = null
+        var rawFrame: Bitmap? = null
         val retriever = MediaMetadataRetriever()
-        return try {
+        try {
             retriever.setDataSource(context, uri)
-            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull()?.takeIf { it > 0L }
-            val rawFrame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            rawFrame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                 retriever.getScaledFrameAtTime(
                     0L,
                     MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                     maxDimPx,
                     maxDimPx
-                )
+                ) ?: retriever.getFrameAtTime(-1L)
             } else {
                 retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            } ?: return null to durationMs
-
-            val scaled = scaleBitmapPreservingAspect(rawFrame, maxDimPx, allowRgb565 = false)
-            if (scaled !== rawFrame && !rawFrame.isRecycled) rawFrame.recycle()
-            val badged = scaled?.let { drawPlayBadgeOverlay(it) }
-            if (badged !== scaled && scaled != null && !scaled.isRecycled) scaled.recycle()
-            val compact = badged?.let { optimizeBitmapConfig(it, allowRgb565 = true, recycleOriginal = true) }
-            compact to durationMs
+                    ?: retriever.getFrameAtTime(-1L)
+            }
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
-            null to null
         } finally {
             runQuietly { retriever.release() }
         }
+
+        // Fallbacks when MediaMetadataRetriever fails on content:// video URIs or preview-image URIs
+        if (rawFrame == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            rawFrame = runCatching {
+                context.contentResolver.loadThumbnail(uri, Size(maxDimPx, maxDimPx), null)
+            }.getOrNull()
+        }
+        if (rawFrame == null) {
+            rawFrame = decodeSafeUriBitmap(context, uri, maxDimPx, allowRgb565 = false)
+        }
+        val frame = rawFrame ?: return null to durationMs
+
+        val scaled = scaleBitmapPreservingAspect(frame, maxDimPx, allowRgb565 = false)
+        if (scaled !== frame && !frame.isRecycled) frame.recycle()
+        val badged = scaled?.let { drawPlayBadgeOverlay(it) }
+        if (badged !== scaled && scaled != null && !scaled.isRecycled) scaled.recycle()
+        val compact = badged?.let { optimizeBitmapConfig(it, allowRgb565 = true, recycleOriginal = true) }
+        return compact to durationMs
     }
 
     private fun drawPlayBadgeOverlay(src: Bitmap): Bitmap {
@@ -836,15 +922,29 @@ internal object NotificationContentExtractor {
             val resId = runCatching { icon.resId }.getOrDefault(0)
             val resPkg = runCatching { icon.resPackage }.getOrNull().orEmpty().ifBlank { sourcePkg }
             if (resId != 0 && resPkg.isNotBlank()) {
-                runCatching {
-                    context.packageManager.getResourcesForApplication(resPkg)
-                        .getDrawable(resId, null)
-                        ?.let { drawableToBitmapPreservingAspect(it, maxDimPx, allowRgb565) }
-                }.getOrNull()?.let { return it }
+                loadPackageResourceDrawable(context, resPkg, resId)
+                    ?.let { drawableToBitmapPreservingAspect(it, maxDimPx, allowRgb565) }
+                    ?.let { return it }
             }
         }
         return null
     }
+
+    private fun readSafeUriBytesOnce(context: Context, uri: Uri): ByteArray? = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val read = input.read(buf)
+                if (read < 0) break
+                total += read
+                if (total > MAX_URI_IMAGE_BYTES) return@use null
+                out.write(buf, 0, read)
+            }
+            out.toByteArray().takeIf { it.isNotEmpty() }
+        }
+    }.getOrNull()
 
     private fun decodeSafeUriBitmap(
         context: Context,
@@ -852,45 +952,111 @@ internal object NotificationContentExtractor {
         maxDimPx: Int,
         allowRgb565: Boolean = false
     ): Bitmap? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val decodedApi28 = runCatching {
-                val source = ImageDecoder.createSource(context.contentResolver, uri)
-                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                    val w = info.size.width
-                    val h = info.size.height
-                    if (w > 0 && h > 0) {
-                        val longest = max(w, h)
-                        if (longest > maxDimPx) {
-                            val scale = maxDimPx.toFloat() / longest.toFloat()
-                            decoder.setTargetSize(
-                                (w * scale).roundToInt().coerceAtLeast(1),
-                                (h * scale).roundToInt().coerceAtLeast(1)
-                            )
-                        }
-                    }
-                }
-            }.getOrNull()
-            if (decodedApi28 != null && !decodedApi28.isRecycled) {
-                return optimizeBitmapConfig(decodedApi28, allowRgb565, recycleOriginal = true)
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        if (scheme != ContentResolver.SCHEME_CONTENT &&
+            scheme != ContentResolver.SCHEME_ANDROID_RESOURCE &&
+            scheme != ContentResolver.SCHEME_FILE
+        ) {
+            return null
+        }
+        if (scheme == ContentResolver.SCHEME_CONTENT) {
+            val authority = uri.authority?.lowercase(Locale.ROOT).orEmpty()
+            if (authority.isEmpty() || authority in BLOCKED_URI_AUTHORITIES) {
+                return null
+            }
+            val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()?.lowercase(Locale.ROOT)
+            if (mime != null &&
+                !mime.startsWith("image/") &&
+                !isGenericOrEmptyMime(mime) &&
+                !mime.startsWith("video/")
+            ) {
+                return null
             }
         }
-        return runCatching {
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-            if (opts.outWidth <= 0 || opts.outHeight <= 0) return@runCatching null
-            var sample = 1
-            while ((opts.outWidth / sample) > maxDimPx * 2 || (opts.outHeight / sample) > maxDimPx * 2) sample *= 2
-            val decOpts = BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = if (allowRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+
+        // Tier 1 (matches anu-launcher): buffer openInputStream ONCE into memory, then decode with BitmapFactory
+        val bytes = readSafeUriBytesOnce(context, uri)
+        if (bytes != null) {
+            val bfBitmap = runCatching {
+                val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+                val rawW = boundsOpts.outWidth
+                val rawH = boundsOpts.outHeight
+                if (rawW <= 0 || rawH <= 0) return@runCatching null
+
+                var sample = 1
+                while ((max(rawW, rawH) / (sample * 2)) >= maxDimPx) {
+                    sample *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+                    ?: return@runCatching null
+                val scaled = scaleBitmapPreservingAspect(decoded, maxDimPx, allowRgb565)
+                if (scaled !== decoded && !decoded.isRecycled) decoded.recycle()
+                scaled
+            }.getOrNull()
+            if (bfBitmap != null && !bfBitmap.isRecycled) return bfBitmap
+
+            // Tier 2 (same buffered bytes, no second openInputStream): ImageDecoder for HEIF/AVIF/animated WebP
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val idBitmap = runCatching {
+                    val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+                    decodeWithImageDecoder(source, maxDimPx, allowRgb565)
+                }.getOrNull()
+                if (idBitmap != null && !idBitmap.isRecycled) return idBitmap
             }
-            val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decOpts) }
-                ?: return@runCatching null
-            val scaled = scaleBitmapPreservingAspect(decoded, maxDimPx, allowRgb565)
-            if (scaled !== decoded && !decoded.isRecycled) decoded.recycle()
-            scaled
-        }.getOrNull()
+        }
+
+        // Tier 3 (only if openInputStream failed): ImageDecoder(ContentResolver, Uri) and loadThumbnail
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val crDecoded = runCatching {
+                val source = ImageDecoder.createSource(context.contentResolver, uri)
+                decodeWithImageDecoder(source, maxDimPx, allowRgb565)
+            }.getOrNull()
+            if (crDecoded != null && !crDecoded.isRecycled) return crDecoded
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && scheme == ContentResolver.SCHEME_CONTENT) {
+            val thumb = runCatching {
+                context.contentResolver.loadThumbnail(uri, Size(maxDimPx, maxDimPx), null)
+            }.getOrNull()
+            if (thumb != null && !thumb.isRecycled) {
+                val scaled = scaleBitmapPreservingAspect(thumb, maxDimPx, allowRgb565)
+                if (scaled !== thumb && !thumb.isRecycled) thumb.recycle()
+                if (scaled != null && !scaled.isRecycled) return scaled
+            }
+        }
+        return null
+    }
+
+    private fun decodeWithImageDecoder(
+        source: ImageDecoder.Source,
+        maxDimPx: Int,
+        allowRgb565: Boolean
+    ): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val w = info.size.width
+            val h = info.size.height
+            if (w > 0 && h > 0) {
+                val longest = max(w, h)
+                if (longest > maxDimPx) {
+                    val scale = maxDimPx.toFloat() / longest.toFloat()
+                    decoder.setTargetSize(
+                        (w * scale).roundToInt().coerceAtLeast(1),
+                        (h * scale).roundToInt().coerceAtLeast(1)
+                    )
+                }
+            }
+        }
+        return if (!decoded.isRecycled) {
+            optimizeBitmapConfig(decoded, allowRgb565, recycleOriginal = true)
+        } else {
+            null
+        }
     }
 
     private fun drawableToBitmapPreservingAspect(

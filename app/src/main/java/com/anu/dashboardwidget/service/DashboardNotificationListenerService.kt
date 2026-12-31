@@ -1157,7 +1157,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 context = applicationContext,
                 extras = extras,
                 decodeLatestPhoto = styleBigPic == null,
-                resolveMediaDuration = true
+                resolveMediaDuration = true,
+                hasExternalBigPicture = styleBigPic != null
             )
         } else {
             lightConversation
