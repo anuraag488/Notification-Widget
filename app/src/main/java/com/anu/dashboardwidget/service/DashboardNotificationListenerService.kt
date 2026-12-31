@@ -398,6 +398,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     it.progress != null ||
                     it.chronometer != null ||
                     it.contentView != null ||
+                    it.messages.any { m -> m.senderAvatarBitmap != null || m.attachmentPreviewBitmap != null } ||
                     it.actions.any { act -> act.iconBitmap != null }
                 if (hasVisuals) {
                     val lightActions = if (it.actions.any { act -> act.iconBitmap != null }) {
@@ -405,12 +406,24 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     } else {
                         it.actions
                     }
+                    val lightMessages = if (it.messages.any { m -> m.senderAvatarBitmap != null || m.attachmentPreviewBitmap != null }) {
+                        it.messages.map { m ->
+                            if (m.senderAvatarBitmap != null || m.attachmentPreviewBitmap != null) {
+                                m.copy(senderAvatarBitmap = null, attachmentPreviewBitmap = null)
+                            } else {
+                                m
+                            }
+                        }
+                    } else {
+                        it.messages
+                    }
                     parsedByKey[key] = rec.copy(
                         item = it.copy(
                             appIconBitmap = null,
                             largeIconBitmap = null,
                             bigPictureBitmap = null,
                             accentColorArgb = null,
+                            messages = lightMessages,
                             progress = null,
                             chronometer = null,
                             mediaProgress = null,
@@ -945,7 +958,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         val lightConversation = NotificationContentExtractor.extractMessagingConversation(
             context = applicationContext,
             extras = extras,
-            decodeLatestPhoto = false,
+            sourcePkg = sbn.packageName,
+            decodeVisuals = false,
             resolveMediaDuration = false
         )
         val (callInfo, callPersonIcon) = NotificationContentExtractor.extractCallInfo(notif, extras)
@@ -1152,18 +1166,19 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         } else {
             null
         }
-        val conversation = if (willRenderOnWidget && !usingCustomContent && lightConversation.hasMediaAttachment) {
+        val conversation = if (willRenderOnWidget && !usingCustomContent && lightConversation.messages.isNotEmpty()) {
             NotificationContentExtractor.extractMessagingConversation(
                 context = applicationContext,
                 extras = extras,
-                decodeLatestPhoto = styleBigPic == null,
-                resolveMediaDuration = true,
-                hasExternalBigPicture = styleBigPic != null
+                sourcePkg = sbn.packageName,
+                decodeVisuals = true,
+                resolveMediaDuration = true
             )
         } else {
             lightConversation
         }
-        val bigPictureBmp = styleBigPic ?: conversation.latestPhotoBitmap
+        val hasInlineChatPreview = conversation.messages.any { it.attachmentPreviewBitmap != null }
+        val bigPictureBmp = if (hasInlineChatPreview) null else (styleBigPic ?: conversation.latestPhotoBitmap)
         val body = if (conversation === lightConversation) lightBody else resolveBodyText(conversation)
 
         val progress = if (willRenderOnWidget && !usingCustomContent && hasRawProgress) {
@@ -1181,7 +1196,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         } else {
             null
         }
-        if (!usingCustomContent && !deferredCustomContent && rawTitle.isBlank() && body.isBlank() && bigPictureBmp == null && !isMedia && callInfo == null && progress == null) {
+        if (!usingCustomContent && !deferredCustomContent && rawTitle.isBlank() && body.isBlank() && conversation.messages.isEmpty() && bigPictureBmp == null && !isMedia && callInfo == null && progress == null) {
             return ParseOutcome.Ignore
         }
 

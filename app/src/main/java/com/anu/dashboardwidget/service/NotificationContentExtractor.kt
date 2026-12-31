@@ -12,7 +12,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Paint
+import android.graphics.BitmapShader
+import android.graphics.Matrix
 import android.graphics.Path
+import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
@@ -75,6 +78,9 @@ internal object NotificationContentExtractor {
     private const val MAX_PARSED_MESSAGES = 12
     private const val MAX_LARGE_ICON_PX = 96
     private const val MAX_BIG_PICTURE_PX = 400
+    private const val MAX_CHAT_PHOTO_PX = 320
+    private const val MAX_SENDER_AVATAR_PX = 48
+    private const val MAX_INLINE_CHAT_PREVIEWS = 3
     private const val MAX_ACTION_ICON_PX = 56
     private const val MAX_MEDIA_ACTION_ICON_PX = 64
     private const val MAX_URI_IMAGE_BYTES = 4 * 1024 * 1024
@@ -134,13 +140,19 @@ internal object NotificationContentExtractor {
     ): String {
         if (messages.isEmpty()) return ""
         val slice = if (messages.size > maxMessages) messages.takeLast(maxMessages) else messages
-        return slice.joinToString("\n\n") { msg ->
+        return slice.joinToString("\n") { msg ->
+            val content = when {
+                msg.text.isNotEmpty() && !msg.attachmentLabel.isNullOrBlank() -> "[${msg.attachmentLabel}] ${msg.text}"
+                msg.text.isNotEmpty() -> msg.text
+                !msg.attachmentLabel.isNullOrBlank() -> "[${msg.attachmentLabel}]"
+                else -> ""
+            }
             if (msg.sender.isNotBlank() &&
                 (isGroupConversation || msg.isFromSelf || !msg.sender.equals(title, ignoreCase = true))
             ) {
-                "${msg.sender}: ${msg.text}"
+                "${msg.sender}: $content"
             } else {
-                msg.text
+                content
             }
         }
     }
@@ -155,7 +167,7 @@ internal object NotificationContentExtractor {
     ): String {
         if (messages.isEmpty()) return fallbackBody
         val latestIncoming = messages.lastOrNull { !it.isFromSelf } ?: messages.last()
-        return latestIncoming.text.ifBlank { fallbackBody }
+        return latestIncoming.text.ifBlank { latestIncoming.attachmentLabel.orEmpty() }.ifBlank { fallbackBody }
     }
 
     private fun imageKindLabel(mime: String): String = when {
@@ -164,42 +176,6 @@ internal object NotificationContentExtractor {
         else -> "Photo"
     }
 
-    private fun collapseConsecutiveImageBursts(
-        items: List<Pair<NotificationMessageItem, String?>>
-    ): List<NotificationMessageItem> {
-        if (items.size <= 1) return items.map { it.first }
-        val result = ArrayList<NotificationMessageItem>(items.size)
-        var i = 0
-        while (i < items.size) {
-            val (msg, burstKind) = items[i]
-            if (burstKind == null) {
-                result.add(msg)
-                i++
-                continue
-            }
-            var j = i + 1
-            while (j < items.size &&
-                items[j].second == burstKind &&
-                items[j].first.isFromSelf == msg.isFromSelf &&
-                items[j].first.sender.equals(msg.sender, ignoreCase = true)
-            ) {
-                j++
-            }
-            val count = j - i
-            if (count > 1) {
-                val summary = when (burstKind) {
-                    "GIF" -> "🎞 $count GIFs"
-                    "Sticker" -> "✨ $count stickers"
-                    else -> "📷 $count photos"
-                }
-                result.add(items[j - 1].first.copy(text = summary))
-            } else {
-                result.add(msg)
-            }
-            i = j
-        }
-        return result
-    }
 
     private fun extractMessageUri(b: Bundle): Uri? =
         b.parcelableCompat<Uri>("uri")
@@ -211,9 +187,9 @@ internal object NotificationContentExtractor {
     fun extractMessagingConversation(
         context: Context,
         extras: Bundle?,
-        decodeLatestPhoto: Boolean = true,
-        resolveMediaDuration: Boolean = decodeLatestPhoto,
-        hasExternalBigPicture: Boolean = false
+        sourcePkg: String = "",
+        decodeVisuals: Boolean = true,
+        resolveMediaDuration: Boolean = decodeVisuals
     ): ParsedConversation {
         if (extras == null) return ParsedConversation(emptyList(), false, "")
         val raw = extras.parcelableArrayCompat(Notification.EXTRA_MESSAGES)?.takeIf { it.isNotEmpty() }
@@ -229,12 +205,6 @@ internal object NotificationContentExtractor {
         }
 
         val convTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim().orEmpty()
-        val isGroup = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, convTitle.isNotEmpty())
-        } else {
-            convTitle.isNotEmpty()
-        }
-
         val allBundles = raw.mapNotNull { it as? Bundle }
         val totalRawCount = allBundles.size
         val bundles = allBundles.takeLast(MAX_PARSED_MESSAGES)
@@ -242,57 +212,55 @@ internal object NotificationContentExtractor {
             extractMessageUri(b) != null || !b.getString("type").isNullOrBlank()
         }
 
-        // Decode the most recent visual attachment (photo or video thumbnail) so the widget displays it directly
-        var decodedMediaBmp: Bitmap? = null
-        var decodedMediaBundleIndex = -1
-        var decodedMediaIsVideo = false
-        var decodedVideoDurationMs: Long? = null
-        if (decodeLatestPhoto) {
+        // First pass: decode inline visual previews for up to the latest MAX_INLINE_CHAT_PREVIEWS attachments
+        val decodedPreviewByIndex = HashMap<Int, Bitmap>()
+        val decodedVideoDurationByIndex = HashMap<Int, Long>()
+        if (decodeVisuals) {
+            var decodedCount = 0
             for (idx in bundles.indices.reversed()) {
+                if (decodedCount >= MAX_INLINE_CHAT_PREVIEWS) break
                 val b = bundles[idx]
                 val uri = extractMessageUri(b) ?: continue
                 val mime = resolveAttachmentMime(context, b.getString("type")?.trim().orEmpty(), uri)
                 if (mime.startsWith("image/") || mime == "image" || isGenericOrEmptyMime(mime)) {
-                    val bmp = decodeSafeUriBitmap(context, uri, MAX_BIG_PICTURE_PX, allowRgb565 = true)
+                    val bmp = decodeSafeUriBitmap(context, uri, MAX_CHAT_PHOTO_PX, allowRgb565 = true)
                     if (bmp != null) {
-                        decodedMediaBmp = bmp
-                        decodedMediaBundleIndex = idx
-                        decodedMediaIsVideo = false
-                        break
+                        decodedPreviewByIndex[idx] = bmp
+                        decodedCount++
+                        continue
                     }
                 }
                 if (mime.startsWith("video/") || mime == "video") {
-                    val (thumb, durMs) = decodeVideoThumbnailAndDuration(context, uri, MAX_BIG_PICTURE_PX)
+                    val (thumb, durMs) = decodeVideoThumbnailAndDuration(context, uri, MAX_CHAT_PHOTO_PX)
+                    if (durMs != null && durMs > 0L) decodedVideoDurationByIndex[idx] = durMs
                     if (thumb != null) {
-                        decodedMediaBmp = thumb
-                        decodedMediaBundleIndex = idx
-                        decodedMediaIsVideo = true
-                        decodedVideoDurationMs = durMs
-                        break
+                        decodedPreviewByIndex[idx] = thumb
+                        decodedCount++
                     }
                 }
             }
         }
 
-        val externalImageBundleIndex = if (decodedMediaBundleIndex < 0 && hasExternalBigPicture) {
-            bundles.indices.reversed().firstOrNull { idx ->
-                val b = bundles[idx]
-                val uri = extractMessageUri(b)
-                val mime = resolveAttachmentMime(context, b.getString("type")?.trim().orEmpty(), uri)
-                mime.startsWith("image/") || mime == "image"
-            } ?: -1
+        // Determine group status (matches anu-launcher: explicit extra, or >1 distinct incoming sender)
+        val explicitIsGroup = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            extras.containsKey(Notification.EXTRA_IS_GROUP_CONVERSATION)
+        ) {
+            extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
         } else {
-            -1
+            null
         }
 
+        val parsedRaw = ArrayList<Triple<NotificationMessageItem, Person?, String>>(bundles.size)
+        val distinctNonSelfSenders = LinkedHashSet<String>()
         var latestSenderIcon: Icon? = null
-        val taggedMessages = ArrayList<Pair<NotificationMessageItem, String?>>(bundles.size)
+
         for ((idx, b) in bundles.withIndex()) {
             val text = b.getCharSequence("text")?.toString()?.trim().orEmpty()
             val rawMime = b.getString("type")?.trim().orEmpty()
             val uri = extractMessageUri(b)
             val mime = resolveAttachmentMime(context, rawMime, uri)
-            val isImage = mime.startsWith("image/") || mime == "image" 
+            val isImage = mime.startsWith("image/") || mime == "image"
+            val isVideo = mime.startsWith("video/") || mime == "video"
 
             val msgPerson = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) b.parcelableCompat<Person>("sender_person") else null
             val rawSender = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) msgPerson?.name else null)
@@ -303,74 +271,154 @@ internal object NotificationContentExtractor {
                 (selfPerson != null && msgPerson != null && isSamePerson(selfPerson, msgPerson)) ||
                 (selfName.isNotEmpty() && rawSender.equals(selfName, ignoreCase = true))
 
-            if (!isFromSelf && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                msgPerson?.icon?.let { latestSenderIcon = it }
-            }
-
-            var burstKind: String? = null
-            val body = when {
-                (idx == decodedMediaBundleIndex && !decodedMediaIsVideo) || idx == externalImageBundleIndex -> {
-                    val kind = imageKindLabel(mime)
-                    when {
-                        text.isNotEmpty() -> text
-                        isGroup || isFromSelf -> when (kind) {
-                            "GIF" -> "Sent a GIF"
-                            "Sticker" -> "Sent a sticker"
-                            else -> "Sent a photo"
-                        }
-                        else -> ""
-                    }
-                }
-                idx == decodedMediaBundleIndex && decodedMediaIsVideo -> {
-                    val durTag = decodedVideoDurationMs?.takeIf { it > 0L }
-                        ?.let { " (${DashboardDefaults.formatDurationMs(it)})" }.orEmpty()
-                    when {
-                        text.isNotEmpty() -> text
-                        durTag.isNotEmpty() -> "▶ Video$durTag"
-                        isGroup || isFromSelf -> "Sent a video"
-                        else -> ""
-                    }
-                }
-                isImage -> {
-                    val kind = imageKindLabel(mime)
-                    if (text.isEmpty()) {
-                        burstKind = kind
-                        when (kind) {
-                            "GIF" -> "🎞 GIF"
-                            "Sticker" -> "✨ Sticker"
-                            else -> "📷 Photo"
-                        }
-                    } else {
-                        text
-                    }
-                }
-                else -> {
-                    val attachLabel = formatRichAttachmentLabel(context, mime, uri, resolveMediaDuration)
-                    listOfNotNull(text.takeIf { it.isNotEmpty() }, attachLabel).joinToString(" ")
+            if (!isFromSelf) {
+                if (rawSender.isNotEmpty()) distinctNonSelfSenders.add(rawSender.lowercase(Locale.ROOT))
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    msgPerson?.icon?.let { latestSenderIcon = it }
                 }
             }
 
-            if (body.isEmpty()) continue
+            val previewBmp = decodedPreviewByIndex[idx]
+            val attachLabel = when {
+                isImage -> imageKindLabel(mime)
+                isVideo -> {
+                    val durMs = decodedVideoDurationByIndex[idx]
+                        ?: if (resolveMediaDuration && previewBmp == null) uri?.let { extractMediaDurationMs(context, it) } else null
+                    if (durMs != null && durMs > 0L) "Video (${DashboardDefaults.formatDurationMs(durMs)})" else "Video"
+                }
+                else -> formatCleanAttachmentLabel(context, mime, uri, resolveMediaDuration)
+            }
 
-            taggedMessages.add(
-                NotificationMessageItem(
-                    sender = if (isFromSelf) "You" else rawSender,
-                    text = body,
-                    timestampMillis = b.getLong("time", 0L).coerceAtLeast(0L),
-                    isFromSelf = isFromSelf
-                ) to burstKind
+            if (text.isEmpty() && attachLabel == null && previewBmp == null) continue
+
+            parsedRaw.add(
+                Triple(
+                    NotificationMessageItem(
+                        sender = if (isFromSelf) "You" else rawSender,
+                        text = text,
+                        timestampMillis = b.getLong("time", 0L).coerceAtLeast(0L),
+                        isFromSelf = isFromSelf,
+                        attachmentLabel = attachLabel,
+                        attachmentPreviewBitmap = previewBmp
+                    ),
+                    msgPerson,
+                    rawSender
+                )
             )
         }
-        val messages = collapseConsecutiveImageBursts(taggedMessages)
+
+        val isGroup = explicitIsGroup ?: (
+            distinctNonSelfSenders.size > 1 ||
+                (convTitle.isNotEmpty() && distinctNonSelfSenders.any { !it.equals(convTitle, ignoreCase = true) })
+            )
+
+        // Hydrate circular group sender avatars (reusing Bitmap instance per sender so IPC budget counts once)
+        val senderAvatarCache = HashMap<String, Bitmap?>()
+        val messages = parsedRaw.map { (msg, person, rawSender) ->
+            if (!decodeVisuals || !isGroup || msg.isFromSelf || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                msg
+            } else {
+                val icon = person?.icon
+                if (icon == null) {
+                    msg
+                } else {
+                    val cacheKey = person.key?.takeIf { it.isNotBlank() }
+                        ?: person.uri?.takeIf { it.isNotBlank() }
+                        ?: rawSender.lowercase(Locale.ROOT)
+                    val avatarBmp = if (cacheKey.isNotEmpty()) {
+                        senderAvatarCache.getOrPut(cacheKey) {
+                            loadCircularAvatarBitmap(context, icon, sourcePkg, MAX_SENDER_AVATAR_PX)
+                        }
+                    } else {
+                        loadCircularAvatarBitmap(context, icon, sourcePkg, MAX_SENDER_AVATAR_PX)
+                    }
+                    if (avatarBmp != null) msg.copy(senderAvatarBitmap = avatarBmp) else msg
+                }
+            }
+        }
+
         return ParsedConversation(
             messages = messages,
             isGroup = isGroup,
             conversationTitle = convTitle,
-            latestPhotoBitmap = decodedMediaBmp,
+            latestPhotoBitmap = null,
             hasMediaAttachment = hasMediaAttachment,
             latestSenderIcon = latestSenderIcon,
             totalMessageCount = totalRawCount.coerceAtLeast(messages.size)
         )
+    }
+
+    private fun loadCircularAvatarBitmap(
+        context: Context,
+        icon: Icon,
+        sourcePkg: String,
+        sizePx: Int
+    ): Bitmap? {
+        val raw = loadIconBitmapScaled(context, icon, sourcePkg, sizePx, allowRgb565 = false) ?: return null
+        val circular = cropToCircleBitmap(raw, sizePx)
+        if (circular !== raw && !raw.isRecycled) raw.recycle()
+        return circular
+    }
+
+    private fun cropToCircleBitmap(src: Bitmap, sizePx: Int): Bitmap {
+        val w = src.width
+        val h = src.height
+        if (w <= 0 || h <= 0) return src
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val shader = BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        val scale = max(sizePx.toFloat() / w.toFloat(), sizePx.toFloat() / h.toFloat())
+        val dx = (sizePx - w * scale) * 0.5f
+        val dy = (sizePx - h * scale) * 0.5f
+        val matrix = Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(dx, dy)
+        }
+        shader.setLocalMatrix(matrix)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            isFilterBitmap = true
+            this.shader = shader
+        }
+        val r = sizePx * 0.5f
+        canvas.drawCircle(r, r, r, paint)
+        return out
+    }
+
+    private fun formatCleanAttachmentLabel(
+        context: Context,
+        mime: String,
+        uri: Uri?,
+        resolveMediaDuration: Boolean
+    ): String? {
+        if (mime.isEmpty() && uri == null) return null
+        return when {
+            mime.startsWith("image/") -> imageKindLabel(mime)
+            mime.startsWith("video/") -> {
+                val dur = if (resolveMediaDuration) uri?.let { extractMediaDurationMs(context, it) } else null
+                if (dur != null) "Video (${DashboardDefaults.formatDurationMs(dur)})" else "Video"
+            }
+            mime.startsWith("audio/") -> {
+                val dur = if (resolveMediaDuration) uri?.let { extractMediaDurationMs(context, it) } else null
+                if (dur != null) "Audio (${DashboardDefaults.formatDurationMs(dur)})" else "Audio"
+            }
+            else -> {
+                val (fileName, fileSize) = uri?.let { queryOpenableMetadata(context, it) } ?: (null to null)
+                if (fileName != null) {
+                    val sizeTag = fileSize?.let { " (${Formatter.formatShortFileSize(context, it)})" }.orEmpty()
+                    "${fileName.take(32)}$sizeTag"
+                } else {
+                    when {
+                        mime == "application/pdf" -> "PDF"
+                        mime.contains("vcard") -> "Contact"
+                        mime.contains("zip") || mime.contains("rar") || mime.contains("7z") || mime.contains("tar") || mime.contains("gzip") -> "Archive"
+                        mime.contains("sheet") || mime.contains("excel") || mime.contains("csv") -> "Spreadsheet"
+                        mime.contains("presentation") || mime.contains("powerpoint") -> "Presentation"
+                        mime.contains("word") || mime.contains("document") || mime.startsWith("text/") -> "Document"
+                        else -> "Attachment"
+                    }
+                }
+            }
+        }
     }
 
     fun extractNotificationProgress(extras: Bundle?): NotificationProgressInfo? {
@@ -819,42 +867,6 @@ internal object NotificationContentExtractor {
         } ?: (null to null)
     }.getOrDefault(null to null)
 
-    private fun formatRichAttachmentLabel(
-        context: Context,
-        mime: String,
-        uri: Uri?,
-        resolveMediaDuration: Boolean
-    ): String? {
-        if (mime.isEmpty() && uri == null) return null
-        return when {
-            mime.startsWith("image/") -> "Photo"
-            mime.startsWith("video/") -> {
-                val dur = if (resolveMediaDuration) uri?.let { extractMediaDurationMs(context, it) } else null
-                if (dur != null) "▶ Video (${DashboardDefaults.formatDurationMs(dur)})" else "▶ Video"
-            }
-            mime.startsWith("audio/") -> {
-                val dur = if (resolveMediaDuration) uri?.let { extractMediaDurationMs(context, it) } else null
-                if (dur != null) "♪ Audio (${DashboardDefaults.formatDurationMs(dur)})" else "♪ Audio"
-            }
-            else -> {
-                val (fileName, fileSize) = uri?.let { queryOpenableMetadata(context, it) } ?: (null to null)
-                if (fileName != null) {
-                    val sizeTag = fileSize?.let { " (${Formatter.formatShortFileSize(context, it)})" }.orEmpty()
-                    "📎 ${fileName.take(36)}$sizeTag"
-                } else {
-                    when {
-                        mime == "application/pdf" -> "📄 PDF"
-                        mime.contains("vcard") -> "👤 Contact"
-                        mime.contains("zip") || mime.contains("rar") || mime.contains("7z") || mime.contains("tar") || mime.contains("gzip") -> "🗜 Archive"
-                        mime.contains("sheet") || mime.contains("excel") || mime.contains("csv") -> "📊 Spreadsheet"
-                        mime.contains("presentation") || mime.contains("powerpoint") -> "📽 Presentation"
-                        mime.contains("word") || mime.contains("document") || mime.startsWith("text/") -> "📄 Document"
-                        else -> "📎 Attachment"
-                    }
-                }
-            }
-        }
-    }
 
     private fun loadActionIconBitmap(
         context: Context,

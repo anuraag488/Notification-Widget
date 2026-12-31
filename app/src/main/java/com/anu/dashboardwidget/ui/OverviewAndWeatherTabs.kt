@@ -56,11 +56,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -420,54 +417,7 @@ private fun PreviewNotificationCard(
         NotificationPreviewStyle.PINNED_RULE -> "Your one-time login code is 482910. Valid for 5 minutes."
         NotificationPreviewStyle.EMPTY -> ""
     }
-    val messagingPreviewBody = remember(
-        style,
-        fullText,
-        settings.hideSelfMessages,
-        settings.showMessageTimestamps,
-        isLight,
-        metaColor
-    ) {
-        if (style != NotificationPreviewStyle.MESSAGING) null
-        else {
-            data class SampleMsg(val sender: String, val text: String, val time: String, val isSelf: Boolean)
-            val sample = listOf(
-                SampleMsg("Riya", "Are we still leaving at 7 AM?", "11:41", false),
-                SampleMsg("Riya", "I'll bring coffee for everyone", "11:42", false),
-                SampleMsg("Dev", "Packed the tent and snacks", "11:44", false),
-                SampleMsg("You", "Yep, see you both at the gate!", "11:45", true)
-            )
-            val filtered = if (settings.hideSelfMessages) sample.filterNot { it.isSelf } else sample
-            val slice = if (fullText) filtered else filtered.takeLast(3)
-            buildAnnotatedString {
-                var lastKey: String? = null
-                slice.forEachIndexed { idx, m ->
-                    val key = "${m.isSelf}:${m.sender}"
-                    val same = idx > 0 && key == lastKey
-                    if (idx > 0) append("\n\n")
-                    if (!same) {
-                        val sColor = if (m.isSelf) metaColor else Color(WidgetTextStyler.senderColorForName(m.sender, isLight))
-                        withStyle(
-                            SpanStyle(
-                                color = sColor,
-                                fontWeight = if (m.isSelf) FontWeight.Normal else FontWeight.Bold,
-                                fontStyle = if (m.isSelf) FontStyle.Italic else FontStyle.Normal
-                            )
-                        ) {
-                            append("${m.sender}: ")
-                        }
-                    }
-                    append(m.text)
-                    if (settings.showMessageTimestamps) {
-                        withStyle(SpanStyle(color = metaColor, fontSize = (settings.notifBodyTextSp * 0.85f).sp)) {
-                            append("  ${m.time}")
-                        }
-                    }
-                    lastKey = key
-                }
-            }
-        }
-    }
+    var previewChatExpanded by remember(style) { mutableStateOf(false) }
 
     val isMultiMessage = style == NotificationPreviewStyle.MESSAGING || style == NotificationPreviewStyle.VIDEO_AUDIO
     val standardActions: List<Pair<String, Int?>> = when (style) {
@@ -600,20 +550,7 @@ private fun PreviewNotificationCard(
                     maxLines = if (fullText) 6 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (messagingPreviewBody != null) {
-                    Text(
-                        text = messagingPreviewBody,
-                        fontSize = settings.notifBodyTextSp.sp,
-                        lineHeight = (settings.notifBodyTextSp + 3).sp,
-                        fontFamily = composeFont,
-                        fontWeight = settings.notifBodyStyle.toComposeWeight(font),
-                        fontStyle = settings.notifBodyStyle.toComposeFontStyle(),
-                        color = bodyColor,
-                        maxLines = if (fullText) 40 else 8,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                } else if (body.isNotBlank()) {
+                if (style != NotificationPreviewStyle.MESSAGING && body.isNotBlank()) {
                     Text(
                         text = body,
                         fontSize = settings.notifBodyTextSp.sp,
@@ -640,6 +577,20 @@ private fun PreviewNotificationCard(
                     accent = borderColor
                 )
             }
+        }
+
+        // Optional MessagingStyle Chat Bubbles Preview (mirrors anu-launcher & widget bubbles)
+        if (style == NotificationPreviewStyle.MESSAGING) {
+            PreviewChatBubblesSection(
+                settings = settings,
+                isLight = isLight,
+                expanded = fullText || previewChatExpanded,
+                onToggleExpanded = { previewChatExpanded = !previewChatExpanded },
+                bodyColor = bodyColor,
+                metaColor = metaColor,
+                accentColor = accentColor,
+                modifier = Modifier.padding(top = 5.dp)
+            )
         }
 
         // Optional Big Picture / Video Thumbnail Preview
@@ -810,6 +761,183 @@ private fun PreviewNotificationCard(
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewChatBubblesSection(
+    settings: DashboardSettings,
+    isLight: Boolean,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    bodyColor: Color,
+    metaColor: Color,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    data class SampleBubble(
+        val sender: String,
+        val text: String,
+        val time: String,
+        val isSelf: Boolean,
+        val attachmentLabel: String? = null
+    )
+    val sample = remember {
+        listOf(
+            SampleBubble("Riya", "Are we still leaving at 7 AM?", "11:41", false),
+            SampleBubble("Riya", "I'll bring coffee for everyone", "11:42", false),
+            SampleBubble("Dev", "Packed the tent and snacks", "11:44", false, attachmentLabel = "Photo"),
+            SampleBubble("You", "Yep, see you both at the gate!", "11:45", true)
+        )
+    }
+    val filtered = remember(sample, settings.hideSelfMessages) {
+        if (settings.hideSelfMessages) sample.filterNot { it.isSelf }.ifEmpty { sample } else sample
+    }
+    val hiddenCount = (filtered.size - 3).coerceAtLeast(0)
+    val visible = if (expanded || hiddenCount == 0) filtered else filtered.takeLast(3)
+    val font = settings.widgetFontFamily
+    val composeFont = font.toComposeFontFamily()
+    val headerSp = (settings.notifMetaTextSp - 0.5f).coerceAtLeast(9f).sp
+    val timeSp = (settings.notifMetaTextSp - 1.5f).coerceAtLeast(8.5f).sp
+    val chipFill = if (isLight) Color(0x162563EB) else Color(0x245B9BFF)
+    val chipBorder = if (isLight) Color(0x4D2563EB) else Color(0x5C5B9BFF)
+    val inFill = if (isLight) Color(0x120F172A) else Color(0x1AFFFFFF)
+    val inBorder = if (isLight) Color(0x260F172A) else Color(0x2AFFFFFF)
+    val outFill = if (isLight) Color(0x1F2563EB) else Color(0x305B9BFF)
+    val outBorder = if (isLight) Color(0x592563EB) else Color(0x6B5B9BFF)
+    val avatarDp = (settings.notifAppIconSizeDp * 0.95f).coerceIn(16f, 28f).dp
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (!settings.showFullNotificationText && hiddenCount > 0) {
+            Box(
+                modifier = Modifier
+                    .padding(bottom = 4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(chipFill)
+                    .border(0.75.dp, chipBorder, RoundedCornerShape(999.dp))
+                    .clickable(onClick = onToggleExpanded)
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = if (expanded) "Show fewer messages" else "Show $hiddenCount earlier message${if (hiddenCount == 1) "" else "s"}",
+                    fontSize = headerSp,
+                    fontFamily = composeFont,
+                    fontWeight = FontWeight.Medium,
+                    color = accentColor
+                )
+            }
+        }
+
+        visible.forEachIndexed { idx, msg ->
+            val prev = visible.getOrNull(idx - 1)
+            val next = visible.getOrNull(idx + 1)
+            val isCont = prev != null && prev.isSelf == msg.isSelf && prev.sender.equals(msg.sender, ignoreCase = true)
+            val isLast = next == null || next.isSelf != msg.isSelf || !next.sender.equals(msg.sender, ignoreCase = true)
+            val showTime = settings.showMessageTimestamps && (isLast || msg.time != next?.time)
+            val senderColor = if (msg.isSelf) accentColor else Color(WidgetTextStyler.senderColorForName(msg.sender, isLight))
+            val shape = if (msg.isSelf) {
+                RoundedCornerShape(14.dp, if (isCont) 7.dp else 14.dp, 4.dp, 14.dp)
+            } else {
+                RoundedCornerShape(if (isCont) 7.dp else 4.dp, 14.dp, 14.dp, 14.dp)
+            }
+            val topPad = when {
+                idx == 0 -> 0.dp
+                isCont -> 3.dp
+                else -> 6.dp
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = if (msg.isSelf) 24.dp else 0.dp,
+                        end = if (msg.isSelf) 0.dp else 14.dp,
+                        top = topPad
+                    ),
+                horizontalArrangement = if (msg.isSelf) Arrangement.End else Arrangement.Start,
+                verticalAlignment = Alignment.Top
+            ) {
+                if (!msg.isSelf) {
+                    if (isCont) {
+                        Spacer(modifier = Modifier.width(avatarDp + 6.dp))
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 2.dp, end = 6.dp)
+                                .size(avatarDp)
+                                .clip(CircleShape)
+                                .background(senderColor.copy(alpha = 0.22f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = msg.sender.take(1).uppercase(),
+                                fontSize = (avatarDp.value * 0.48f).coerceIn(8.5f, 13f).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = senderColor
+                            )
+                        }
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .clip(shape)
+                        .background(if (msg.isSelf) outFill else inFill)
+                        .border(0.75.dp, if (msg.isSelf) outBorder else inBorder, shape)
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                    horizontalAlignment = if (msg.isSelf) Alignment.End else Alignment.Start
+                ) {
+                    if (!isCont) {
+                        Text(
+                            text = if (msg.isSelf) "You" else msg.sender,
+                            fontSize = headerSp,
+                            fontFamily = composeFont,
+                            fontWeight = FontWeight.Bold,
+                            color = senderColor,
+                            maxLines = 1
+                        )
+                    }
+                    if (!msg.attachmentLabel.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(chipFill)
+                                .border(0.75.dp, chipBorder, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = msg.attachmentLabel,
+                                fontSize = headerSp,
+                                fontFamily = composeFont,
+                                fontWeight = FontWeight.Medium,
+                                color = accentColor
+                            )
+                        }
+                    }
+                    if (msg.text.isNotBlank()) {
+                        Text(
+                            text = msg.text,
+                            fontSize = settings.notifBodyTextSp.sp,
+                            lineHeight = (settings.notifBodyTextSp + 3).sp,
+                            fontFamily = composeFont,
+                            fontWeight = settings.notifBodyStyle.toComposeWeight(font),
+                            fontStyle = settings.notifBodyStyle.toComposeFontStyle(),
+                            color = bodyColor,
+                            modifier = Modifier.padding(top = 1.dp)
+                        )
+                    }
+                    if (showTime) {
+                        Text(
+                            text = msg.time,
+                            fontSize = timeSp,
+                            fontFamily = composeFont,
+                            color = metaColor.copy(alpha = 0.72f),
+                            modifier = Modifier.padding(top = 2.dp)
                         )
                     }
                 }

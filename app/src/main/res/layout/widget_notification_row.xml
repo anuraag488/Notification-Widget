@@ -241,6 +241,15 @@
                 android:visibility="gone" />
         </LinearLayout>
 
+        <!-- Optional MessagingStyle Chat Bubbles Container (full card width) -->
+        <LinearLayout
+            android:id="@+id/row_messages_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:orientation="vertical"
+            android:visibility="gone" />
+
         <!-- The source app's own notification layout -->
         <FrameLayout
             android:id="@+id/row_content_view"

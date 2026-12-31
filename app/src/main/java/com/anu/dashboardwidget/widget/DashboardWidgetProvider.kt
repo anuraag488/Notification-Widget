@@ -198,6 +198,10 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 val end = intent.getLongExtra(EXTRA_EVENT_END, 0L)
                 openCalendarEventTarget(context, eventId, begin, end)
             }
+            ACTION_TOGGLE_CHAT_EXPANDED -> {
+                val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
+                if (!key.isNullOrBlank()) NotificationHub.toggleConversationExpanded(context, key)
+            }
             ACTION_OPEN_CALENDAR -> {
                 openCalendarTarget(context)
             }
@@ -217,6 +221,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         const val ACTION_TRIGGER_NOTIF_ACTION = "com.anu.dashboardwidget.ACTION_TRIGGER_NOTIF_ACTION"
         const val ACTION_OPEN_EVENT = "com.anu.dashboardwidget.ACTION_OPEN_EVENT"
         const val ACTION_OPEN_CALENDAR = "com.anu.dashboardwidget.ACTION_OPEN_CALENDAR"
+        const val ACTION_TOGGLE_CHAT_EXPANDED = "com.anu.dashboardwidget.ACTION_TOGGLE_CHAT_EXPANDED"
         const val ACTION_OPEN_FORECAST = "com.anu.dashboardwidget.ACTION_OPEN_FORECAST"
         const val ACTION_OPEN_OVERVIEW = "com.anu.dashboardwidget.ACTION_OPEN_OVERVIEW"
         const val ACTION_MEDIA_PREV = "com.anu.dashboardwidget.ACTION_MEDIA_PREV"

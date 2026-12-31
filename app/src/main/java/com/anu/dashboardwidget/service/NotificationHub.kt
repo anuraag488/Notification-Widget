@@ -17,6 +17,9 @@ import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.NotificationActionItem
 import com.anu.dashboardwidget.model.NotificationRule
+import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,13 +68,31 @@ object NotificationHub {
         return enabled.split(':').any { it == flat || it == shortFlat }
     }
 
+    private val expandedConversationKeys: MutableSet<String> =
+        Collections.newSetFromMap(ConcurrentHashMap())
+
+    fun isConversationExpanded(key: String): Boolean = key in expandedConversationKeys
+
+    fun toggleConversationExpanded(context: Context, key: String) {
+        if (key.isBlank()) return
+        if (!expandedConversationKeys.remove(key)) {
+            expandedConversationKeys.add(key)
+        }
+        DashboardWidgetUpdater.updateAllWidgets(context.applicationContext, notifyListDataChanged = true)
+    }
+
     internal fun publish(items: List<ActiveNotificationItem>) {
         _notifications.value = items
+        if (expandedConversationKeys.isNotEmpty()) {
+            val activeKeys = items.mapTo(HashSet(items.size)) { it.key }
+            expandedConversationKeys.retainAll(activeKeys)
+        }
         clearBatchCache()
     }
 
     internal fun removeKeys(keys: Set<String>) {
         if (keys.isEmpty()) return
+        expandedConversationKeys.removeAll(keys)
         val current = _notifications.value
         val next = current.filterNot { it.key in keys }
         if (next.size != current.size) {

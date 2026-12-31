@@ -357,7 +357,7 @@ data class DashboardSettings(
     val showFullNotificationText: Boolean = false,
     val maxVisibleNotifications: Int = DashboardDefaults.DEFAULT_NOTIF_COUNT,
     val hideSelfMessages: Boolean = false,
-    val showMessageTimestamps: Boolean = false,
+    val showMessageTimestamps: Boolean = true,
     val showNotificationActions: Boolean = true,
     val showNotificationActionIcons: Boolean = true,
     val showCustomContentViews: Boolean = true,
@@ -695,7 +695,10 @@ data class NotificationMessageItem(
     val sender: String,
     val text: String,
     val timestampMillis: Long = 0L,
-    val isFromSelf: Boolean = false
+    val isFromSelf: Boolean = false,
+    val senderAvatarBitmap: Bitmap? = null,
+    val attachmentLabel: String? = null,
+    val attachmentPreviewBitmap: Bitmap? = null
 )
 
 @Immutable
