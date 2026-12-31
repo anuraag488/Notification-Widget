@@ -1,28 +1,26 @@
 package com.anu.dashboardwidget.ui
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.*
-import androidx.compose.ui.text.style.*
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.model.DashboardDefaults as Def
-import com.anu.dashboardwidget.model.*
-import kotlin.math.roundToInt
+import com.anu.dashboardwidget.model.DashboardSettings
+import com.anu.dashboardwidget.model.WidgetAccentOption
+import com.anu.dashboardwidget.model.WidgetColorScheme
+import com.anu.dashboardwidget.model.WidgetTextStyle
+import com.anu.dashboardwidget.model.WidgetThemeMode
 
 internal enum class ColorTarget(
     val label: String,
@@ -57,7 +55,12 @@ internal enum class ColorTarget(
     fun hasCustom(s: DashboardSettings): Boolean = read(s, false) != null || read(s, true) != null
 }
 
-internal enum class ResetAction(val label: String, val title: String, val message: String, val apply: DashboardSettings.() -> DashboardSettings) {
+internal enum class ResetAction(
+    val label: String,
+    val title: String,
+    val message: String,
+    val apply: DashboardSettings.() -> DashboardSettings
+) {
     TYPOGRAPHY("Text", "Reset Typography?", "Restores font family, all text sizes, styles, and empty-state text.", { resetTypographyToDefaults() }),
     COLORS("Colors", "Reset All Custom Colors?", "Clears all Dark & Light color overrides back to Auto.", { resetColorsToDefaults() }),
     ICONS("Icons", "Reset Icon & Media Sizes?", "Restores all icon sizes, album art, photo height, and pill shapes.", { resetIconSizesToDefaults() }),
@@ -151,312 +154,526 @@ internal val BB_CORNER_RADIUS = SliderSpec("Corner Radius", "dp", Def.DEFAULT_BO
 internal val BB_TOP_SPACING = SliderSpec("Top Spacing", "dp", Def.DEFAULT_BOTTOM_BAR_TOP_SPACING_DP, 0..16, get = { it.bottomBarTopSpacingDp }, set = { copy(bottomBarTopSpacingDp = it) })
 internal val BB_ICON_SPACING = SliderSpec("Icon Spacing", "dp", Def.DEFAULT_BOTTOM_BAR_ICON_SPACING_DP, 0..18, get = { it.bottomBarIconSpacingDp }, set = { copy(bottomBarIconSpacingDp = it) })
 
-internal fun accentDisplayColor(opt: WidgetAccentOption, isLightTheme: Boolean): Color =
-    if (isLightTheme && opt == WidgetAccentOption.MONO) Color(0xFF334155) else Color(opt.colorArgb)
+internal fun accentDisplayColorArgb(opt: WidgetAccentOption, isLightTheme: Boolean): Int =
+    if (isLightTheme && opt == WidgetAccentOption.MONO) 0xFF334155.toInt() else opt.colorArgb
 
-private val CondensedDeviceName = DeviceFontFamilyName("sans-serif-condensed")
-private val CondensedComposeFont: FontFamily = FontFamily(
-    Font(CondensedDeviceName, FontWeight.Light, FontStyle.Normal),
-    Font(CondensedDeviceName, FontWeight.Normal, FontStyle.Normal),
-    Font(CondensedDeviceName, FontWeight.Medium, FontStyle.Normal),
-    Font(CondensedDeviceName, FontWeight.Bold, FontStyle.Normal),
-    Font(CondensedDeviceName, FontWeight.Normal, FontStyle.Italic),
-    Font(CondensedDeviceName, FontWeight.Bold, FontStyle.Italic)
-)
-
-internal fun WidgetFontFamily.toComposeFontFamily(): FontFamily = when (this) {
-    WidgetFontFamily.CONDENSED -> CondensedComposeFont
-    WidgetFontFamily.SANS_SERIF, WidgetFontFamily.LIGHT -> FontFamily.SansSerif
-    WidgetFontFamily.SERIF -> FontFamily.Serif
-    WidgetFontFamily.MONOSPACE -> FontFamily.Monospace
-    WidgetFontFamily.SYSTEM -> FontFamily.Default
-}
-
-internal fun WidgetTextStyle.toComposeWeight(fontFamily: WidgetFontFamily): FontWeight = when (this) {
-    WidgetTextStyle.REGULAR, WidgetTextStyle.ITALIC -> if (fontFamily == WidgetFontFamily.LIGHT) FontWeight.Light else FontWeight.Normal
-    WidgetTextStyle.MEDIUM -> when (fontFamily) {
-        WidgetFontFamily.LIGHT -> FontWeight.Normal
-        WidgetFontFamily.SERIF, WidgetFontFamily.MONOSPACE -> FontWeight.Bold
-        else -> FontWeight.Medium
-    }
-    WidgetTextStyle.BOLD, WidgetTextStyle.BOLD_ITALIC -> FontWeight.Bold
-}
-
-internal fun WidgetTextStyle.toComposeFontStyle(): FontStyle =
-    if (this == WidgetTextStyle.ITALIC || this == WidgetTextStyle.BOLD_ITALIC) FontStyle.Italic else FontStyle.Normal
-
-/* ----------------------------- UI PRIMITIVES ------------------------------ */
-
-@Composable
-internal fun SubHeader(title: String) = Text(
-    text = title.uppercase(),
-    style = MaterialTheme.typography.labelSmall,
-    fontWeight = FontWeight.Bold,
-    letterSpacing = 0.7.sp,
-    color = MaterialTheme.colorScheme.primary
-)
-
-@Composable
-internal fun SectionDivider() = HorizontalDivider(
-    Modifier.padding(vertical = 2.dp),
-    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-)
-
-@Composable
-internal fun ResetChip(action: ResetAction, modCount: Int, modifier: Modifier, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val active = modCount > 0
-    Row(
-        modifier
-            .height(38.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f))
-            .border(1.dp, if (active) cs.primary.copy(alpha = 0.5f) else cs.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-            .clickable(enabled = active, onClick = onClick)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            painterResource(R.drawable.ic_reset),
-            null,
-            tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant.copy(alpha = 0.45f),
-            modifier = Modifier.size(14.dp)
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = if (active) "${action.label} ($modCount)" else action.label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant.copy(alpha = 0.55f),
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-internal fun SettingsCard(
+internal class AccordionCardHolder(
+    private val context: Context,
+    private val palette: AppPalette,
     title: String,
-    subtitle: String? = null,
     iconRes: Int,
-    collapsible: Boolean = false,
     initiallyExpanded: Boolean = false,
-    badgeCount: Int = 0,
-    content: @Composable () -> Unit
+    onExpandedChanged: ((Boolean) -> Unit)? = null
 ) {
-    var expanded by rememberSaveable(title) { mutableStateOf(!collapsible || initiallyExpanded) }
-    val arrowRot by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
-    val cs = MaterialTheme.colorScheme
+    private var expanded = initiallyExpanded
+    private val subtitleTv: TextView
+    private val badgeTv: TextView
+    private val arrowIv: ImageView
+    private val bodyWrapper: LinearLayout
+    val body: LinearLayout
+    val root: LinearLayout
 
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(cs.surface)
-            .border(1.dp, cs.outline.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
-    ) {
-        Row(
-            Modifier.fillMaxWidth().then(if (collapsible) Modifier.clickable { expanded = !expanded } else Modifier)
-                .padding(horizontal = 14.dp, vertical = if (collapsible) 13.dp else 14.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+    init {
+        val badgeIcon = FrameLayout(context).apply {
+            val sz = context.dp(32)
+            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginEnd = context.dp(10) }
+            background = roundedDrawable(context, palette.primaryContainer, 10f)
+            addView(ImageView(context).apply {
+                setImageResource(iconRes)
+                imageTintList = ColorStateList.valueOf(palette.onPrimaryContainer)
+                layoutParams = FrameLayout.LayoutParams(context.dp(17), context.dp(17), Gravity.CENTER)
+            })
+        }
+
+        val titleTv = TextView(context).apply {
+            text = title
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(palette.onSurface)
+            typeface = mediumTypeface()
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        badgeTv = TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextColor(palette.onPrimaryContainer)
+            typeface = mediumTypeface()
+            gravity = Gravity.CENTER
+            setPadding(context.dp(6), context.dp(1), context.dp(6), context.dp(1))
+            background = roundedDrawable(context, palette.primaryContainer, 999f)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                context.dp(18)
+            ).apply { marginStart = context.dp(6) }
+            visibility = View.GONE
+        }
+        val titleRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(titleTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(badgeTv)
+        }
+        subtitleTv = TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(palette.onSurfaceVariant)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val headerTextCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(titleRow)
+            addView(subtitleTv)
+        }
+        arrowIv = ImageView(context).apply {
+            setImageResource(R.drawable.ic_arrow_down)
+            imageTintList = ColorStateList.valueOf(palette.onSurfaceVariant)
+            layoutParams = LinearLayout.LayoutParams(context.dp(20), context.dp(20))
+            rotation = if (expanded) 180f else 0f
+        }
+
+        val headerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(context.dp(14), context.dp(13), context.dp(14), context.dp(13))
+            background = rippleOver(withAlpha(palette.primary, 0.10f), roundedDrawable(context, Color.TRANSPARENT, 18f))
+            isClickable = true
+            isFocusable = true
+            addView(badgeIcon)
+            addView(headerTextCol)
+            addView(arrowIv)
+            setOnClickListener {
+                expanded = !expanded
+                bodyWrapper.visibility = if (expanded) View.VISIBLE else View.GONE
+                arrowIv.animate().rotation(if (expanded) 180f else 0f).setDuration(150L).start()
+                onExpandedChanged?.invoke(expanded)
+            }
+        }
+
+        body = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(context.dp(14), context.dp(8), context.dp(14), context.dp(14))
+        }
+        bodyWrapper = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (expanded) View.VISIBLE else View.GONE
+            addView(View(context).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    context.dp(1).coerceAtLeast(1)
+                ).apply {
+                    marginStart = context.dp(14)
+                    marginEnd = context.dp(14)
+                }
+                setBackgroundColor(withAlpha(palette.outlineVariant, 0.6f))
+            })
+            addView(body)
+        }
+
+        root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            background = roundedDrawable(
+                context = context,
+                fillColor = palette.surface,
+                radiusDp = 18f,
+                strokeColor = withAlpha(palette.outline, 0.5f),
+                strokeWidthDp = 1f
+            )
+            addView(headerRow)
+            addView(bodyWrapper)
+        }
+    }
+
+    fun bindHeader(subtitle: String, badgeCount: Int = 0) {
+        subtitleTv.text = subtitle
+        if (badgeCount > 0) {
+            badgeTv.visibility = View.VISIBLE
+            badgeTv.text = "$badgeCount custom"
+        } else {
+            badgeTv.visibility = View.GONE
+        }
+    }
+}
+
+internal class SliderRowHolder(
+    private val context: Context,
+    private val palette: AppPalette,
+    private val spec: SliderSpec,
+    private val onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit
+) {
+    private var binding = false
+    private val resetBtn: FrameLayout
+    private val valueBadge: TextView
+    private val seekBar: SeekBar
+    val root: LinearLayout
+
+    private val stepCount: Int = ((spec.range.last - spec.range.first) / spec.stepSize).coerceAtLeast(1)
+
+    init {
+        resetBtn = createIconButton(
+            context = context,
+            palette = palette,
+            iconRes = R.drawable.ic_reset,
+            contentDesc = "Reset ${spec.label}",
+            sizeDp = 24,
+            iconDp = 13,
+            tint = palette.onPrimaryContainer,
+            bgColor = palette.primaryContainer
         ) {
-            IconBadge(iconRes)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (badgeCount > 0) {
-                        Box(Modifier.height(18.dp).clip(RoundedCornerShape(999.dp)).background(cs.primaryContainer).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                            Text("$badgeCount custom", fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer, maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-                if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = if (collapsible) 1 else 2, overflow = TextOverflow.Ellipsis)
-            }
-            if (collapsible) Icon(painterResource(R.drawable.ic_arrow_down), if (expanded) "Collapse" else "Expand", tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(arrowRot))
+            onUpdate { spec.set(this, spec.defaultVal) }
+        }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = context.dp(6)
+            visibility = View.GONE
         }
-        AnimatedVisibility(visible = expanded) {
-            Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (collapsible) HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
-                content()
-            }
+
+        valueBadge = TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            minWidth = context.dp(46)
+            setPadding(context.dp(8), context.dp(2), context.dp(8), context.dp(2))
+            maxLines = 1
+        }
+
+        val topRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(context).apply {
+                text = spec.label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(palette.onSurface)
+                typeface = mediumTypeface()
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = context.dp(6)
+                }
+            })
+            addView(resetBtn)
+            addView(valueBadge)
+        }
+
+        seekBar = SeekBar(context).apply {
+            max = stepCount
+            themeSeekBar(this, palette)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                context.dp(34)
+            )
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (binding || !fromUser) return
+                    val nextVal = (spec.range.first + progress * spec.stepSize).coerceIn(spec.range)
+                    updateBadge(nextVal)
+                    onUpdate { spec.set(this, nextVal) }
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) = Unit
+                override fun onStopTrackingTouch(sb: SeekBar?) = Unit
+            })
+        }
+
+        root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, context.dp(4), 0, context.dp(2))
+            addView(topRow)
+            addView(seekBar)
         }
     }
-}
 
-@Composable
-internal fun ThemeTile(mode: WidgetThemeMode, selected: Boolean, accent: WidgetAccentOption, modifier: Modifier, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val tileLight = mode == WidgetThemeMode.LIGHT
-    val bg = when (mode) { WidgetThemeMode.LIGHT -> Color(0xFFF4F7FC); WidgetThemeMode.AMOLED -> Color.Black; else -> Color(0xFF141822) }
-    val card = when (mode) { WidgetThemeMode.LIGHT -> Color.White; WidgetThemeMode.AMOLED -> Color(0xFF11141C); WidgetThemeMode.DARK -> Color(0xFF1E2534); WidgetThemeMode.SYSTEM -> Color(0xDDE2E8F0) }
-    val barColor = accentDisplayColor(accent, tileLight)
-
-    Column(
-        modifier.clip(RoundedCornerShape(14.dp))
-            .background(if (selected) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f))
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.75f), RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick).padding(horizontal = 5.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Box(Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(8.dp)).border(0.75.dp, cs.outline.copy(alpha = 0.4f), RoundedCornerShape(8.dp))) {
-            if (mode == WidgetThemeMode.SYSTEM) {
-                Row(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF141822)))
-                    Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFFF4F7FC)))
-                }
-            } else Box(Modifier.fillMaxSize().background(bg))
-            Column(Modifier.fillMaxSize().padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Box(Modifier.fillMaxWidth(0.6f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(barColor))
-                Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(4.dp)).background(card))
-            }
-        }
-        Text(
-            mode.label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) cs.onPrimaryContainer else cs.onSurface,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
+    private fun updateBadge(current: Int) {
+        val mod = current != spec.defaultVal
+        resetBtn.visibility = if (mod) View.VISIBLE else View.GONE
+        valueBadge.text = if (spec.pillAtMax && current >= spec.range.last) "Pill" else "$current${spec.unit}"
+        valueBadge.setTextColor(if (mod) palette.onPrimaryContainer else palette.onSurfaceVariant)
+        valueBadge.background = roundedDrawable(
+            context,
+            if (mod) palette.primaryContainer else palette.surfaceHigh,
+            999f
         )
     }
-}
 
-@Composable
-internal fun IconBadge(iconRes: Int) = Box(
-    Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-    contentAlignment = Alignment.Center
-) { Icon(painterResource(iconRes), null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(17.dp)) }
-
-@Composable
-internal fun IconAction(iconRes: Int, desc: String, sizeDp: Int = 24, iconDp: Int = 13, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Box(
-        Modifier.size(sizeDp.dp).clip(CircleShape).background(cs.primaryContainer).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { Icon(painterResource(iconRes), desc, tint = cs.onPrimaryContainer, modifier = Modifier.size(iconDp.dp)) }
-}
-
-@Composable
-internal fun RowDivider() = HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-
-@Composable
-internal fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onCheckedChange: (Boolean) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp)).clickable { onCheckedChange(!checked) }.padding(vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = cs.onSurface)
-            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-internal fun StepperRow(title: String, valueLabel: String, canDec: Boolean, canInc: Boolean, onDec: () -> Unit, onInc: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = cs.onSurface, modifier = Modifier.weight(1f))
-        Row(Modifier.clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(12.dp)).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
-            StepButton(false, canDec, onDec)
-            Text(valueLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = cs.onSurface, textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.widthIn(min = 48.dp).padding(horizontal = 4.dp))
-            StepButton(true, canInc, onInc)
+    fun bind(settings: DashboardSettings) {
+        val current = spec.get(settings).coerceIn(spec.range)
+        updateBadge(current)
+        val targetProgress = ((current - spec.range.first) / spec.stepSize).coerceIn(0, stepCount)
+        if (seekBar.progress != targetProgress) {
+            binding = true
+            seekBar.progress = targetProgress
+            binding = false
         }
     }
 }
 
-@Composable
-private fun StepButton(isPlus: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val tint = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.35f)
-    Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(12.dp)) {
-            val inset = 1.dp.toPx(); val stroke = 2.dp.toPx()
-            drawLine(tint, Offset(inset, size.height / 2f), Offset(size.width - inset, size.height / 2f), stroke, StrokeCap.Round)
-            if (isPlus) drawLine(tint, Offset(size.width / 2f, inset), Offset(size.width / 2f, size.height - inset), stroke, StrokeCap.Round)
-        }
-    }
-}
+internal class StyleRowHolder(
+    private val context: Context,
+    private val palette: AppPalette,
+    private val spec: StyleSpec,
+    private val onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit
+) {
+    private val resetBtn: FrameLayout
+    private val cells = LinkedHashMap<WidgetTextStyle, TextView>()
+    val root: LinearLayout
 
-@Composable
-internal fun StyleRow(spec: StyleSpec, settings: DashboardSettings, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
-    val current = spec.get(settings); val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(spec.label, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (current != spec.defaultVal) IconAction(R.drawable.ic_reset, "Reset ${spec.label}") { onUpdate { spec.set(this, spec.defaultVal) } }
+    init {
+        resetBtn = createIconButton(
+            context = context,
+            palette = palette,
+            iconRes = R.drawable.ic_reset,
+            contentDesc = "Reset ${spec.label}",
+            sizeDp = 24,
+            iconDp = 13,
+            tint = palette.onPrimaryContainer,
+            bgColor = palette.primaryContainer
+        ) {
+            onUpdate { spec.set(this, spec.defaultVal) }
+        }.apply { visibility = View.GONE }
+
+        val topRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(context).apply {
+                text = spec.label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(palette.onSurfaceVariant)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(resetBtn)
         }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(12.dp)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            WidgetTextStyle.entries.forEach { style ->
-                val sel = current == style
-                Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(9.dp)).background(if (sel) cs.primary else Color.Transparent).clickable { if (!sel) onUpdate { spec.set(this, style) } }, contentAlignment = Alignment.Center) {
-                    Text(
-                        style.shortLabel, fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1,
-                        color = if (sel) cs.onPrimary else cs.onSurfaceVariant,
-                        fontWeight = when (style) { WidgetTextStyle.BOLD, WidgetTextStyle.BOLD_ITALIC -> FontWeight.Bold; WidgetTextStyle.MEDIUM -> FontWeight.Medium; else -> FontWeight.Normal },
-                        fontStyle = if (style == WidgetTextStyle.ITALIC || style == WidgetTextStyle.BOLD_ITALIC) FontStyle.Italic else FontStyle.Normal
-                    )
+
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(context.dp(3), context.dp(3), context.dp(3), context.dp(3))
+            background = roundedDrawable(context, palette.surfaceHigh, 12f, withAlpha(palette.outlineVariant, 0.7f), 1f)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = context.dp(4) }
+        }
+        WidgetTextStyle.entries.forEach { st ->
+            val tv = TextView(context).apply {
+                text = st.shortLabel
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                maxLines = 1
+                typeface = when (st) {
+                    WidgetTextStyle.BOLD -> Typeface.DEFAULT_BOLD
+                    WidgetTextStyle.ITALIC -> Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
+                    WidgetTextStyle.BOLD_ITALIC -> Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
+                    WidgetTextStyle.MEDIUM -> mediumTypeface()
+                    WidgetTextStyle.REGULAR -> Typeface.DEFAULT
                 }
+                layoutParams = LinearLayout.LayoutParams(0, context.dp(30), 1f).apply {
+                    marginStart = context.dp(1)
+                    marginEnd = context.dp(1)
+                }
+                setOnClickListener { onUpdate { spec.set(this, st) } }
             }
+            cells[st] = tv
+            bar.addView(tv)
+        }
+
+        root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, context.dp(4), 0, context.dp(4))
+            addView(topRow)
+            addView(bar)
+        }
+    }
+
+    fun bind(settings: DashboardSettings) {
+        val current = spec.get(settings)
+        resetBtn.visibility = if (current != spec.defaultVal) View.VISIBLE else View.GONE
+        cells.forEach { (st, tv) ->
+            val sel = current == st
+            tv.setTextColor(if (sel) palette.onPrimary else palette.onSurfaceVariant)
+            tv.background = roundedDrawable(context, if (sel) palette.primary else Color.TRANSPARENT, 9f)
         }
     }
 }
 
-@Composable
-internal fun SliderRow(spec: SliderSpec, settings: DashboardSettings, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
-    val current = spec.get(settings); val mod = current != spec.defaultVal; val cs = MaterialTheme.colorScheme
-    val valueText = if (spec.pillAtMax && current >= spec.range.last) "Pill" else "$current${spec.unit}"
-    val steps = if (spec.stepSize > 1) ((spec.range.last - spec.range.first) / spec.stepSize) - 1 else 0
+internal class DualColorRowHolder(
+    private val context: Context,
+    private val palette: AppPalette,
+    private val target: ColorTarget,
+    onEdit: () -> Unit,
+    onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit
+) {
+    private val darkBadge: SwatchBadgeHolder
+    private val lightBadge: SwatchBadgeHolder
+    private val resetBtn: FrameLayout
+    val root: LinearLayout
 
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(spec.label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (mod) IconAction(R.drawable.ic_reset, "Reset ${spec.label}") { onUpdate { spec.set(this, spec.defaultVal) } }
-            Box(Modifier.widthIn(min = 46.dp).height(22.dp).clip(RoundedCornerShape(999.dp)).background(if (mod) cs.primaryContainer else cs.surfaceContainerHigh).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                Text(valueText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (mod) cs.onPrimaryContainer else cs.onSurfaceVariant, maxLines = 1, softWrap = false)
-            }
+    init {
+        darkBadge = SwatchBadgeHolder(context, palette, "D")
+        lightBadge = SwatchBadgeHolder(context, palette, "L")
+        resetBtn = createIconButton(
+            context = context,
+            palette = palette,
+            iconRes = R.drawable.ic_reset,
+            contentDesc = "Reset ${target.label}",
+            sizeDp = 26,
+            iconDp = 14,
+            tint = palette.onPrimaryContainer,
+            bgColor = palette.primaryContainer
+        ) {
+            onUpdate { target.resetBoth(this) }
         }
-        Slider(
-            value = current.toFloat().coerceIn(spec.range.first.toFloat(), spec.range.last.toFloat()),
-            onValueChange = { raw ->
-                val snapped = (if (spec.stepSize > 1) (raw / spec.stepSize).roundToInt() * spec.stepSize else raw.roundToInt()).coerceIn(spec.range)
-                if (snapped != current) onUpdate { spec.set(this, snapped) }
-            },
-            valueRange = spec.range.first.toFloat()..spec.range.last.toFloat(),
-            steps = steps,
-            modifier = Modifier.fillMaxWidth().height(34.dp)
-        )
-    }
-}
 
-@Composable
-internal fun DualColorRow(target: ColorTarget, settings: DashboardSettings, onEdit: () -> Unit, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
-    val dark = target.read(settings, false); val light = target.read(settings, true); val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onEdit).padding(vertical = 3.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(target.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(target.subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        root = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = context.dp(44)
+            setPadding(context.dp(2), context.dp(4), context.dp(2), context.dp(4))
+            background = rippleOver(withAlpha(palette.primary, 0.1f), roundedDrawable(context, Color.TRANSPARENT, 12f))
+            isClickable = true
+            isFocusable = true
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = context.dp(6)
+                }
+                addView(TextView(context).apply {
+                    text = target.label
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    setTextColor(palette.onSurface)
+                    typeface = mediumTypeface()
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+                addView(TextView(context).apply {
+                    text = target.subtitle
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextColor(palette.onSurfaceVariant)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+            })
+            addView(darkBadge.root.apply {
+                layoutParams = LinearLayout.LayoutParams(context.dp(46), context.dp(26)).apply {
+                    marginEnd = context.dp(6)
+                }
+            })
+            addView(lightBadge.root.apply {
+                layoutParams = LinearLayout.LayoutParams(context.dp(46), context.dp(26)).apply {
+                    marginEnd = context.dp(6)
+                }
+            })
+            addView(resetBtn)
+            setOnClickListener { onEdit() }
         }
-        SwatchBadge("D", dark, target.fallback(settings, false))
-        SwatchBadge("L", light, target.fallback(settings, true))
-        if (dark != null || light != null) IconAction(R.drawable.ic_reset, "Reset ${target.label}", 26, 14) { onUpdate { target.resetBoth(this) } }
-        else Spacer(Modifier.size(26.dp))
     }
-}
 
-@Composable
-private fun SwatchBadge(tag: String, customArgb: Int?, fallbackArgb: Int) {
-    val custom = customArgb != null; val cs = MaterialTheme.colorScheme
-    Row(
-        Modifier.width(46.dp).height(26.dp).clip(RoundedCornerShape(999.dp))
-            .background(if (custom) cs.primaryContainer else cs.surfaceContainerHigh)
-            .border(if (custom) 1.dp else 0.75.dp, if (custom) cs.primary.copy(alpha = 0.7f) else cs.outlineVariant, RoundedCornerShape(999.dp))
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
+    fun bind(settings: DashboardSettings) {
+        val dark = target.read(settings, false)
+        val light = target.read(settings, true)
+        darkBadge.bind(dark, target.fallback(settings, false))
+        lightBadge.bind(light, target.fallback(settings, true))
+        resetBtn.visibility = if (dark != null || light != null) View.VISIBLE else View.INVISIBLE
+    }
+
+    private class SwatchBadgeHolder(
+        private val context: Context,
+        private val palette: AppPalette,
+        tag: String
     ) {
-        Text(tag, style = MaterialTheme.typography.labelSmall, color = if (custom) cs.onPrimaryContainer else cs.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1)
-        Box(Modifier.size(14.dp).clip(CircleShape).background(Color(customArgb ?: fallbackArgb).copy(alpha = if (custom) 1f else 0.85f)).border(if (custom) 1.25.dp else 0.75.dp, if (custom) cs.primary else cs.outline, CircleShape))
+        private val tagTv = TextView(context).apply {
+            text = tag
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+        }
+        private val dot = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(context.dp(14), context.dp(14))
+        }
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(context.dp(6), 0, context.dp(6), 0)
+            addView(tagTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(dot)
+        }
+
+        fun bind(customArgb: Int?, fallbackArgb: Int) {
+            val custom = customArgb != null
+            root.background = roundedDrawable(
+                context = context,
+                fillColor = if (custom) palette.primaryContainer else palette.surfaceHigh,
+                radiusDp = 999f,
+                strokeColor = if (custom) withAlpha(palette.primary, 0.7f) else palette.outlineVariant,
+                strokeWidthDp = if (custom) 1f else 0.75f
+            )
+            tagTv.setTextColor(if (custom) palette.onPrimaryContainer else palette.onSurfaceVariant)
+            val fill = withAlpha(customArgb ?: fallbackArgb, if (custom) 1f else 0.85f)
+            dot.background = circleDrawable(
+                context,
+                fill,
+                if (custom) palette.primary else palette.outline,
+                if (custom) 1.25f else 0.75f
+            )
+        }
+    }
+}
+
+internal class ResetChipHolder(
+    private val context: Context,
+    private val palette: AppPalette,
+    private val action: ResetAction,
+    onClick: () -> Unit
+) {
+    private val iconIv: ImageView
+    private val labelTv: TextView
+    val root: LinearLayout
+
+    init {
+        iconIv = ImageView(context).apply {
+            setImageResource(R.drawable.ic_reset)
+            layoutParams = LinearLayout.LayoutParams(context.dp(14), context.dp(14)).apply {
+                marginEnd = context.dp(6)
+            }
+        }
+        labelTv = TextView(context).apply {
+            text = action.label
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        root = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            minimumHeight = context.dp(38)
+            setPadding(context.dp(10), context.dp(6), context.dp(10), context.dp(6))
+            addView(iconIv)
+            addView(labelTv)
+            setOnClickListener { if (isEnabled) onClick() }
+        }
+    }
+
+    fun bind(modCount: Int) {
+        val active = modCount > 0
+        root.isEnabled = active
+        root.isClickable = active
+        root.background = rippleOver(
+            withAlpha(palette.primary, 0.16f),
+            roundedDrawable(
+                context = context,
+                fillColor = if (active) palette.primaryContainer else withAlpha(palette.surfaceHigh, 0.6f),
+                radiusDp = 12f,
+                strokeColor = if (active) withAlpha(palette.primary, 0.5f) else withAlpha(palette.outlineVariant, 0.6f),
+                strokeWidthDp = 1f
+            )
+        )
+        iconIv.imageTintList = ColorStateList.valueOf(
+            if (active) palette.onPrimaryContainer else withAlpha(palette.onSurfaceVariant, 0.45f)
+        )
+        labelTv.text = if (active) "${action.label} ($modCount)" else action.label
+        labelTv.typeface = if (active) mediumTypeface() else Typeface.DEFAULT
+        labelTv.setTextColor(
+            if (active) palette.onPrimaryContainer else withAlpha(palette.onSurfaceVariant, 0.55f)
+        )
     }
 }

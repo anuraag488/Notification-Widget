@@ -6,40 +6,29 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.anu.dashboardwidget.core.AppCoroutineScopes
 import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.data.BackupManager
@@ -48,17 +37,27 @@ import com.anu.dashboardwidget.data.NotificationHistoryStore
 import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.data.WeatherRepository
+import com.anu.dashboardwidget.model.ActiveNotificationItem
+import com.anu.dashboardwidget.model.DashboardPersistedState
 import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.InstalledAppEntry
+import com.anu.dashboardwidget.model.NotificationHistoryEntry
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.model.NotificationTextMatchMode
+import com.anu.dashboardwidget.model.SnoozedNotificationEntry
 import com.anu.dashboardwidget.service.NotificationHub
-import com.anu.dashboardwidget.ui.DashboardAppTheme
-import com.anu.dashboardwidget.ui.HistoryTabContent
-import com.anu.dashboardwidget.ui.OverviewTabContent
-import com.anu.dashboardwidget.ui.RulesTabContent
-import com.anu.dashboardwidget.ui.WeatherAndCalendarTabContent
-import com.anu.dashboardwidget.ui.WidgetSettingsTabContent
+import com.anu.dashboardwidget.ui.AppPalette
+import com.anu.dashboardwidget.ui.HistoryTabController
+import com.anu.dashboardwidget.ui.OverviewTabController
+import com.anu.dashboardwidget.ui.RulesTabController
+import com.anu.dashboardwidget.ui.WeatherAndCalendarTabController
+import com.anu.dashboardwidget.ui.WidgetSettingsTabController
+import com.anu.dashboardwidget.ui.applySystemBarAppearance
+import com.anu.dashboardwidget.ui.dp
+import com.anu.dashboardwidget.ui.mediumTypeface
+import com.anu.dashboardwidget.ui.resolveAppPalette
+import com.anu.dashboardwidget.ui.roundedDrawable
+import com.anu.dashboardwidget.ui.withAlpha
 import com.anu.dashboardwidget.widget.DashboardWidgetProvider
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import kotlinx.coroutines.Dispatchers
@@ -68,32 +67,53 @@ import java.util.UUID
 
 class MainActivity : ComponentActivity() {
 
-    private var permissionTick by mutableIntStateOf(0)
-    private var requestedTab by mutableIntStateOf(TAB_OVERVIEW)
-    private var tabRequestNonce by mutableIntStateOf(0)
-    private var isActivityForeground by mutableStateOf(false)
+    private var selectedTab: Int = TAB_OVERVIEW
+    private var isActivityForeground = false
+    private var activePalette: AppPalette? = null
+    private var persistedState: DashboardPersistedState = DashboardPersistedState()
+    private var rawNotifications: List<ActiveNotificationItem> = emptyList()
+    private var isNotifConnected: Boolean = false
+    private var historyEntries: List<NotificationHistoryEntry> = emptyList()
+    private var snoozedEntries: List<SnoozedNotificationEntry> = emptyList()
+    private var installedApps: List<InstalledAppEntry> = cachedInstalledApps.orEmpty()
+    private var pendingSeedRule: NotificationRule? = null
+
+    private val widgetSettingsExpanded = HashMap<String, Boolean>()
+
+    private lateinit var rootLayout: LinearLayout
+    private lateinit var topBar: FrameLayout
+    private lateinit var topTitleTv: TextView
+    private lateinit var contentHost: FrameLayout
+    private lateinit var bottomNav: LinearLayout
+    private val navItems = ArrayList<NavItemHolder>(5)
+
+    private var overviewTab: OverviewTabController? = null
+    private var weatherTab: WeatherAndCalendarTabController? = null
+    private var widgetTab: WidgetSettingsTabController? = null
+    private var rulesTab: RulesTabController? = null
+    private var historyTab: HistoryTabController? = null
 
     private val calendarPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        permissionTick++
         if (granted) {
             DashboardWidgetUpdater.schedulePeriodicRefresh(applicationContext)
             DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = false)
         } else {
             showToast("Calendar permission denied")
         }
+        renderCurrentState()
     }
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        permissionTick++
         if (granted) {
             DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = true)
         } else {
             showToast("Location permission denied — you can set a manual city")
         }
+        renderCurrentState()
     }
 
     private val exportBackupLauncher = registerForActivityResult(
@@ -130,260 +150,378 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        requestedTab = intent?.getIntExtra(EXTRA_TAB, TAB_OVERVIEW) ?: TAB_OVERVIEW
+        persistedState = SettingsStore.ensureLoaded(this)
+        selectedTab = savedInstanceState?.getInt(STATE_TAB)
+            ?: intent?.getIntExtra(EXTRA_TAB, TAB_OVERVIEW)
+            ?: TAB_OVERVIEW
 
-        setContent {
-            val persisted by SettingsStore.stateFlow.collectAsStateWithLifecycle()
-            val settings = persisted.settings
-            val rules = persisted.notificationRules
-            val rawNotifications by NotificationHub.notifications.collectAsStateWithLifecycle()
-            val isNotifConnected by NotificationHub.isConnected.collectAsStateWithLifecycle()
-            val historyEntries by NotificationHistoryStore.entries.collectAsStateWithLifecycle()
-            val snoozedEntries by NotificationSnoozeStore.entriesFlow.collectAsStateWithLifecycle()
+        rebuildChrome(resolveAppPalette(this, persistedState.settings.themeMode, persistedState.settings.accentOption))
 
-            var selectedTab by remember { mutableIntStateOf(requestedTab) }
-            LaunchedEffect(tabRequestNonce, requestedTab) {
-                selectedTab = requestedTab
-            }
-
-            var ruleSeedFromHistory by remember { mutableStateOf<NotificationRule?>(null) }
-            var installedApps by remember { mutableStateOf(cachedInstalledApps.orEmpty()) }
-
-            LaunchedEffect(Unit) {
-                val hasWidgets = DashboardWidgetUpdater.hasActiveWidgets(applicationContext)
-                if (hasWidgets || settings.showWeatherSection) {
-                    DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(
-                        context = applicationContext,
-                        forceWeather = false,
-                        forceWidgetRedraw = hasWidgets,
-                        includeCalendar = hasWidgets
-                    )
-                }
-            }
-
-            LaunchedEffect(selectedTab) {
-                if ((selectedTab == TAB_RULES || selectedTab == TAB_WEATHER) && installedApps.isEmpty()) {
-                    installedApps = withContext(Dispatchers.IO) { loadInstalledAppsCached(applicationContext) }
-                }
-            }
-
-            DisposableEffect(selectedTab, isActivityForeground) {
-                val active = isActivityForeground && selectedTab == TAB_RULES
-                NotificationHub.setRulesPreviewActive(active)
-                onDispose {
-                    if (active) NotificationHub.setRulesPreviewActive(false)
-                }
-            }
-
-            val hasNotifAccess = remember(permissionTick, isNotifConnected) {
-                isNotifConnected || NotificationHub.hasNotificationAccess(this)
-            }
-            val hasCalendarPerm = remember(permissionTick) { CalendarRepository.hasCalendarPermission(this) }
-            val hasLocationPerm = remember(permissionTick) { WeatherRepository.hasLocationPermission(this) }
-            val widgetCount = remember(permissionTick) { DashboardWidgetUpdater.getWidgetIds(this).size }
-
-            DashboardAppTheme(themeMode = settings.themeMode, accent = settings.accentOption) {
-                Scaffold(
-                    topBar = {
-                        TopAppBar(
-                            title = {
-                                Text(
-                                    text = when (selectedTab) {
-                                        TAB_OVERVIEW -> "Dashboard Widget"
-                                        TAB_WEATHER -> "Weather & Calendar"
-                                        TAB_WIDGET -> "Widget & Notifications"
-                                        TAB_RULES -> "Notification Rules"
-                                        else -> "Notification History"
-                                    },
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.background,
-                                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            )
-                        )
-                    },
-                    bottomBar = {
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        ) {
-                            NavigationBarItem(
-                                selected = selectedTab == TAB_OVERVIEW,
-                                onClick = { selectedTab = TAB_OVERVIEW },
-                                icon = { Icon(painterResource(R.drawable.ic_widgets), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                label = { Text("Home", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                            )
-                            NavigationBarItem(
-                                selected = selectedTab == TAB_WEATHER,
-                                onClick = { selectedTab = TAB_WEATHER },
-                                icon = { Icon(painterResource(R.drawable.ic_weather), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                label = { Text("Weather", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                            )
-                            NavigationBarItem(
-                                selected = selectedTab == TAB_WIDGET,
-                                onClick = { selectedTab = TAB_WIDGET },
-                                icon = { Icon(painterResource(R.drawable.ic_settings), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                label = { Text("Widget", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                            )
-                            NavigationBarItem(
-                                selected = selectedTab == TAB_RULES,
-                                onClick = { selectedTab = TAB_RULES },
-                                icon = { Icon(painterResource(R.drawable.ic_rule), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                label = { Text("Rules", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                            )
-                            NavigationBarItem(
-                                selected = selectedTab == TAB_HISTORY,
-                                onClick = { selectedTab = TAB_HISTORY },
-                                icon = { Icon(painterResource(R.drawable.ic_history), contentDescription = null, modifier = Modifier.size(20.dp)) },
-                                label = { Text("History", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                            )
-                        }
-                    }
-                ) { innerPadding ->
-                    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                        when (selectedTab) {
-                            TAB_OVERVIEW -> OverviewTabContent(
-                                settings = settings,
-                                hasNotificationAccess = hasNotifAccess,
-                                hasCalendarPermission = hasCalendarPerm,
-                                hasLocationPermission = hasLocationPerm,
-                                widgetCount = widgetCount,
-                                onPinWidget = ::requestPinWidget,
-                                onRefreshAll = {
-                                    NotificationHub.refresh()
-                                    DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = true)
-                                    showToast("Refreshing widget…")
-                                },
-                                onRequestNotificationAccess = {
-                                    runQuietly { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-                                },
-                                onRequestCalendarPermission = {
-                                    calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
-                                },
-                                onRequestLocationPermission = {
-                                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                                }
-                            )
-
-                            TAB_WEATHER -> WeatherAndCalendarTabContent(
-                                settings = settings,
-                                installedApps = installedApps,
-                                onUpdateSettings = { block -> applySettingsUpdate(debounceWidgetRedraw = false, block = block) },
-                                onRefreshWeatherNow = {
-                                    DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = true)
-                                    showToast("Weather settings saved")
-                                }
-                            )
-
-                            TAB_WIDGET -> WidgetSettingsTabContent(
-                                settings = settings,
-                                onUpdateSettings = { block -> applySettingsUpdate(debounceWidgetRedraw = true, block = block) },
-                                onOpenRules = { selectedTab = TAB_RULES },
-                                onExportBackup = {
-                                    exportBackupLauncher.launch(BackupManager.suggestedFileName())
-                                },
-                                onRestoreBackup = {
-                                    restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                                }
-                            )
-
-                            TAB_RULES -> RulesTabContent(
-                                rules = rules,
-                                rulesEnabled = settings.notificationRulesEnabled,
-                                installedApps = installedApps,
-                                activeNotifications = rawNotifications,
-                                seedRule = ruleSeedFromHistory,
-                                onConsumeSeedRule = { ruleSeedFromHistory = null },
-                                onSaveRule = { rule ->
-                                    SettingsStore.upsertRule(applicationContext, rule)
-                                    onRulesMutated()
-                                    showToast("Saved rule '${rule.name}'")
-                                },
-                                onToggleRule = { id, on ->
-                                    SettingsStore.toggleRule(applicationContext, id, on)
-                                    onRulesMutated()
-                                },
-                                onDeleteRule = { id ->
-                                    SettingsStore.deleteRule(applicationContext, id)
-                                    onRulesMutated()
-                                    showToast("Rule deleted")
-                                }
-                            )
-
-                            TAB_HISTORY -> HistoryTabContent(
-                                entries = historyEntries,
-                                snoozed = snoozedEntries,
-                                historyEnabled = settings.notificationHistoryEnabled,
-                                onCreateRuleFromEntry = { entry ->
-                                    ruleSeedFromHistory = NotificationRule(
-                                        id = UUID.randomUUID().toString(),
-                                        name = "${entry.appName} rule",
-                                        packageNames = listOf(entry.packageName),
-                                        appLabels = listOf(entry.appName),
-                                        titleMatchMode = if (entry.title.isNotBlank()) NotificationTextMatchMode.CONTAINS else NotificationTextMatchMode.IGNORE,
-                                        titlePattern = entry.title.take(40),
-                                        actionPinToTop = true
-                                    )
-                                    selectedTab = TAB_RULES
-                                },
-                                onDeleteEntry = { NotificationHistoryStore.deleteEntry(applicationContext, it) },
-                                onClearAllHistory = {
-                                    NotificationHistoryStore.clearAll(applicationContext)
-                                    showToast("Notification history cleared")
-                                },
-                                onRestoreSnoozed = {
-                                    NotificationHub.unsnooze(applicationContext, it)
-                                    showToast("Restoring notification…")
-                                },
-                                onShowToast = ::showToast
-                            )
-                        }
-                    }
-                }
-
+        lifecycleScope.launch {
+            val hasWidgets = DashboardWidgetUpdater.hasActiveWidgets(applicationContext)
+            if (hasWidgets || persistedState.settings.showWeatherSection) {
+                DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(
+                    context = applicationContext,
+                    forceWeather = false,
+                    forceWidgetRedraw = hasWidgets,
+                    includeCalendar = hasWidgets
+                )
             }
         }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    SettingsStore.stateFlow.collect { state ->
+                        persistedState = state
+                        onDataChanged()
+                    }
+                }
+                launch {
+                    NotificationHub.notifications.collect { list ->
+                        rawNotifications = list
+                        if (selectedTab == TAB_RULES) renderCurrentState()
+                    }
+                }
+                launch {
+                    NotificationHub.isConnected.collect { connected ->
+                        isNotifConnected = connected
+                        if (selectedTab == TAB_OVERVIEW) renderCurrentState()
+                    }
+                }
+                launch {
+                    NotificationHistoryStore.entries.collect { list ->
+                        historyEntries = list
+                        if (selectedTab == TAB_HISTORY) renderCurrentState()
+                    }
+                }
+                launch {
+                    NotificationSnoozeStore.entriesFlow.collect { list ->
+                        snoozedEntries = list
+                        if (selectedTab == TAB_HISTORY) renderCurrentState()
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_TAB, selectedTab)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        requestedTab = intent.getIntExtra(EXTRA_TAB, TAB_OVERVIEW)
-        tabRequestNonce++
+        selectTab(intent.getIntExtra(EXTRA_TAB, TAB_OVERVIEW))
     }
 
     override fun onStart() {
         super.onStart()
         isActivityForeground = true
+        updateRulesPreviewFlag()
     }
 
     override fun onStop() {
         isActivityForeground = false
+        updateRulesPreviewFlag()
         super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
-        permissionTick++
         NotificationSnoozeStore.pruneExpired(applicationContext)
+        renderCurrentState()
+    }
+
+    private fun updateRulesPreviewFlag() {
+        NotificationHub.setRulesPreviewActive(isActivityForeground && selectedTab == TAB_RULES)
+    }
+
+    private fun ensureInstalledAppsLoaded() {
+        if (installedApps.isNotEmpty()) return
+        lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.IO) { loadInstalledAppsCached(applicationContext) }
+            installedApps = loaded
+            if (selectedTab == TAB_RULES || selectedTab == TAB_WEATHER) {
+                renderCurrentState()
+            }
+        }
+    }
+
+    private fun onDataChanged() {
+        val nextPalette = resolveAppPalette(this, persistedState.settings.themeMode, persistedState.settings.accentOption)
+        if (nextPalette != activePalette) {
+            rebuildChrome(nextPalette)
+        } else {
+            renderCurrentState()
+        }
+    }
+
+    private fun rebuildChrome(palette: AppPalette) {
+        activePalette = palette
+        applySystemBarAppearance(this, palette.isDark)
+
+        overviewTab = null
+        weatherTab = null
+        widgetTab = null
+        rulesTab = null
+        historyTab = null
+        navItems.clear()
+
+        rootLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(palette.background)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        topTitleTv = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTextColor(palette.onBackground)
+            typeface = mediumTypeface()
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(56)
+            )
+            setPadding(dp(16), 0, dp(16), 0)
+        }
+        topBar = FrameLayout(this).apply {
+            setBackgroundColor(palette.background)
+            addView(topTitleTv)
+        }
+
+        contentHost = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        }
+
+        bottomNav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(palette.surfaceLow)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val tabs = listOf(
+            Triple(TAB_OVERVIEW, "Home", R.drawable.ic_widgets),
+            Triple(TAB_WEATHER, "Weather", R.drawable.ic_weather),
+            Triple(TAB_WIDGET, "Widget", R.drawable.ic_settings),
+            Triple(TAB_RULES, "Rules", R.drawable.ic_rule),
+            Triple(TAB_HISTORY, "History", R.drawable.ic_history)
+        )
+        tabs.forEach { (tabId, label, iconRes) ->
+            val holder = NavItemHolder(this, palette, tabId, label, iconRes) { selectTab(tabId) }
+            navItems.add(holder)
+            bottomNav.addView(holder.root)
+        }
+
+        rootLayout.addView(topBar)
+        rootLayout.addView(contentHost)
+        rootLayout.addView(View(this).apply {
+            setBackgroundColor(withAlpha(palette.outlineVariant, 0.7f))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1))
+        })
+        rootLayout.addView(bottomNav)
+
+        setContentView(rootLayout)
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            topBar.setPadding(bars.left, bars.top, bars.right, 0)
+            bottomNav.setPadding(bars.left, dp(6), bars.right, bars.bottom + dp(6))
+            insets
+        }
+
+        selectTab(selectedTab)
+    }
+
+    private fun selectTab(tab: Int) {
+        selectedTab = tab.coerceIn(TAB_OVERVIEW, TAB_HISTORY)
+        updateRulesPreviewFlag()
+        if (selectedTab == TAB_RULES || selectedTab == TAB_WEATHER) {
+            ensureInstalledAppsLoaded()
+        }
+
+        topTitleTv.text = when (selectedTab) {
+            TAB_OVERVIEW -> "Dashboard Widget"
+            TAB_WEATHER -> "Weather & Calendar"
+            TAB_WIDGET -> "Widget & Notifications"
+            TAB_RULES -> "Notification Rules"
+            else -> "Notification History"
+        }
+
+        navItems.forEach { it.setSelected(it.tabId == selectedTab) }
+
+        val palette = activePalette ?: return
+        val activeView: View = when (selectedTab) {
+            TAB_OVERVIEW -> {
+                val ctrl = overviewTab ?: OverviewTabController(
+                    context = this,
+                    palette = palette,
+                    onPinWidget = ::requestPinWidget,
+                    onRefreshAll = {
+                        NotificationHub.refresh()
+                        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = true)
+                        showToast("Refreshing widget…")
+                    },
+                    onRequestNotificationAccess = {
+                        runQuietly { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                    },
+                    onRequestCalendarPermission = {
+                        calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                    },
+                    onRequestLocationPermission = {
+                        locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    }
+                ).also { overviewTab = it }
+                ctrl.root
+            }
+
+            TAB_WEATHER -> {
+                val ctrl = weatherTab ?: WeatherAndCalendarTabController(
+                    context = this,
+                    palette = palette,
+                    onUpdateSettings = { block -> applySettingsUpdate(debounceWidgetRedraw = false, block = block) },
+                    onRefreshWeatherNow = {
+                        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(applicationContext, forceWeather = true)
+                        showToast("Weather settings saved")
+                    }
+                ).also { weatherTab = it }
+                ctrl.root
+            }
+
+            TAB_WIDGET -> {
+                val ctrl = widgetTab ?: WidgetSettingsTabController(
+                    context = this,
+                    palette = palette,
+                    onUpdateSettings = { block -> applySettingsUpdate(debounceWidgetRedraw = true, block = block) },
+                    onOpenRules = { selectTab(TAB_RULES) },
+                    onExportBackup = { exportBackupLauncher.launch(BackupManager.suggestedFileName()) },
+                    onRestoreBackup = { restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                    expandedState = widgetSettingsExpanded
+                ).also { widgetTab = it }
+                ctrl.root
+            }
+
+            TAB_RULES -> {
+                val ctrl = rulesTab ?: RulesTabController(
+                    context = this,
+                    palette = palette,
+                    onSaveRule = { rule ->
+                        SettingsStore.upsertRule(applicationContext, rule)
+                        onRulesMutated()
+                        showToast("Saved rule '${rule.name}'")
+                    },
+                    onToggleRule = { id, on ->
+                        SettingsStore.toggleRule(applicationContext, id, on)
+                        onRulesMutated()
+                    },
+                    onDeleteRule = { id ->
+                        SettingsStore.deleteRule(applicationContext, id)
+                        onRulesMutated()
+                        showToast("Rule deleted")
+                    }
+                ).also { rulesTab = it }
+                ctrl.root
+            }
+
+            else -> {
+                val ctrl = historyTab ?: HistoryTabController(
+                    context = this,
+                    palette = palette,
+                    onCreateRuleFromEntry = { entry ->
+                        pendingSeedRule = NotificationRule(
+                            id = UUID.randomUUID().toString(),
+                            name = "${entry.appName} rule",
+                            packageNames = listOf(entry.packageName),
+                            appLabels = listOf(entry.appName),
+                            titleMatchMode = if (entry.title.isNotBlank()) NotificationTextMatchMode.CONTAINS else NotificationTextMatchMode.IGNORE,
+                            titlePattern = entry.title.take(40),
+                            actionPinToTop = true
+                        )
+                        selectTab(TAB_RULES)
+                    },
+                    onDeleteEntry = { NotificationHistoryStore.deleteEntry(applicationContext, it) },
+                    onClearAllHistory = {
+                        NotificationHistoryStore.clearAll(applicationContext)
+                        showToast("Notification history cleared")
+                    },
+                    onRestoreSnoozed = {
+                        NotificationHub.unsnooze(applicationContext, it)
+                        showToast("Restoring notification…")
+                    },
+                    onShowToast = ::showToast
+                ).also { historyTab = it }
+                ctrl.root
+            }
+        }
+
+        if (contentHost.childCount != 1 || contentHost.getChildAt(0) !== activeView) {
+            contentHost.removeAllViews()
+            (activeView.parent as? ViewGroup)?.removeView(activeView)
+            contentHost.addView(activeView)
+        }
+
+        renderCurrentState()
+
+        if (selectedTab == TAB_RULES) {
+            val seed = pendingSeedRule
+            if (seed != null) {
+                pendingSeedRule = null
+                rulesTab?.openEditor(seed)
+            }
+        }
+    }
+
+    private fun renderCurrentState() {
+        val settings = persistedState.settings
+        when (selectedTab) {
+            TAB_OVERVIEW -> overviewTab?.bind(
+                settings = settings,
+                hasNotificationAccess = isNotifConnected || NotificationHub.hasNotificationAccess(this),
+                hasCalendarPermission = CalendarRepository.hasCalendarPermission(this),
+                hasLocationPermission = WeatherRepository.hasLocationPermission(this),
+                widgetCount = DashboardWidgetUpdater.getWidgetIds(this).size
+            )
+            TAB_WEATHER -> weatherTab?.bind(settings, installedApps)
+            TAB_WIDGET -> widgetTab?.bind(settings)
+            TAB_RULES -> rulesTab?.bind(
+                rules = persistedState.notificationRules,
+                rulesEnabled = settings.notificationRulesEnabled,
+                apps = installedApps,
+                activeNotifs = rawNotifications
+            )
+            TAB_HISTORY -> historyTab?.bind(
+                newEntries = historyEntries,
+                newSnoozed = snoozedEntries,
+                enabled = settings.notificationHistoryEnabled
+            )
+        }
     }
 
     private fun applySettingsUpdate(
         debounceWidgetRedraw: Boolean,
         block: DashboardSettings.() -> DashboardSettings
     ) {
-        SettingsStore.updateAndNotify(
-            context = applicationContext,
-            debounceWidgetRedraw = debounceWidgetRedraw,
-            transform = block
-        )
+        val appCtx = applicationContext
+        val prev = SettingsStore.ensureLoaded(appCtx).settings
+        SettingsStore.updateSettings(appCtx, block)
+        val next = SettingsStore.stateFlow.value.settings
+        DashboardWidgetUpdater.onSettingsUpdated(appCtx, prev, next, debounceWidgetRedraw = debounceWidgetRedraw)
     }
 
     private fun onRulesMutated() {
@@ -408,7 +546,65 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
     }
 
+    private class NavItemHolder(
+        private val context: Context,
+        private val palette: AppPalette,
+        val tabId: Int,
+        label: String,
+        iconRes: Int,
+        onClick: () -> Unit
+    ) {
+        private val pillBox: FrameLayout
+        private val iconIv: ImageView
+        private val labelTv: TextView
+        val root: LinearLayout
+
+        init {
+            iconIv = ImageView(context).apply {
+                setImageResource(iconRes)
+                layoutParams = FrameLayout.LayoutParams(context.dp(20), context.dp(20), Gravity.CENTER)
+            }
+            pillBox = FrameLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(context.dp(52), context.dp(28))
+                addView(iconIv)
+            }
+            labelTv = TextView(context).apply {
+                text = label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = context.dp(3) }
+            }
+            root = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setPadding(context.dp(2), context.dp(4), context.dp(2), context.dp(2))
+                isClickable = true
+                isFocusable = true
+                addView(pillBox)
+                addView(labelTv)
+                setOnClickListener { onClick() }
+            }
+        }
+
+        fun setSelected(selected: Boolean) {
+            pillBox.background = if (selected) roundedDrawable(context, palette.primaryContainer, 14f) else null
+            iconIv.imageTintList = ColorStateList.valueOf(
+                if (selected) palette.onPrimaryContainer else palette.onSurfaceVariant
+            )
+            labelTv.setTextColor(if (selected) palette.onSurface else palette.onSurfaceVariant)
+            labelTv.typeface = if (selected) mediumTypeface() else Typeface.DEFAULT
+        }
+    }
+
     companion object {
+        private const val STATE_TAB = "state_selected_tab"
+
         @Volatile
         private var cachedInstalledApps: List<InstalledAppEntry>? = null
 

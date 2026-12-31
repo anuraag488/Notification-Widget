@@ -1,471 +1,536 @@
 package com.anu.dashboardwidget.ui
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.RadioButton
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import androidx.core.widget.doAfterTextChanged
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.InstalledAppEntry
 import com.anu.dashboardwidget.model.WeatherProviderOption
 
-private enum class LaunchAppTarget {
-    WEATHER,
-    CALENDAR
-}
-
-@Composable
-fun WeatherAndCalendarTabContent(
-    settings: DashboardSettings,
-    installedApps: List<InstalledAppEntry> = emptyList(),
-    onUpdateSettings: (DashboardSettings.() -> DashboardSettings) -> Unit,
-    onRefreshWeatherNow: () -> Unit
+internal class WeatherAndCalendarTabController(
+    private val context: Context,
+    private val palette: AppPalette,
+    private val onUpdateSettings: (DashboardSettings.() -> DashboardSettings) -> Unit,
+    private val onRefreshWeatherNow: () -> Unit
 ) {
-    var manualCity by remember(settings.manualLocation) { mutableStateOf(settings.manualLocation) }
-    var googleKey by remember(settings.googleWeatherApiKey) { mutableStateOf(settings.googleWeatherApiKey) }
-    var owmKey by remember(settings.openWeatherApiKey) { mutableStateOf(settings.openWeatherApiKey) }
-    val orderedFields = remember(settings.weatherInfoOrder) { settings.sanitized().weatherInfoOrder }
-    var activeAppPicker by remember { mutableStateOf<LaunchAppTarget?>(null) }
-    val appLabelByPkg = remember(installedApps) { installedApps.associate { it.packageName to it.label } }
+    private var latestSettings: DashboardSettings = DashboardSettings()
+    private var installedApps: List<InstalledAppEntry> = emptyList()
+    private var lastSyncedCity = ""
+    private var lastSyncedGoogleKey = ""
+    private var lastSyncedOwmKey = ""
 
-    fun resolveSelectedAppLabel(pkg: String, defaultLabel: String): String {
-        val clean = pkg.trim()
-        if (clean.isEmpty()) return defaultLabel
-        return appLabelByPkg[clean] ?: clean
-    }
+    private val providerChips = LinkedHashMap<WeatherProviderOption, TextView>()
+    private val googleKeyInput: EditText
+    private val owmKeyInput: EditText
+    private val manualCityInput: EditText
+    private val fahrenheitRow: SwitchRowHolder
+    private val intervalStepper: StepperRowHolder
+    private val weatherAppRow: AppPickerRowHolder
+    private val orderListContainer: LinearLayout
+    private val showCalendarRow: SwitchRowHolder
+    private val calCountStepper: StepperRowHolder
+    private val calendarAppRow: AppPickerRowHolder
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        SectionCard {
-            Text(
-                text = "Weather Provider",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                WeatherProviderOption.entries.forEach { option ->
-                    FilterChip(
-                        selected = settings.weatherProvider == option,
-                        onClick = { onUpdateSettings { copy(weatherProvider = option) } },
-                        label = { Text(option.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    )
-                }
-            }
-
-            if (settings.weatherProvider == WeatherProviderOption.GOOGLE) {
-                OutlinedTextField(
-                    value = googleKey,
-                    onValueChange = { googleKey = it },
-                    label = { Text("Google Weather API Key") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else if (settings.weatherProvider == WeatherProviderOption.OPEN_WEATHER_MAP) {
-                OutlinedTextField(
-                    value = owmKey,
-                    onValueChange = { owmKey = it },
-                    label = { Text("OpenWeather API Key") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            OutlinedTextField(
-                value = manualCity,
-                onValueChange = { manualCity = it },
-                label = { Text("Manual City (blank = use GPS)") },
-                placeholder = { Text("e.g. Bhubaneswar, Mumbai, London") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Button(
-                onClick = {
-                    onUpdateSettings {
-                        copy(
-                            manualLocation = manualCity.trim(),
-                            googleWeatherApiKey = googleKey.trim(),
-                            openWeatherApiKey = owmKey.trim()
-                        )
-                    }
-                    onRefreshWeatherNow()
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Save & Refresh Weather")
-            }
-        }
-
-        SectionCard {
-            Text(
-                text = "Weather Units & Refresh",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            ToggleSettingRow("Use Fahrenheit (°F)", settings.useFahrenheit) {
-                onUpdateSettings { copy(useFahrenheit = it) }
-            }
-            StepperSettingRow(
-                title = "Auto-refresh interval",
-                valueLabel = "${settings.weatherUpdateIntervalMinutes} min",
-                onDecrement = {
-                    onUpdateSettings {
-                        copy(weatherUpdateIntervalMinutes = (weatherUpdateIntervalMinutes - 15).coerceAtLeast(DashboardDefaults.MIN_UPDATE_MINUTES))
-                    }
-                },
-                onIncrement = {
-                    onUpdateSettings {
-                        copy(weatherUpdateIntervalMinutes = (weatherUpdateIntervalMinutes + 15).coerceAtMost(DashboardDefaults.MAX_UPDATE_MINUTES))
-                    }
-                }
-            )
-            AppPickerSettingRow(
-                title = "Weather app on tap",
-                selectedLabel = resolveSelectedAppLabel(settings.weatherAppPackage, "Default (Google Weather)"),
-                isCustom = settings.weatherAppPackage.isNotBlank(),
-                onPick = { activeAppPicker = LaunchAppTarget.WEATHER },
-                onReset = { onUpdateSettings { copy(weatherAppPackage = "") } }
-            )
-        }
-
-        SectionCard {
-            Text(
-                text = "Weather Info & Display Order",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = "Toggle details and use arrows to reorder how they appear on the widget",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            orderedFields.forEachIndexed { idx, field ->
-                val enabled = settings.isWeatherInfoEnabled(field)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = field.label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = { onUpdateSettings { moveWeatherInfoField(field, -1) } },
-                        enabled = idx > 0,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_arrow_up),
-                            contentDescription = "Move up",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = { onUpdateSettings { moveWeatherInfoField(field, +1) } },
-                        enabled = idx < orderedFields.lastIndex,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_arrow_down),
-                            contentDescription = "Move down",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Switch(
-                        checked = enabled,
-                        onCheckedChange = { on -> onUpdateSettings { withWeatherInfoEnabled(field, on) } }
-                    )
-                }
-            }
-        }
-
-        SectionCard {
-            Text(
-                text = "Calendar Agenda",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            ToggleSettingRow("Show Calendar in Widget", settings.showCalendarSection) {
-                onUpdateSettings { copy(showCalendarSection = it) }
-            }
-            StepperSettingRow(
-                title = "Upcoming events shown",
-                valueLabel = "${settings.calendarEventCount}",
-                onDecrement = {
-                    onUpdateSettings {
-                        copy(calendarEventCount = (calendarEventCount - 1).coerceAtLeast(DashboardDefaults.MIN_CALENDAR_EVENTS))
-                    }
-                },
-                onIncrement = {
-                    onUpdateSettings {
-                        copy(calendarEventCount = (calendarEventCount + 1).coerceAtMost(DashboardDefaults.MAX_CALENDAR_EVENTS))
-                    }
-                }
-            )
-            AppPickerSettingRow(
-                title = "Calendar app on tap",
-                selectedLabel = resolveSelectedAppLabel(settings.calendarAppPackage, "Default (System Calendar)"),
-                isCustom = settings.calendarAppPackage.isNotBlank(),
-                onPick = { activeAppPicker = LaunchAppTarget.CALENDAR },
-                onReset = { onUpdateSettings { copy(calendarAppPackage = "") } }
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-    }
-
-    activeAppPicker?.let { target ->
-        val isWeather = target == LaunchAppTarget.WEATHER
-        SingleAppPickerDialog(
-            title = if (isWeather) "Choose Weather App" else "Choose Calendar App",
-            defaultLabel = if (isWeather) "Default (Google Weather / Web)" else "Default (System Calendar)",
-            selectedPackage = if (isWeather) settings.weatherAppPackage else settings.calendarAppPackage,
-            installedApps = installedApps,
-            onSelect = { pkg ->
-                onUpdateSettings {
-                    if (isWeather) copy(weatherAppPackage = pkg)
-                    else copy(calendarAppPackage = pkg)
-                }
-                activeAppPicker = null
-            },
-            onDismiss = { activeAppPicker = null }
+    val root: ScrollView = ScrollView(context).apply {
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
         )
     }
-}
 
-@Composable
-private fun AppPickerSettingRow(
-    title: String,
-    selectedLabel: String,
-    isCustom: Boolean,
-    onPick: () -> Unit,
-    onReset: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onPick)
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                text = selectedLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+    init {
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = context.dp(16)
+            setPadding(p, p, p, context.dp(24))
         }
-        if (isCustom) {
-            IconButton(onClick = onReset, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    painterResource(R.drawable.ic_reset),
-                    contentDescription = "Reset to default",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
+
+        // Card 1: Weather Provider
+        val providerCard = createSectionCard(context, palette)
+        providerCard.addView(createSectionTitle(context, palette, "Weather Provider"))
+
+        val chipRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        WeatherProviderOption.entries.forEach { opt ->
+            val chip = createFilterChip(context, palette, opt.label, false) {
+                onUpdateSettings { copy(weatherProvider = opt) }
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = context.dp(8) }
+            }
+            providerChips[opt] = chip
+            chipRow.addView(chip)
+        }
+        providerCard.addView(HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = context.dp(10) }
+            addView(chipRow)
+        })
+
+        googleKeyInput = createStyledEditText(context, palette, "Google Weather API Key").apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = context.dp(10) }
+            visibility = View.GONE
+        }
+        owmKeyInput = createStyledEditText(context, palette, "OpenWeather API Key").apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = context.dp(10) }
+            visibility = View.GONE
+        }
+        manualCityInput = createStyledEditText(context, palette, "Manual City (blank = GPS, e.g. Mumbai)").apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = context.dp(10) }
+        }
+        val saveBtn = createPrimaryButton(context, palette, "Save & Refresh Weather", radiusDp = 14f) {
+            val city = manualCityInput.text.toString().trim()
+            val gKey = googleKeyInput.text.toString().trim()
+            val oKey = owmKeyInput.text.toString().trim()
+            onUpdateSettings {
+                copy(
+                    manualLocation = city,
+                    googleWeatherApiKey = gKey,
+                    openWeatherApiKey = oKey
                 )
             }
+            onRefreshWeatherNow()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = context.dp(10) }
         }
-        OutlinedButton(
-            onClick = onPick,
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-            modifier = Modifier.heightIn(min = 36.dp)
-        ) {
-            Text("Choose", maxLines = 1, softWrap = false)
+        providerCard.addView(googleKeyInput)
+        providerCard.addView(owmKeyInput)
+        providerCard.addView(manualCityInput)
+        providerCard.addView(saveBtn)
+        container.addView(providerCard)
+
+        // Card 2: Weather Units & Refresh
+        val unitsCard = createSectionCard(context, palette).apply {
+            (layoutParams as LinearLayout.LayoutParams).topMargin = context.dp(14)
+        }
+        unitsCard.addView(createSectionTitle(context, palette, "Weather Units & Refresh"))
+        fahrenheitRow = SwitchRowHolder(context, palette, "Use Fahrenheit (°F)") { on ->
+            onUpdateSettings { copy(useFahrenheit = on) }
+        }
+        intervalStepper = StepperRowHolder(
+            context, palette,
+            "Auto-refresh interval",
+            "${DashboardDefaults.DEFAULT_UPDATE_MINUTES} min",
+            onDec = {
+                onUpdateSettings {
+                    copy(weatherUpdateIntervalMinutes = (weatherUpdateIntervalMinutes - 15).coerceAtLeast(DashboardDefaults.MIN_UPDATE_MINUTES))
+                }
+            },
+            onInc = {
+                onUpdateSettings {
+                    copy(weatherUpdateIntervalMinutes = (weatherUpdateIntervalMinutes + 15).coerceAtMost(DashboardDefaults.MAX_UPDATE_MINUTES))
+                }
+            }
+        )
+        weatherAppRow = AppPickerRowHolder(
+            context, palette,
+            title = "Weather app on tap",
+            onPick = { openAppPicker(isWeather = true) },
+            onReset = { onUpdateSettings { copy(weatherAppPackage = "") } }
+        )
+        unitsCard.addView(fahrenheitRow.root.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(6) }
+        })
+        unitsCard.addView(intervalStepper.root)
+        unitsCard.addView(weatherAppRow.root)
+        container.addView(unitsCard)
+
+        // Card 3: Weather Info & Display Order
+        val orderCard = createSectionCard(context, palette).apply {
+            (layoutParams as LinearLayout.LayoutParams).topMargin = context.dp(14)
+        }
+        orderCard.addView(createSectionTitle(context, palette, "Weather Info & Display Order"))
+        orderCard.addView(TextView(context).apply {
+            text = "Toggle details and use arrows to reorder how they appear on the widget"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextColor(palette.onSurfaceVariant)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = context.dp(4); bottomMargin = context.dp(6) }
+        })
+        orderListContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        orderCard.addView(orderListContainer)
+        container.addView(orderCard)
+
+        // Card 4: Calendar Agenda
+        val calCard = createSectionCard(context, palette).apply {
+            (layoutParams as LinearLayout.LayoutParams).topMargin = context.dp(14)
+        }
+        calCard.addView(createSectionTitle(context, palette, "Calendar Agenda"))
+        showCalendarRow = SwitchRowHolder(context, palette, "Show Calendar in Widget") { on ->
+            onUpdateSettings { copy(showCalendarSection = on) }
+        }
+        calCountStepper = StepperRowHolder(
+            context, palette,
+            "Upcoming events shown",
+            "${DashboardDefaults.DEFAULT_CALENDAR_EVENTS}",
+            onDec = {
+                onUpdateSettings {
+                    copy(calendarEventCount = (calendarEventCount - 1).coerceAtLeast(DashboardDefaults.MIN_CALENDAR_EVENTS))
+                }
+            },
+            onInc = {
+                onUpdateSettings {
+                    copy(calendarEventCount = (calendarEventCount + 1).coerceAtMost(DashboardDefaults.MAX_CALENDAR_EVENTS))
+                }
+            }
+        )
+        calendarAppRow = AppPickerRowHolder(
+            context, palette,
+            title = "Calendar app on tap",
+            onPick = { openAppPicker(isWeather = false) },
+            onReset = { onUpdateSettings { copy(calendarAppPackage = "") } }
+        )
+        calCard.addView(showCalendarRow.root.apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(6) }
+        })
+        calCard.addView(calCountStepper.root)
+        calCard.addView(calendarAppRow.root)
+        container.addView(calCard)
+
+        root.addView(container)
+    }
+
+    fun bind(settings: DashboardSettings, apps: List<InstalledAppEntry>) {
+        latestSettings = settings
+        installedApps = apps
+
+        providerChips.forEach { (opt, tv) ->
+            applyFilterChipStyle(tv, palette, settings.weatherProvider == opt)
+        }
+        googleKeyInput.visibility = if (settings.weatherProvider == WeatherProviderOption.GOOGLE) View.VISIBLE else View.GONE
+        owmKeyInput.visibility = if (settings.weatherProvider == WeatherProviderOption.OPEN_WEATHER_MAP) View.VISIBLE else View.GONE
+
+        if (settings.manualLocation != lastSyncedCity) {
+            lastSyncedCity = settings.manualLocation
+            if (!manualCityInput.hasFocus()) manualCityInput.setText(settings.manualLocation)
+        }
+        if (settings.googleWeatherApiKey != lastSyncedGoogleKey) {
+            lastSyncedGoogleKey = settings.googleWeatherApiKey
+            if (!googleKeyInput.hasFocus()) googleKeyInput.setText(settings.googleWeatherApiKey)
+        }
+        if (settings.openWeatherApiKey != lastSyncedOwmKey) {
+            lastSyncedOwmKey = settings.openWeatherApiKey
+            if (!owmKeyInput.hasFocus()) owmKeyInput.setText(settings.openWeatherApiKey)
+        }
+
+        fahrenheitRow.bind(settings.useFahrenheit)
+        intervalStepper.bind(
+            "${settings.weatherUpdateIntervalMinutes} min",
+            settings.weatherUpdateIntervalMinutes > DashboardDefaults.MIN_UPDATE_MINUTES,
+            settings.weatherUpdateIntervalMinutes < DashboardDefaults.MAX_UPDATE_MINUTES
+        )
+
+        val appLabelByPkg = apps.associate { it.packageName to it.label }
+        fun resolveAppLabel(pkg: String, defaultLbl: String): String {
+            val clean = pkg.trim()
+            return if (clean.isEmpty()) defaultLbl else appLabelByPkg[clean] ?: clean
+        }
+
+        weatherAppRow.bind(
+            resolveAppLabel(settings.weatherAppPackage, "Default (Google Weather)"),
+            settings.weatherAppPackage.isNotBlank()
+        )
+        showCalendarRow.bind(settings.showCalendarSection)
+        calCountStepper.bind(
+            "${settings.calendarEventCount}",
+            settings.calendarEventCount > DashboardDefaults.MIN_CALENDAR_EVENTS,
+            settings.calendarEventCount < DashboardDefaults.MAX_CALENDAR_EVENTS
+        )
+        calendarAppRow.bind(
+            resolveAppLabel(settings.calendarAppPackage, "Default (System Calendar)"),
+            settings.calendarAppPackage.isNotBlank()
+        )
+
+        rebuildOrderRows(settings)
+    }
+
+    private fun rebuildOrderRows(settings: DashboardSettings) {
+        val ordered = settings.sanitized().weatherInfoOrder
+        orderListContainer.removeAllViews()
+        ordered.forEachIndexed { idx, field ->
+            val enabled = settings.isWeatherInfoEnabled(field)
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = context.dp(40)
+                setPadding(0, context.dp(2), 0, context.dp(2))
+            }
+            row.addView(TextView(context).apply {
+                text = field.label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextColor(palette.onSurface)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            val upBtn = createIconButton(context, palette, R.drawable.ic_arrow_up, "Move up", 32, 18) {
+                onUpdateSettings { moveWeatherInfoField(field, -1) }
+            }.apply {
+                isEnabled = idx > 0
+                alpha = if (idx > 0) 1f else 0.3f
+            }
+            val downBtn = createIconButton(context, palette, R.drawable.ic_arrow_down, "Move down", 32, 18) {
+                onUpdateSettings { moveWeatherInfoField(field, +1) }
+            }.apply {
+                isEnabled = idx < ordered.lastIndex
+                alpha = if (idx < ordered.lastIndex) 1f else 0.3f
+                (layoutParams as LinearLayout.LayoutParams).marginEnd = context.dp(6)
+            }
+            val sw = Switch(context).apply {
+                isChecked = enabled
+                themeSwitch(this, palette)
+                setOnCheckedChangeListener { _, isChecked ->
+                    onUpdateSettings { withWeatherInfoEnabled(field, isChecked) }
+                }
+            }
+            row.addView(upBtn)
+            row.addView(downBtn)
+            row.addView(sw)
+            orderListContainer.addView(row)
+        }
+    }
+
+    private fun openAppPicker(isWeather: Boolean) {
+        showSingleAppPickerDialog(
+            context = context,
+            palette = palette,
+            title = if (isWeather) "Choose Weather App" else "Choose Calendar App",
+            defaultLabel = if (isWeather) "Default (Google Weather / Web)" else "Default (System Calendar)",
+            selectedPackage = if (isWeather) latestSettings.weatherAppPackage else latestSettings.calendarAppPackage,
+            installedApps = installedApps
+        ) { pkg ->
+            onUpdateSettings {
+                if (isWeather) copy(weatherAppPackage = pkg) else copy(calendarAppPackage = pkg)
+            }
+        }
+    }
+
+    private class AppPickerRowHolder(
+        context: Context,
+        palette: AppPalette,
+        title: String,
+        onPick: () -> Unit,
+        onReset: () -> Unit
+    ) {
+        private val selectedTv: TextView
+        private val resetBtn: View
+        val root: LinearLayout
+
+        init {
+            selectedTv = TextView(context).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(palette.onSurfaceVariant)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            resetBtn = createIconButton(
+                context, palette, R.drawable.ic_reset, "Reset to default", 32, 16, palette.primary, onClick = onReset
+            ).apply {
+                (layoutParams as LinearLayout.LayoutParams).marginEnd = context.dp(4)
+            }
+            val chooseBtn = createOutlinedButton(context, palette, "Choose", onClick = onPick)
+            root = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = context.dp(44)
+                setPadding(0, context.dp(4), 0, context.dp(4))
+                background = rippleOver(withAlpha(palette.primary, 0.1f), roundedDrawable(context, Color.TRANSPARENT, 8f))
+                isClickable = true
+                isFocusable = true
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = context.dp(8)
+                    }
+                    addView(TextView(context).apply {
+                        text = title
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                        setTextColor(palette.onSurface)
+                        typeface = mediumTypeface()
+                    })
+                    addView(selectedTv)
+                })
+                addView(resetBtn)
+                addView(chooseBtn)
+                setOnClickListener { onPick() }
+            }
+        }
+
+        fun bind(label: String, isCustom: Boolean) {
+            selectedTv.text = label
+            resetBtn.visibility = if (isCustom) View.VISIBLE else View.GONE
         }
     }
 }
 
-@Composable
-private fun SingleAppPickerDialog(
+private fun showSingleAppPickerDialog(
+    context: Context,
+    palette: AppPalette,
     title: String,
     defaultLabel: String,
     selectedPackage: String,
     installedApps: List<InstalledAppEntry>,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit
+    onSelect: (String) -> Unit
 ) {
-    var search by remember { mutableStateOf("") }
     val cleanSelected = selectedPackage.trim()
-
-    val mergedApps = remember(installedApps, cleanSelected) {
-        val byPkg = LinkedHashMap<String, String>(installedApps.size + 2)
-        installedApps.forEach { byPkg[it.packageName] = it.label }
-        if (cleanSelected.isNotEmpty() && !byPkg.containsKey(cleanSelected)) {
-            byPkg[cleanSelected] = cleanSelected
-        }
-        byPkg.entries
-            .map { InstalledAppEntry(it.key, it.value) }
-            .sortedWith(
-                compareByDescending<InstalledAppEntry> { it.packageName == cleanSelected }
-                    .thenBy { it.label.lowercase() }
-            )
+    val byPkg = LinkedHashMap<String, String>(installedApps.size + 2)
+    installedApps.forEach { byPkg[it.packageName] = it.label }
+    if (cleanSelected.isNotEmpty() && !byPkg.containsKey(cleanSelected)) {
+        byPkg[cleanSelected] = cleanSelected
     }
+    val allApps = byPkg.entries
+        .map { InstalledAppEntry(it.key, it.value) }
+        .sortedWith(
+            compareByDescending<InstalledAppEntry> { it.packageName == cleanSelected }
+                .thenBy { it.label.lowercase() }
+        )
 
-    val filtered = remember(mergedApps, search) {
-        val q = search.trim()
-        if (q.isEmpty()) mergedApps
-        else mergedApps.filter { it.label.contains(q, true) || it.packageName.contains(q, true) }
+    var visibleRows: List<InstalledAppEntry?> = listOf(null) + allApps
+    lateinit var dialogRef: android.app.Dialog
+
+    val body = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            context.dp(400)
+        )
     }
+    val searchEdit = createStyledEditText(context, palette, "Search apps")
+    body.addView(searchEdit)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text(title) },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    label = { Text("Search apps") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.weight(1f)) {
-                    if (search.isBlank()) {
-                        item(key = "__default__") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onSelect("") }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                RadioButton(
-                                    selected = cleanSelected.isEmpty(),
-                                    onClick = { onSelect("") }
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = defaultLabel,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (cleanSelected.isEmpty()) FontWeight.SemiBold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (filtered.isEmpty()) {
-                        item(key = "__empty__") {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = if (installedApps.isEmpty()) "Loading installed apps…" else "No matching apps",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    } else {
-                        items(filtered, key = { it.packageName }) { app ->
-                            val selected = app.packageName == cleanSelected
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onSelect(app.packageName) }
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                RadioButton(
-                                    selected = selected,
-                                    onClick = { onSelect(app.packageName) }
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = app.label,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (!app.label.equals(app.packageName, ignoreCase = true)) {
-                                        Text(
-                                            text = app.packageName,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+    val emptyTv = TextView(context).apply {
+        text = if (installedApps.isEmpty()) "Loading installed apps…" else "No matching apps"
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        setTextColor(palette.onSurfaceVariant)
+        gravity = Gravity.CENTER
+        setPadding(0, context.dp(24), 0, context.dp(24))
+        visibility = View.GONE
+    }
+    body.addView(emptyTv)
+
+    val adapter = object : BaseAdapter() {
+        override fun getCount(): Int = visibleRows.size
+        override fun getItem(position: Int): InstalledAppEntry? = visibleRows[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val item = visibleRows[position]
+            val row = (convertView as? LinearLayout) ?: LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(context.dp(4), context.dp(6), context.dp(4), context.dp(6))
+                val rb = RadioButton(context).apply {
+                    isClickable = false
+                    isFocusable = false
+                    themeRadioButton(this, palette)
                 }
+                val textCol = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = context.dp(8)
+                    }
+                    addView(TextView(context).apply {
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    })
+                    addView(TextView(context).apply {
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                        setTextColor(palette.onSurfaceVariant)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    })
+                }
+                addView(rb)
+                addView(textCol)
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            val rb = row.getChildAt(0) as RadioButton
+            val textCol = row.getChildAt(1) as LinearLayout
+            val titleTv = textCol.getChildAt(0) as TextView
+            val pkgTv = textCol.getChildAt(1) as TextView
+
+            val sel = if (item == null) cleanSelected.isEmpty() else item.packageName == cleanSelected
+            rb.isChecked = sel
+            titleTv.text = item?.label ?: defaultLabel
+            titleTv.setTextColor(palette.onSurface)
+            titleTv.typeface = if (sel) mediumTypeface() else Typeface.DEFAULT
+            if (item != null && !item.label.equals(item.packageName, ignoreCase = true)) {
+                pkgTv.text = item.packageName
+                pkgTv.visibility = View.VISIBLE
+            } else {
+                pkgTv.visibility = View.GONE
+            }
+            row.setOnClickListener {
+                onSelect(item?.packageName ?: "")
+                dialogRef.dismiss()
+            }
+            return row
         }
-    )
+    }
+
+    val listView = ListView(context).apply {
+        divider = null
+        dividerHeight = 0
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        ).apply { topMargin = context.dp(8) }
+        this.adapter = adapter
+    }
+    body.addView(listView)
+
+    searchEdit.doAfterTextChanged { ed ->
+        val q = ed?.toString()?.trim().orEmpty()
+        visibleRows = if (q.isEmpty()) {
+            listOf(null) + allApps
+        } else {
+            allApps.filter { it.label.contains(q, true) || it.packageName.contains(q, true) }
+        }
+        emptyTv.visibility = if (visibleRows.isEmpty()) View.VISIBLE else View.GONE
+        adapter.notifyDataSetChanged()
+    }
+
+    dialogRef = showThemedDialog(
+        context = context,
+        palette = palette,
+        title = title,
+        bodyView = body,
+        scrollable = false,
+        positiveText = null,
+        negativeText = "Cancel"
+    ).dialog
 }

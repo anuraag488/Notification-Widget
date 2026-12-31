@@ -1,152 +1,202 @@
 package com.anu.dashboardwidget.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import android.content.Context
+import android.content.res.ColorStateList
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.model.DashboardSettings
 
-@Composable
-fun OverviewTabContent(
-    settings: DashboardSettings,
-    hasNotificationAccess: Boolean,
-    hasCalendarPermission: Boolean,
-    hasLocationPermission: Boolean,
-    widgetCount: Int,
+internal class OverviewTabController(
+    private val context: Context,
+    private val palette: AppPalette,
     onPinWidget: () -> Unit,
     onRefreshAll: () -> Unit,
     onRequestNotificationAccess: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
     onRequestLocationPermission: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        SectionCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (widgetCount > 0) "$widgetCount widget${if (widgetCount == 1) "" else "s"} active" else "Add to Home Screen",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Resizable Weather + Calendar + Notifications widget",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = onRefreshAll, modifier = Modifier.size(36.dp)) {
-                    Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh widget", modifier = Modifier.size(19.dp))
-                }
-                Button(
-                    onClick = onPinWidget,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    Icon(painterResource(R.drawable.ic_widgets), contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Pin Widget", maxLines = 1, softWrap = false)
-                }
-            }
-        }
+    private val widgetCountTv: TextView
+    private val notifPermRow: PermissionRowHolder
+    private val calPermRow: PermissionRowHolder
+    private val locPermRow: PermissionRowHolder
+    private val previewController = NotificationPreviewController(context, palette)
 
-        SectionCard {
-            Text(
-                text = "Permissions",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            PermissionRow(
-                title = "Notification Access",
-                subtitle = "Show, dismiss, snooze, reply & run rules",
-                granted = hasNotificationAccess,
-                onRequest = onRequestNotificationAccess
-            )
-            PermissionRow(
-                title = "Calendar Access",
-                subtitle = "Display upcoming agenda events",
-                granted = hasCalendarPermission,
-                onRequest = onRequestCalendarPermission
-            )
-            PermissionRow(
-                title = "Location Access (Optional)",
-                subtitle = "Auto-detect city (or set manual city in Weather tab)",
-                granted = hasLocationPermission,
-                onRequest = onRequestLocationPermission
-            )
-        }
-
-        NotificationCardPreviewSection(settings = settings)
-        Spacer(modifier = Modifier.height(8.dp))
+    val root: ScrollView = ScrollView(context).apply {
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
     }
-}
 
-@Composable
-private fun PermissionRow(
-    title: String,
-    subtitle: String,
-    granted: Boolean,
-    onRequest: () -> Unit
-) {
-    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    init {
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = context.dp(16)
+            setPadding(p, p, p, context.dp(24))
         }
-        if (granted) {
-            Icon(
-                painterResource(R.drawable.ic_check),
-                contentDescription = "Granted",
-                tint = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669),
-                modifier = Modifier.size(22.dp)
-            )
-        } else {
-            OutlinedButton(
-                onClick = onRequest,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                modifier = Modifier.heightIn(min = 36.dp)
-            ) {
-                Text("Allow")
+
+        // Card 1: Widget Status & Pin
+        val statusCard = createSectionCard(context, palette)
+        val statusRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        widgetCountTv = TextView(context).apply {
+            text = "Add to Home Screen"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(palette.onSurface)
+            typeface = mediumTypeface()
+        }
+        val statusTextCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = context.dp(8)
             }
+            addView(widgetCountTv)
+            addView(TextView(context).apply {
+                text = "Resizable Weather + Calendar + Notifications widget"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(palette.onSurfaceVariant)
+            })
+        }
+        val refreshBtn = createIconButton(
+            context = context,
+            palette = palette,
+            iconRes = R.drawable.ic_refresh,
+            contentDesc = "Refresh widget",
+            sizeDp = 36,
+            iconDp = 19,
+            tint = palette.onSurfaceVariant,
+            onClick = onRefreshAll
+        ).apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = context.dp(6)
+        }
+        val pinBtn = createPrimaryButton(
+            context = context,
+            palette = palette,
+            label = "Pin Widget",
+            iconRes = R.drawable.ic_widgets,
+            onClick = onPinWidget
+        )
+        statusRow.addView(statusTextCol)
+        statusRow.addView(refreshBtn)
+        statusRow.addView(pinBtn)
+        statusCard.addView(statusRow)
+        container.addView(statusCard)
+
+        // Card 2: Permissions
+        val permCard = createSectionCard(context, palette).apply {
+            (layoutParams as LinearLayout.LayoutParams).topMargin = context.dp(14)
+        }
+        permCard.addView(createSectionTitle(context, palette, "Permissions"))
+        notifPermRow = PermissionRowHolder(
+            context, palette,
+            "Notification Access",
+            "Show, dismiss, snooze, reply & run rules",
+            onRequestNotificationAccess
+        )
+        calPermRow = PermissionRowHolder(
+            context, palette,
+            "Calendar Access",
+            "Display upcoming agenda events",
+            onRequestCalendarPermission
+        )
+        locPermRow = PermissionRowHolder(
+            context, palette,
+            "Location Access (Optional)",
+            "Auto-detect city (or set manual city in Weather tab)",
+            onRequestLocationPermission
+        )
+        permCard.addView(notifPermRow.root)
+        permCard.addView(calPermRow.root)
+        permCard.addView(locPermRow.root)
+        container.addView(permCard)
+
+        // Card 3: Live Notification Card Preview
+        previewController.root.apply {
+            (layoutParams as LinearLayout.LayoutParams).topMargin = context.dp(14)
+        }
+        container.addView(previewController.root)
+
+        root.addView(container)
+    }
+
+    fun bind(
+        settings: DashboardSettings,
+        hasNotificationAccess: Boolean,
+        hasCalendarPermission: Boolean,
+        hasLocationPermission: Boolean,
+        widgetCount: Int
+    ) {
+        widgetCountTv.text = if (widgetCount > 0) {
+            "$widgetCount widget${if (widgetCount == 1) "" else "s"} active"
+        } else {
+            "Add to Home Screen"
+        }
+        notifPermRow.bind(hasNotificationAccess)
+        calPermRow.bind(hasCalendarPermission)
+        locPermRow.bind(hasLocationPermission)
+        previewController.bind(settings)
+    }
+
+    private class PermissionRowHolder(
+        context: Context,
+        palette: AppPalette,
+        title: String,
+        subtitle: String,
+        onRequest: () -> Unit
+    ) {
+        private val checkIcon: ImageView
+        private val allowBtn: LinearLayout
+        val root: LinearLayout
+
+        init {
+            checkIcon = ImageView(context).apply {
+                setImageResource(R.drawable.ic_check)
+                imageTintList = ColorStateList.valueOf(palette.success)
+                contentDescription = "Granted"
+                layoutParams = LinearLayout.LayoutParams(context.dp(22), context.dp(22))
+            }
+            allowBtn = createOutlinedButton(context, palette, "Allow", onClick = onRequest)
+            root = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = context.dp(10) }
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = context.dp(12)
+                    }
+                    addView(TextView(context).apply {
+                        text = title
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                        setTextColor(palette.onSurface)
+                        typeface = mediumTypeface()
+                    })
+                    addView(TextView(context).apply {
+                        text = subtitle
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        setTextColor(palette.onSurfaceVariant)
+                    })
+                })
+                addView(checkIcon)
+                addView(allowBtn)
+            }
+        }
+
+        fun bind(granted: Boolean) {
+            checkIcon.visibility = if (granted) View.VISIBLE else View.GONE
+            allowBtn.visibility = if (granted) View.GONE else View.VISIBLE
         }
     }
 }

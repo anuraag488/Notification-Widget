@@ -4,7 +4,6 @@ import android.app.PendingIntent
 import android.app.RemoteInput
 import android.graphics.Bitmap
 import android.widget.RemoteViews
-import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -259,7 +258,6 @@ object DashboardDefaults {
     }
 }
 
-@Immutable
 @Serializable
 data class NotificationRule(
     val id: String,
@@ -319,7 +317,6 @@ data class NotificationRule(
     }.joinToString(" • ").ifEmpty { "No actions" }
 }
 
-@Immutable
 @Serializable
 data class WidgetColorScheme(
     val widgetBgColorArgb: Int? = null,
@@ -338,7 +335,6 @@ data class WidgetColorScheme(
     val bottomBarColorArgb: Int? = null
 )
 
-@Immutable
 @Serializable
 data class DashboardSettings(
     val showWeatherSection: Boolean = true,
@@ -646,14 +642,12 @@ data class DashboardSettings(
     }
 }
 
-@Immutable
 @Serializable
 data class DashboardPersistedState(
     val settings: DashboardSettings = DashboardSettings(),
     val notificationRules: List<NotificationRule> = emptyList()
 )
 
-@Immutable
 @Serializable
 data class WeatherSnapshot(
     val locationName: String,
@@ -681,7 +675,6 @@ sealed interface WeatherUiState {
     data class Error(val message: String, val previous: WeatherSnapshot? = null) : WeatherUiState
 }
 
-@Immutable
 @Serializable
 data class UpcomingCalendarEvent(
     val eventId: Long,
@@ -692,7 +685,6 @@ data class UpcomingCalendarEvent(
     val displayColor: Int
 )
 
-@Immutable
 data class NotificationActionItem(
     val title: String,
     val actionIntent: PendingIntent,
@@ -704,7 +696,6 @@ data class NotificationActionItem(
     val hasRemoteInput: Boolean get() = remoteInputs.isNotEmpty()
 }
 
-@Immutable
 data class NotificationMessageItem(
     val sender: String,
     val text: String,
@@ -715,19 +706,16 @@ data class NotificationMessageItem(
     val attachmentPreviewBitmap: Bitmap? = null
 )
 
-@Immutable
 data class NotificationProgressSegment(
     val length: Int,
     val colorArgb: Int? = null
 )
 
-@Immutable
 data class NotificationProgressPoint(
     val position: Int,
     val colorArgb: Int? = null
 )
 
-@Immutable
 data class NotificationProgressInfo(
     val progress: Int,
     val max: Int,
@@ -739,13 +727,11 @@ data class NotificationProgressInfo(
     val renderedBarBitmap: Bitmap? = null
 )
 
-@Immutable
 data class NotificationChronometerInfo(
     val baseWhenMillis: Long,
     val isCountDown: Boolean = false
 )
 
-@Immutable
 data class MediaProgressInfo(
     val positionMs: Long,
     val durationMs: Long,
@@ -764,7 +750,6 @@ data class MediaProgressInfo(
     }
 }
 
-@Immutable
 data class NotificationCallInfo(
     val isVideo: Boolean = false,
     val callerName: String? = null,
@@ -776,7 +761,6 @@ data class NotificationCallInfo(
     val declineColorArgb: Int? = null
 )
 
-@Immutable
 data class ActiveNotificationItem(
     val key: String,
     val packageName: String,
@@ -818,7 +802,6 @@ data class ActiveNotificationItem(
 )
 
 /** An app's own notification layout, plus the clicks that were rewired inside it. */
-@Immutable
 class NotificationContentView(
     val views: RemoteViews,
     val clicks: List<PendingIntent>,
@@ -826,7 +809,6 @@ class NotificationContentView(
     val parcelSizeBytes: Int = 0
 )
 
-@Immutable
 @Serializable
 data class NotificationHistoryEntry(
     val id: String,
@@ -842,7 +824,6 @@ data class NotificationHistoryEntry(
     val matchedRuleActions: String? = null
 )
 
-@Immutable
 @Serializable
 data class SnoozedNotificationEntry(
     val key: String,
@@ -853,7 +834,6 @@ data class SnoozedNotificationEntry(
     val wakeAtMillis: Long
 )
 
-@Immutable
 data class InstalledAppEntry(
     val packageName: String,
     val label: String

@@ -1,56 +1,34 @@
 package com.anu.dashboardwidget.ui
 
-import android.graphics.Color as AndroidColor
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.QuickPillPosition
 import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.widget.WidgetTextStyler
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 private enum class NotificationPreviewStyle(val label: String) {
     STANDARD("Standard"),
@@ -64,9 +42,9 @@ private enum class NotificationPreviewStyle(val label: String) {
     EMPTY("No Notifications")
 }
 
-private fun adjustPreviewBorderColor(colorArgb: Int, isLight: Boolean): Color {
+private fun adjustPreviewBorderColor(colorArgb: Int, isLight: Boolean): Int {
     val hsv = FloatArray(3)
-    AndroidColor.colorToHSV(colorArgb or (0xFF shl 24), hsv)
+    Color.colorToHSV(colorArgb or (0xFF shl 24), hsv)
     if (isLight) {
         hsv[2] = hsv[2].coerceAtMost(0.76f)
         if (hsv[1] > 0.15f) hsv[1] = hsv[1].coerceAtLeast(0.45f)
@@ -74,471 +52,549 @@ private fun adjustPreviewBorderColor(colorArgb: Int, isLight: Boolean): Color {
         hsv[2] = hsv[2].coerceAtLeast(0.56f)
         if (hsv[1] > 0.15f) hsv[1] = hsv[1].coerceAtLeast(0.38f)
     }
-    return Color(AndroidColor.HSVToColor(0xFF, hsv))
+    return Color.HSVToColor(0xFF, hsv)
 }
 
-@Composable
-internal fun NotificationCardPreviewSection(settings: DashboardSettings) {
-    val systemDark = isSystemInDarkTheme()
-    var selectedStyle by remember { mutableStateOf(NotificationPreviewStyle.STANDARD) }
-    var previewLightInSystem by remember(systemDark) { mutableStateOf(!systemDark) }
-
-    val isLight = when (settings.themeMode) {
-        WidgetThemeMode.LIGHT -> true
-        WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> false
-        WidgetThemeMode.SYSTEM -> previewLightInSystem
-    }
-
-    val scheme = settings.activeColors(isLight)
-    val accentColor = Color(settings.accentOption.colorArgb)
-    val cardCorner = settings.cardCornerRadiusDp.dp
-    val titleColor = scheme.notifTitleColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
-    val bodyColor = scheme.notifBodyColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
-    val metaColor = scheme.notifMetaColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
-    val actionColor = scheme.notifActionTextColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
-    val emptyColor = scheme.emptyNotifsColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
-    val cardFillColor = (scheme.cardBgColorArgb?.let { Color(it) }
-        ?: if (isLight) Color.White else if (settings.themeMode == WidgetThemeMode.AMOLED) Color(0xFF11141C) else Color(0xFF1E2534))
-        .copy(alpha = settings.cardOpacityPercent.coerceIn(0, 100) / 100f)
-
-    val widgetBaseBg = scheme.widgetBgColorArgb?.let { Color(it) }
-        ?: if (isLight) Color(0xFFF4F7FC) else if (settings.themeMode == WidgetThemeMode.AMOLED) Color.Black else Color(0xFF141822)
-    val widgetBgAlpha = settings.backgroundOpacityPercent.coerceIn(0, 100) / 100f
-    val backdropShape = RoundedCornerShape(settings.cornerRadiusDp.dp)
-
-    SectionCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Notification Card Preview",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "Preview how your colors, sizes & layout look for each style",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (settings.themeMode == WidgetThemeMode.SYSTEM) {
-                TextButton(onClick = { previewLightInSystem = !previewLightInSystem }) {
-                    Text(if (isLight) "Light" else "Dark")
-                }
-            } else {
-                Text(
-                    text = settings.themeMode.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 8.dp)
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            NotificationPreviewStyle.entries.forEach { style ->
-                FilterChip(
-                    selected = selectedStyle == style,
-                    onClick = { selectedStyle = style },
-                    label = { Text(style.label) }
-                )
-            }
-        }
-
-        // Compact wallpaper/widget-container backdrop so opacity, border & Light/Dark contrast match the real widget
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(backdropShape)
-                .background(
-                    Brush.linearGradient(
-                        if (isLight) listOf(Color(0xFFCBD5E1), Color(0xFFE2E8F0))
-                        else listOf(Color(0xFF090D16), Color(0xFF172033))
-                    )
-                )
-        ) {
-            val containerMod = if (settings.showWidgetBackground) {
-                Modifier
-                    .fillMaxWidth()
-                    .background(widgetBaseBg.copy(alpha = widgetBgAlpha), backdropShape)
-                    .then(
-                        if (settings.showWidgetBorder) {
-                            Modifier.border(
-                                width = 1.dp,
-                                color = (if (isLight) Color(0xFF0F172A) else Color.White).copy(alpha = 0x36 / 255f),
-                                shape = backdropShape
-                            )
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .padding(
-                        horizontal = settings.widgetPaddingHorizontalDp.dp,
-                        vertical = settings.widgetPaddingVerticalDp.dp
-                    )
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = settings.widgetPaddingHorizontalDp.dp,
-                        vertical = settings.widgetPaddingVerticalDp.dp
-                    )
-            }
-
-            Box(modifier = containerMod) {
-                if (selectedStyle == NotificationPreviewStyle.EMPTY) {
-                    val emptyMsg = settings.emptyNotifsText.trim()
-                    if (emptyMsg.isNotEmpty()) {
-                        val font = settings.widgetFontFamily
-                        Text(
-                            text = emptyMsg,
-                            fontSize = settings.emptyNotifsTextSp.sp,
-                            fontFamily = font.toComposeFontFamily(),
-                            fontWeight = settings.emptyNotifsStyle.toComposeWeight(font),
-                            fontStyle = settings.emptyNotifsStyle.toComposeFontStyle(),
-                            color = emptyColor,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 18.dp)
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.fillMaxWidth().height(48.dp))
-                    }
-                } else {
-                    PreviewNotificationCard(
-                        style = selectedStyle,
-                        settings = settings,
-                        isLight = isLight,
-                        cardFillColor = cardFillColor,
-                        cardCorner = cardCorner,
-                        accentColor = accentColor,
-                        titleColor = titleColor,
-                        bodyColor = bodyColor,
-                        metaColor = metaColor,
-                        actionColor = actionColor
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PreviewNotificationCard(
-    style: NotificationPreviewStyle,
-    settings: DashboardSettings,
-    isLight: Boolean,
-    cardFillColor: Color,
-    cardCorner: androidx.compose.ui.unit.Dp,
-    accentColor: Color,
-    titleColor: Color,
-    bodyColor: Color,
-    metaColor: Color,
-    actionColor: Color
+internal class NotificationPreviewController(
+    private val context: Context,
+    private val palette: AppPalette
 ) {
-    val fullText = settings.showFullNotificationText
-    val font = settings.widgetFontFamily
-    val composeFont = font.toComposeFontFamily()
-    val isLeftPill = settings.quickPillPosition == QuickPillPosition.LEFT
-    val hasCustomMeta = settings.activeColors(isLight).notifMetaColorArgb != null
+    private var selectedStyle = NotificationPreviewStyle.STANDARD
+    private var previewLightInSystem = !isSystemDarkTheme(context)
+    private var previewChatExpanded = false
+    private var lastSettings: DashboardSettings? = null
 
-    val sampleAccentArgb = when (style) {
-        NotificationPreviewStyle.STANDARD -> 0xFFEA4335.toInt()
-        NotificationPreviewStyle.MESSAGING -> 0xFF25D366.toInt()
-        NotificationPreviewStyle.BIG_PICTURE -> 0xFF38BDF8.toInt()
-        NotificationPreviewStyle.VIDEO_AUDIO -> 0xFF8B5CF6.toInt()
-        NotificationPreviewStyle.MEDIA -> 0xFF1DB954.toInt()
-        NotificationPreviewStyle.CALL -> 0xFF16A34A.toInt()
-        NotificationPreviewStyle.PROGRESS -> settings.accentOption.colorArgb
-        NotificationPreviewStyle.PINNED_RULE -> 0xFFF59E0B.toInt()
-        NotificationPreviewStyle.EMPTY -> settings.accentOption.colorArgb
-    }
-    val borderColor = adjustPreviewBorderColor(sampleAccentArgb, isLight)
-    val canDismiss = style != NotificationPreviewStyle.MEDIA &&
-        style != NotificationPreviewStyle.CALL &&
-        style != NotificationPreviewStyle.PROGRESS
+    private val modeToggleBtn: TextView
+    private val modeBadgeTv: TextView
+    private val chipViews = LinkedHashMap<NotificationPreviewStyle, TextView>()
+    private val backdropBox: FrameLayout
+    val root: LinearLayout = createSectionCard(context, palette)
 
-    val appHeader = when (style) {
-        NotificationPreviewStyle.STANDARD -> "Mail • Inbox"
-        NotificationPreviewStyle.MESSAGING -> "Messages • 4 msgs"
-        NotificationPreviewStyle.BIG_PICTURE -> "Photos • Shared"
-        NotificationPreviewStyle.VIDEO_AUDIO -> "Chats"
-        NotificationPreviewStyle.MEDIA -> "Music"
-        NotificationPreviewStyle.CALL -> "Call • Phone"
-        NotificationPreviewStyle.PROGRESS -> "Downloads"
-        NotificationPreviewStyle.PINNED_RULE -> "★ Bank Alerts"
-        NotificationPreviewStyle.EMPTY -> ""
-    }
-    val appHeaderColor = if (!hasCustomMeta && (style == NotificationPreviewStyle.PINNED_RULE || style == NotificationPreviewStyle.CALL)) {
-        borderColor
-    } else {
-        metaColor
-    }
-    val headerTime = when (style) {
-        NotificationPreviewStyle.CALL -> "00:18"
-        NotificationPreviewStyle.PROGRESS -> "00:42"
-        else -> "11:45"
-    }
-    val isChronoTime = style == NotificationPreviewStyle.CALL || style == NotificationPreviewStyle.PROGRESS
+    init {
+        val headerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val titleCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(createSectionTitle(context, palette, "Notification Card Preview"))
+            addView(TextView(context).apply {
+                text = "Preview how your colors, sizes & layout look for each style"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextColor(palette.onSurfaceVariant)
+            })
+        }
+        modeToggleBtn = createTextButton(context, palette, "Dark") {
+            previewLightInSystem = !previewLightInSystem
+            lastSettings?.let { renderPreview(it) }
+        }
+        modeBadgeTv = TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            setTextColor(palette.onSurfaceVariant)
+            setPadding(context.dp(8), 0, 0, 0)
+        }
+        headerRow.addView(titleCol)
+        headerRow.addView(modeToggleBtn)
+        headerRow.addView(modeBadgeTv)
+        root.addView(headerRow)
 
-    val title = when (style) {
-        NotificationPreviewStyle.STANDARD -> "Flight Confirmation — AI 472"
-        NotificationPreviewStyle.MESSAGING -> "Weekend Trip"
-        NotificationPreviewStyle.BIG_PICTURE -> "Riya"
-        NotificationPreviewStyle.VIDEO_AUDIO -> "Dev"
-        NotificationPreviewStyle.MEDIA -> "Midnight City"
-        NotificationPreviewStyle.CALL -> "Aarav Sharma"
-        NotificationPreviewStyle.PROGRESS -> "Downloading system-update.zip"
-        NotificationPreviewStyle.PINNED_RULE -> "Verification Code"
-        NotificationPreviewStyle.EMPTY -> ""
-    }
-
-    val body = when (style) {
-        NotificationPreviewStyle.STANDARD -> "Boarding starts at 06:15 from Gate 4B. Web check-in is now open — tap to view your boarding pass."
-        NotificationPreviewStyle.MESSAGING -> ""
-        NotificationPreviewStyle.BIG_PICTURE -> "Sunset from the hilltop viewpoint!"
-        NotificationPreviewStyle.VIDEO_AUDIO -> listOf("▶ Video (0:18)", "♪ Audio (0:24)").joinToString("\n\n")
-        NotificationPreviewStyle.MEDIA -> "M83 • Hurry Up, We're Dreaming"
-        NotificationPreviewStyle.CALL -> "Incoming voice call"
-        NotificationPreviewStyle.PROGRESS -> "142 MB of 210 MB • 12s remaining"
-        NotificationPreviewStyle.PINNED_RULE -> "Your one-time login code is 482910. Valid for 5 minutes."
-        NotificationPreviewStyle.EMPTY -> ""
-    }
-    var previewChatExpanded by remember(style) { mutableStateOf(false) }
-
-    val isMultiMessage = style == NotificationPreviewStyle.MESSAGING || style == NotificationPreviewStyle.VIDEO_AUDIO
-    val standardActions: List<Pair<String, Int?>> = when (style) {
-        NotificationPreviewStyle.STANDARD -> listOf("Reply" to R.drawable.ic_send, "Archive" to R.drawable.ic_delete, "Mark read" to R.drawable.ic_check)
-        NotificationPreviewStyle.MESSAGING -> listOf("Reply" to R.drawable.ic_send, "Mark as read" to R.drawable.ic_check)
-        NotificationPreviewStyle.BIG_PICTURE -> listOf("Reply" to R.drawable.ic_send, "Like" to R.drawable.ic_media_favorite)
-        NotificationPreviewStyle.VIDEO_AUDIO -> listOf("Reply" to R.drawable.ic_send, "Mute" to R.drawable.ic_snooze)
-        NotificationPreviewStyle.PROGRESS -> listOf("Pause" to R.drawable.ic_media_pause, "Cancel" to R.drawable.ic_close)
-        NotificationPreviewStyle.PINNED_RULE -> listOf("Copy OTP" to R.drawable.ic_copy, "Mark read" to R.drawable.ic_check)
-        else -> emptyList()
-    }
-
-    val quickPill: @Composable () -> Unit = {
-        if (canDismiss) {
-            val pillShape = RoundedCornerShape(settings.notifQuickPillCornerRadiusDp.dp)
-            val pillBgColor = (if (isLight) Color(0xFF0F172A) else Color.White).copy(alpha = 0x20 / 255f)
-            val snoozeTint = if (isLight) Color(0xFF475569) else Color(0xFFCBD5E1)
-            val dismissTint = if (isLight) Color(0xFFDC2626) else Color(0xFFFCA5A5)
-            val btnDp = settings.notifQuickPillIconSizeDp.dp
-            val iconInnerDp = (settings.notifQuickPillIconSizeDp * 0.65f).dp
-
-            Row(
-                modifier = Modifier
-                    .clip(pillShape)
-                    .background(pillBgColor)
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                if (isLeftPill) {
-                    Box(modifier = Modifier.size(btnDp), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", tint = dismissTint, modifier = Modifier.size(iconInnerDp))
-                    }
-                    if (settings.showSnoozeButton) {
-                        Box(modifier = Modifier.size(btnDp), contentAlignment = Alignment.Center) {
-                            Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", tint = snoozeTint, modifier = Modifier.size(iconInnerDp))
-                        }
-                    }
-                } else {
-                    if (settings.showSnoozeButton) {
-                        Box(modifier = Modifier.size(btnDp), contentAlignment = Alignment.Center) {
-                            Icon(painterResource(R.drawable.ic_snooze), contentDescription = "Snooze", tint = snoozeTint, modifier = Modifier.size(iconInnerDp))
-                        }
-                    }
-                    Box(modifier = Modifier.size(btnDp), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss", tint = dismissTint, modifier = Modifier.size(iconInnerDp))
-                    }
-                }
+        val chipRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        NotificationPreviewStyle.entries.forEach { style ->
+            val chip = createFilterChip(context, palette, style.label, style == selectedStyle) {
+                selectedStyle = style
+                previewChatExpanded = false
+                updateChipStyles()
+                lastSettings?.let { renderPreview(it) }
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = context.dp(6) }
             }
+            chipViews[style] = chip
+            chipRow.addView(chip)
+        }
+        root.addView(HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = context.dp(10)
+                bottomMargin = context.dp(10)
+            }
+            addView(chipRow)
+        })
+
+        backdropBox = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        root.addView(backdropBox)
+    }
+
+    private fun updateChipStyles() {
+        chipViews.forEach { (style, tv) ->
+            applyFilterChipStyle(tv, palette, style == selectedStyle)
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(cardCorner))
-            .background(cardFillColor)
-            .border(1.5.dp, borderColor, RoundedCornerShape(cardCorner))
-            .padding(
-                horizontal = settings.notifCardPaddingHorizontalDp.dp,
-                vertical = settings.notifCardPaddingVerticalDp.dp
-            )
-    ) {
-        // Header Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (isLeftPill && canDismiss) {
-                quickPill()
-                Spacer(modifier = Modifier.width(6.dp))
-            }
-            Box(
-                modifier = Modifier
-                    .size(settings.notifAppIconSizeDp.dp)
-                    .clip(CircleShape)
-                    .background(borderColor.copy(alpha = 0.22f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_notifications),
-                    contentDescription = null,
-                    tint = borderColor,
-                    modifier = Modifier.size((settings.notifAppIconSizeDp * 0.62f).dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = appHeader,
-                fontSize = settings.notifMetaTextSp.sp,
-                fontFamily = composeFont,
-                color = appHeaderColor,
-                fontWeight = settings.notifMetaStyle.toComposeWeight(font),
-                fontStyle = settings.notifMetaStyle.toComposeFontStyle(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = headerTime,
-                fontSize = settings.notifMetaTextSp.sp,
-                fontFamily = composeFont,
-                color = if (isChronoTime && !hasCustomMeta) borderColor else metaColor,
-                fontWeight = settings.notifMetaStyle.toComposeWeight(font),
-                fontStyle = settings.notifMetaStyle.toComposeFontStyle(),
-                maxLines = 1
-            )
-            if (!isLeftPill && canDismiss) {
-                Spacer(modifier = Modifier.width(6.dp))
-                quickPill()
-            }
+    fun bind(settings: DashboardSettings) {
+        lastSettings = settings
+        renderPreview(settings)
+    }
+
+    private fun renderPreview(settings: DashboardSettings) {
+        val isLight = when (settings.themeMode) {
+            WidgetThemeMode.LIGHT -> true
+            WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> false
+            WidgetThemeMode.SYSTEM -> previewLightInSystem
+        }
+        if (settings.themeMode == WidgetThemeMode.SYSTEM) {
+            modeToggleBtn.visibility = View.VISIBLE
+            modeToggleBtn.text = if (isLight) "Light" else "Dark"
+            modeBadgeTv.visibility = View.GONE
+        } else {
+            modeToggleBtn.visibility = View.GONE
+            modeBadgeTv.visibility = View.VISIBLE
+            modeBadgeTv.text = settings.themeMode.label
         }
 
-        // Body Row + Optional Large Icon (Media Album Art / Call Avatar)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontSize = settings.notifTitleTextSp.sp,
-                    fontFamily = composeFont,
-                    color = titleColor,
-                    fontWeight = settings.notifTitleStyle.toComposeWeight(font),
-                    fontStyle = settings.notifTitleStyle.toComposeFontStyle(),
-                    maxLines = if (fullText) 6 else 1,
-                    overflow = TextOverflow.Ellipsis
+        val scheme = settings.activeColors(isLight)
+        val accentColor = settings.accentOption.colorArgb
+        val titleColor = scheme.notifTitleColorArgb ?: if (isLight) Color.BLACK else Color.WHITE
+        val bodyColor = scheme.notifBodyColorArgb ?: if (isLight) Color.BLACK else Color.WHITE
+        val metaColor = scheme.notifMetaColorArgb ?: if (isLight) Color.BLACK else Color.WHITE
+        val actionColor = scheme.notifActionTextColorArgb ?: if (isLight) Color.BLACK else Color.WHITE
+        val emptyColor = scheme.emptyNotifsColorArgb ?: if (isLight) Color.BLACK else Color.WHITE
+        val cardFillColor = withAlpha(
+            scheme.cardBgColorArgb
+                ?: if (isLight) Color.WHITE else if (settings.themeMode == WidgetThemeMode.AMOLED) 0xFF11141C.toInt() else 0xFF1E2534.toInt(),
+            settings.cardOpacityPercent.coerceIn(0, 100) / 100f
+        )
+        val widgetBaseBg = scheme.widgetBgColorArgb
+            ?: if (isLight) 0xFFF4F7FC.toInt() else if (settings.themeMode == WidgetThemeMode.AMOLED) Color.BLACK else 0xFF141822.toInt()
+        val widgetBgAlpha = settings.backgroundOpacityPercent.coerceIn(0, 100) / 100f
+
+        val wallpaperGrad = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            if (isLight) intArrayOf(0xFFCBD5E1.toInt(), 0xFFE2E8F0.toInt())
+            else intArrayOf(0xFF090D16.toInt(), 0xFF172033.toInt())
+        ).apply {
+            cornerRadius = context.dpF(settings.cornerRadiusDp.toFloat())
+        }
+        backdropBox.background = wallpaperGrad
+        backdropBox.removeAllViews()
+
+        val outerContainer = FrameLayout(context).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            if (settings.showWidgetBackground) {
+                val borderCol = if (settings.showWidgetBorder) {
+                    withAlpha(if (isLight) 0xFF0F172A.toInt() else Color.WHITE, 0x36 / 255f)
+                } else null
+                background = roundedDrawable(
+                    context = context,
+                    fillColor = withAlpha(widgetBaseBg, widgetBgAlpha),
+                    radiusDp = settings.cornerRadiusDp.toFloat(),
+                    strokeColor = borderCol,
+                    strokeWidthDp = 1f
                 )
-                if (style != NotificationPreviewStyle.MESSAGING && body.isNotBlank()) {
-                    Text(
-                        text = body,
-                        fontSize = settings.notifBodyTextSp.sp,
-                        lineHeight = (settings.notifBodyTextSp + 3).sp,
-                        fontFamily = composeFont,
-                        fontWeight = settings.notifBodyStyle.toComposeWeight(font),
-                        fontStyle = settings.notifBodyStyle.toComposeFontStyle(),
-                        color = bodyColor,
-                        maxLines = if (fullText) 40 else if (isMultiMessage) 4 else 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
+            }
+            val padH = context.dp(settings.widgetPaddingHorizontalDp)
+            val padV = context.dp(settings.widgetPaddingVerticalDp)
+            setPadding(padH, padV, padH, padV)
+        }
+
+        if (selectedStyle == NotificationPreviewStyle.EMPTY) {
+            val emptyMsg = settings.emptyNotifsText.trim()
+            if (emptyMsg.isNotEmpty()) {
+                outerContainer.addView(TextView(context).apply {
+                    text = emptyMsg
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.emptyNotifsTextSp.toFloat())
+                    typeface = resolveWidgetTypeface(settings.widgetFontFamily, settings.emptyNotifsStyle)
+                    setTextColor(emptyColor)
+                    gravity = Gravity.CENTER
+                    setPadding(0, context.dp(18), 0, context.dp(18))
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
                     )
+                })
+            } else {
+                outerContainer.addView(View(context).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        context.dp(48)
+                    )
+                })
+            }
+        } else {
+            outerContainer.addView(
+                buildPreviewCard(
+                    style = selectedStyle,
+                    settings = settings,
+                    isLight = isLight,
+                    cardFillColor = cardFillColor,
+                    accentColor = accentColor,
+                    titleColor = titleColor,
+                    bodyColor = bodyColor,
+                    metaColor = metaColor,
+                    actionColor = actionColor
+                )
+            )
+        }
+
+        backdropBox.addView(outerContainer)
+    }
+
+    private fun buildPreviewCard(
+        style: NotificationPreviewStyle,
+        settings: DashboardSettings,
+        isLight: Boolean,
+        cardFillColor: Int,
+        accentColor: Int,
+        titleColor: Int,
+        bodyColor: Int,
+        metaColor: Int,
+        actionColor: Int
+    ): LinearLayout {
+        val fullText = settings.showFullNotificationText
+        val font = settings.widgetFontFamily
+        val isLeftPill = settings.quickPillPosition == QuickPillPosition.LEFT
+        val hasCustomMeta = settings.activeColors(isLight).notifMetaColorArgb != null
+
+        val sampleAccentArgb = when (style) {
+            NotificationPreviewStyle.STANDARD -> 0xFFEA4335.toInt()
+            NotificationPreviewStyle.MESSAGING -> 0xFF25D366.toInt()
+            NotificationPreviewStyle.BIG_PICTURE -> 0xFF38BDF8.toInt()
+            NotificationPreviewStyle.VIDEO_AUDIO -> 0xFF8B5CF6.toInt()
+            NotificationPreviewStyle.MEDIA -> 0xFF1DB954.toInt()
+            NotificationPreviewStyle.CALL -> 0xFF16A34A.toInt()
+            NotificationPreviewStyle.PROGRESS -> settings.accentOption.colorArgb
+            NotificationPreviewStyle.PINNED_RULE -> 0xFFF59E0B.toInt()
+            NotificationPreviewStyle.EMPTY -> settings.accentOption.colorArgb
+        }
+        val borderColor = adjustPreviewBorderColor(sampleAccentArgb, isLight)
+        val canDismiss = style != NotificationPreviewStyle.MEDIA &&
+            style != NotificationPreviewStyle.CALL &&
+            style != NotificationPreviewStyle.PROGRESS
+
+        val appHeader = when (style) {
+            NotificationPreviewStyle.STANDARD -> "Mail • Inbox"
+            NotificationPreviewStyle.MESSAGING -> "Messages • 4 msgs"
+            NotificationPreviewStyle.BIG_PICTURE -> "Photos • Shared"
+            NotificationPreviewStyle.VIDEO_AUDIO -> "Chats"
+            NotificationPreviewStyle.MEDIA -> "Music"
+            NotificationPreviewStyle.CALL -> "Call • Phone"
+            NotificationPreviewStyle.PROGRESS -> "Downloads"
+            NotificationPreviewStyle.PINNED_RULE -> "★ Bank Alerts"
+            NotificationPreviewStyle.EMPTY -> ""
+        }
+        val appHeaderColor = if (!hasCustomMeta && (style == NotificationPreviewStyle.PINNED_RULE || style == NotificationPreviewStyle.CALL)) {
+            borderColor
+        } else {
+            metaColor
+        }
+        val headerTime = when (style) {
+            NotificationPreviewStyle.CALL -> "00:18"
+            NotificationPreviewStyle.PROGRESS -> "00:42"
+            else -> "11:45"
+        }
+        val isChronoTime = style == NotificationPreviewStyle.CALL || style == NotificationPreviewStyle.PROGRESS
+
+        val title = when (style) {
+            NotificationPreviewStyle.STANDARD -> "Flight Confirmation — AI 472"
+            NotificationPreviewStyle.MESSAGING -> "Weekend Trip"
+            NotificationPreviewStyle.BIG_PICTURE -> "Riya"
+            NotificationPreviewStyle.VIDEO_AUDIO -> "Dev"
+            NotificationPreviewStyle.MEDIA -> "Midnight City"
+            NotificationPreviewStyle.CALL -> "Aarav Sharma"
+            NotificationPreviewStyle.PROGRESS -> "Downloading system-update.zip"
+            NotificationPreviewStyle.PINNED_RULE -> "Verification Code"
+            NotificationPreviewStyle.EMPTY -> ""
+        }
+        val body = when (style) {
+            NotificationPreviewStyle.STANDARD -> "Boarding starts at 06:15 from Gate 4B. Web check-in is now open — tap to view your boarding pass."
+            NotificationPreviewStyle.MESSAGING -> ""
+            NotificationPreviewStyle.BIG_PICTURE -> "Sunset from the hilltop viewpoint!"
+            NotificationPreviewStyle.VIDEO_AUDIO -> "▶ Video (0:18)\n\n♪ Audio (0:24)"
+            NotificationPreviewStyle.MEDIA -> "M83 • Hurry Up, We're Dreaming"
+            NotificationPreviewStyle.CALL -> "Incoming voice call"
+            NotificationPreviewStyle.PROGRESS -> "142 MB of 210 MB • 12s remaining"
+            NotificationPreviewStyle.PINNED_RULE -> "Your one-time login code is 482910. Valid for 5 minutes."
+            NotificationPreviewStyle.EMPTY -> ""
+        }
+        val isMultiMessage = style == NotificationPreviewStyle.MESSAGING || style == NotificationPreviewStyle.VIDEO_AUDIO
+        val standardActions: List<Pair<String, Int?>> = when (style) {
+            NotificationPreviewStyle.STANDARD -> listOf("Reply" to R.drawable.ic_send, "Archive" to R.drawable.ic_delete, "Mark read" to R.drawable.ic_check)
+            NotificationPreviewStyle.MESSAGING -> listOf("Reply" to R.drawable.ic_send, "Mark as read" to R.drawable.ic_check)
+            NotificationPreviewStyle.BIG_PICTURE -> listOf("Reply" to R.drawable.ic_send, "Like" to R.drawable.ic_media_favorite)
+            NotificationPreviewStyle.VIDEO_AUDIO -> listOf("Reply" to R.drawable.ic_send, "Mute" to R.drawable.ic_snooze)
+            NotificationPreviewStyle.PROGRESS -> listOf("Pause" to R.drawable.ic_media_pause, "Cancel" to R.drawable.ic_close)
+            NotificationPreviewStyle.PINNED_RULE -> listOf("Copy OTP" to R.drawable.ic_copy, "Mark read" to R.drawable.ic_check)
+            else -> emptyList()
+        }
+
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            background = roundedDrawable(
+                context = context,
+                fillColor = cardFillColor,
+                radiusDp = settings.cardCornerRadiusDp.toFloat(),
+                strokeColor = borderColor,
+                strokeWidthDp = 1.5f
+            )
+            val padH = context.dp(settings.notifCardPaddingHorizontalDp)
+            val padV = context.dp(settings.notifCardPaddingVerticalDp)
+            setPadding(padH, padV, padH, padV)
+        }
+
+        fun buildQuickPill(): LinearLayout {
+            val pillBgColor = withAlpha(if (isLight) 0xFF0F172A.toInt() else Color.WHITE, 0x20 / 255f)
+            val snoozeTint = if (isLight) 0xFF475569.toInt() else 0xFFCBD5E1.toInt()
+            val dismissTint = if (isLight) 0xFFDC2626.toInt() else 0xFFFCA5A5.toInt()
+            val btnPx = context.dp(settings.notifQuickPillIconSizeDp)
+            val iconPx = context.dpF(settings.notifQuickPillIconSizeDp * 0.65f).roundToInt()
+
+            fun iconSlot(res: Int, tint: Int): FrameLayout = FrameLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(btnPx, btnPx)
+                addView(ImageView(context).apply {
+                    setImageResource(res)
+                    imageTintList = ColorStateList.valueOf(tint)
+                    layoutParams = FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER)
+                })
+            }
+
+            return LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(context.dp(4), context.dp(2), context.dp(4), context.dp(2))
+                background = roundedDrawable(context, pillBgColor, settings.notifQuickPillCornerRadiusDp.toFloat())
+                if (isLeftPill) {
+                    addView(iconSlot(R.drawable.ic_close, dismissTint))
+                    if (settings.showSnoozeButton) addView(iconSlot(R.drawable.ic_snooze, snoozeTint))
+                } else {
+                    if (settings.showSnoozeButton) addView(iconSlot(R.drawable.ic_snooze, snoozeTint))
+                    addView(iconSlot(R.drawable.ic_close, dismissTint))
                 }
             }
-            if (style == NotificationPreviewStyle.MEDIA ||
-                style == NotificationPreviewStyle.CALL ||
-                style == NotificationPreviewStyle.BIG_PICTURE
-            ) {
-                Spacer(modifier = Modifier.width(8.dp))
-                PreviewLargeAvatar(
+        }
+
+        // Header Row
+        val headerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        if (isLeftPill && canDismiss) {
+            headerRow.addView(buildQuickPill().apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = context.dp(6) }
+            })
+        }
+        val appIconPx = context.dp(settings.notifAppIconSizeDp)
+        val innerIconPx = context.dpF(settings.notifAppIconSizeDp * 0.62f).roundToInt()
+        headerRow.addView(FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(appIconPx, appIconPx).apply {
+                marginEnd = context.dp(6)
+            }
+            background = circleDrawable(context, withAlpha(borderColor, 0.22f))
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_notifications)
+                imageTintList = ColorStateList.valueOf(borderColor)
+                layoutParams = FrameLayout.LayoutParams(innerIconPx, innerIconPx, Gravity.CENTER)
+            })
+        })
+        headerRow.addView(TextView(context).apply {
+            text = appHeader
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.notifMetaTextSp.toFloat())
+            typeface = resolveWidgetTypeface(font, settings.notifMetaStyle)
+            setTextColor(appHeaderColor)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = context.dp(4)
+            }
+        })
+        headerRow.addView(TextView(context).apply {
+            text = headerTime
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.notifMetaTextSp.toFloat())
+            typeface = resolveWidgetTypeface(font, settings.notifMetaStyle)
+            setTextColor(if (isChronoTime && !hasCustomMeta) borderColor else metaColor)
+            maxLines = 1
+        })
+        if (!isLeftPill && canDismiss) {
+            headerRow.addView(buildQuickPill().apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = context.dp(6) }
+            })
+        }
+        card.addView(headerRow)
+
+        // Body Row + Optional Large Icon
+        val bodyRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = context.dp(4) }
+        }
+        val textCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        textCol.addView(TextView(context).apply {
+            text = title
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.notifTitleTextSp.toFloat())
+            typeface = resolveWidgetTypeface(font, settings.notifTitleStyle)
+            setTextColor(titleColor)
+            maxLines = if (fullText) 6 else 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        if (style != NotificationPreviewStyle.MESSAGING && body.isNotBlank()) {
+            textCol.addView(TextView(context).apply {
+                text = body
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.notifBodyTextSp.toFloat())
+                typeface = resolveWidgetTypeface(font, settings.notifBodyStyle)
+                setTextColor(bodyColor)
+                maxLines = if (fullText) 40 else if (isMultiMessage) 4 else 2
+                ellipsize = TextUtils.TruncateAt.END
+                setLineSpacing(context.dpF(1.5f), 1f)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = context.dp(2) }
+            })
+        }
+        bodyRow.addView(textCol)
+        if (style == NotificationPreviewStyle.MEDIA ||
+            style == NotificationPreviewStyle.CALL ||
+            style == NotificationPreviewStyle.BIG_PICTURE
+        ) {
+            bodyRow.addView(
+                buildLargeAvatar(
                     sizeDp = settings.notifLargeIconSizeDp,
                     isMedia = style == NotificationPreviewStyle.MEDIA,
                     initials = if (style == NotificationPreviewStyle.BIG_PICTURE) "RI" else "AS",
                     accent = borderColor
-                )
-            }
+                ).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        context.dp(settings.notifLargeIconSizeDp),
+                        context.dp(settings.notifLargeIconSizeDp)
+                    ).apply { marginStart = context.dp(8) }
+                }
+            )
         }
+        card.addView(bodyRow)
 
-        // Optional MessagingStyle Chat Bubbles Preview (mirrors anu-launcher & widget bubbles)
+        // Chat bubbles for MessagingStyle
         if (style == NotificationPreviewStyle.MESSAGING) {
-            PreviewChatBubblesSection(
-                settings = settings,
-                isLight = isLight,
-                expanded = fullText || previewChatExpanded,
-                onToggleExpanded = { previewChatExpanded = !previewChatExpanded },
-                bodyColor = bodyColor,
-                metaColor = metaColor,
-                accentColor = accentColor,
-                modifier = Modifier.padding(top = 5.dp)
+            card.addView(
+                buildChatBubblesPreview(
+                    settings = settings,
+                    isLight = isLight,
+                    expanded = fullText || previewChatExpanded,
+                    bodyColor = bodyColor,
+                    metaColor = metaColor,
+                    accentColor = accentColor
+                ).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = context.dp(5) }
+                }
             )
         }
 
-        // Optional Big Picture / Video Thumbnail Preview
+        // Big Picture / Video Thumbnail
         if (style == NotificationPreviewStyle.BIG_PICTURE || style == NotificationPreviewStyle.VIDEO_AUDIO) {
-            PreviewBigPictureBox(
-                heightDp = settings.notifBigPictureHeightDp,
-                showPlayBadge = style == NotificationPreviewStyle.VIDEO_AUDIO,
-                modifier = Modifier.padding(top = 6.dp)
+            card.addView(
+                BigPicturePreviewView(
+                    context = context,
+                    maxHeightDp = settings.notifBigPictureHeightDp,
+                    showPlayBadge = style == NotificationPreviewStyle.VIDEO_AUDIO
+                ).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = context.dp(6) }
+                }
             )
         }
 
-        // Optional Progress Bar (Media / Progress)
+        // Progress Bar (Media / Progress)
         if (style == NotificationPreviewStyle.MEDIA || style == NotificationPreviewStyle.PROGRESS) {
-            val fraction = if (style == NotificationPreviewStyle.MEDIA) 0.43f else 0.68f
+            val pct = if (style == NotificationPreviewStyle.MEDIA) 43 else 68
             val startLbl = if (style == NotificationPreviewStyle.MEDIA) "Playing • 1:42" else "68%"
             val endLbl = if (style == NotificationPreviewStyle.MEDIA) "3:58" else "68/100"
-            Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    color = accentColor,
-                    trackColor = Color(0x3394A3B8),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = startLbl,
-                        fontSize = (settings.notifMetaTextSp - 0.5f).coerceAtLeast(8f).sp,
-                        color = metaColor,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = endLbl,
-                        fontSize = (settings.notifMetaTextSp - 0.5f).coerceAtLeast(8f).sp,
-                        color = metaColor,
-                        maxLines = 1
-                    )
-                }
+            val progCol = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = context.dp(6) }
             }
+            progCol.addView(ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = pct
+                progressTintList = ColorStateList.valueOf(accentColor)
+                progressBackgroundTintList = ColorStateList.valueOf(0x3394A3B8)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    context.dp(5)
+                )
+            })
+            val lblSp = (settings.notifMetaTextSp - 0.5f).coerceAtLeast(8f)
+            progCol.addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = context.dp(2) }
+                addView(TextView(context).apply {
+                    text = startLbl
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, lblSp)
+                    setTextColor(metaColor)
+                    maxLines = 1
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                addView(TextView(context).apply {
+                    text = endLbl
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, lblSp)
+                    setTextColor(metaColor)
+                    maxLines = 1
+                })
+            })
+            card.addView(progCol)
         }
 
-        // Optional Media Controls Bar
+        // Media Controls Bar
         if (style == NotificationPreviewStyle.MEDIA && settings.showNotificationActions) {
-            val pillBg = if (isLight) Color(0x1A0F172A) else Color(0x26FFFFFF)
+            val pillBg = if (isLight) 0x1A0F172A else 0x26FFFFFF
             val baseDp = settings.mediaControlIconSizeDp
             val playDp = (baseDp + 4).coerceIn(24, 48)
             val icons = listOf(
@@ -548,186 +604,190 @@ private fun PreviewNotificationCard(
                 R.drawable.ic_media_favorite to baseDp,
                 R.drawable.ic_media_shuffle to baseDp
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                icons.forEach { (resId, sz) ->
-                    Box(
-                        modifier = Modifier
-                            .size(sz.dp)
-                            .clip(CircleShape)
-                            .background(pillBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painterResource(resId),
-                            contentDescription = null,
-                            tint = actionColor,
-                            modifier = Modifier.size((sz * 0.56f).dp)
-                        )
-                    }
-                }
+            val mediaRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = context.dp(6) }
             }
+            icons.forEach { (resId, sz) ->
+                val szPx = context.dp(sz)
+                val inner = context.dpF(sz * 0.56f).roundToInt()
+                mediaRow.addView(FrameLayout(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(szPx, szPx).apply { marginEnd = context.dp(6) }
+                    background = circleDrawable(context, pillBg)
+                    addView(ImageView(context).apply {
+                        setImageResource(resId)
+                        imageTintList = ColorStateList.valueOf(actionColor)
+                        layoutParams = FrameLayout.LayoutParams(inner, inner, Gravity.CENTER)
+                    })
+                })
+            }
+            card.addView(mediaRow)
         }
 
-        // Optional CallStyle Buttons
+        // CallStyle Buttons
         if (style == NotificationPreviewStyle.CALL) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0xFF16A34A))
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(painterResource(R.drawable.ic_call_answer), contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("Answer", fontSize = settings.notifActionTextSp.sp, fontFamily = composeFont, color = Color.White, fontWeight = settings.notifActionStyle.toComposeWeight(font), fontStyle = settings.notifActionStyle.toComposeFontStyle())
-                }
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0xFFDC2626))
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(painterResource(R.drawable.ic_call_end), contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("Decline", fontSize = settings.notifActionTextSp.sp, fontFamily = composeFont, color = Color.White, fontWeight = settings.notifActionStyle.toComposeWeight(font), fontStyle = settings.notifActionStyle.toComposeFontStyle())
-                }
+            val callRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = context.dp(6) }
             }
+            fun callBtn(label: String, iconRes: Int, bgColor: Int): LinearLayout = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(context.dp(8), context.dp(6), context.dp(8), context.dp(6))
+                background = roundedDrawable(context, bgColor, 999f)
+                addView(ImageView(context).apply {
+                    setImageResource(iconRes)
+                    imageTintList = ColorStateList.valueOf(Color.WHITE)
+                    layoutParams = LinearLayout.LayoutParams(context.dp(14), context.dp(14)).apply {
+                        marginEnd = context.dp(5)
+                    }
+                })
+                addView(TextView(context).apply {
+                    text = label
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.notifActionTextSp.toFloat())
+                    typeface = resolveWidgetTypeface(font, settings.notifActionStyle)
+                    setTextColor(Color.WHITE)
+                    maxLines = 1
+                })
+            }
+            callRow.addView(callBtn("Answer", R.drawable.ic_call_answer, 0xFF16A34A.toInt()).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = context.dp(3)
+                }
+            })
+            callRow.addView(callBtn("Decline", R.drawable.ic_call_end, 0xFFDC2626.toInt()).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = context.dp(3)
+                }
+            })
+            card.addView(callRow)
         }
 
-        // Standard Bottom Action Buttons (Divider + Equal-Width Dot-Separated)
+        // Standard Actions Row
         if (settings.showNotificationActions && standardActions.isNotEmpty()) {
-            HorizontalDivider(
-                color = if (isLight) Color(0x220F172A) else Color(0x26FFFFFF),
-                modifier = Modifier.padding(top = 5.dp, bottom = 2.dp)
-            )
-            val actionIconDp = settings.notifActionIconSizeDp.dp
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                standardActions.forEachIndexed { idx, (label, iconRes) ->
-                    if (idx > 0) {
-                        Text(
-                            text = "•",
-                            fontSize = settings.notifActionTextSp.sp,
-                            color = metaColor.copy(alpha = 0.60f),
-                            modifier = Modifier.padding(horizontal = 3.dp)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 6.dp, vertical = settings.notifActionRowPaddingVerticalDp.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (settings.showNotificationActionIcons && iconRes != null) {
-                            Icon(
-                                painterResource(iconRes),
-                                contentDescription = null,
-                                tint = actionColor,
-                                modifier = Modifier.size(actionIconDp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                        }
-                        Text(
-                            text = label,
-                            fontSize = settings.notifActionTextSp.sp,
-                            fontFamily = composeFont,
-                            color = actionColor,
-                            fontWeight = settings.notifActionStyle.toComposeWeight(font),
-                            fontStyle = settings.notifActionStyle.toComposeFontStyle(),
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+            card.addView(View(context).apply {
+                setBackgroundColor(if (isLight) 0x220F172A else 0x26FFFFFF)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    context.dp(1).coerceAtLeast(1)
+                ).apply {
+                    topMargin = context.dp(5)
+                    bottomMargin = context.dp(2)
                 }
+            })
+            val actRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
             }
+            val actionIconPx = context.dp(settings.notifActionIconSizeDp)
+            val padVPx = context.dp(settings.notifActionRowPaddingVerticalDp)
+            standardActions.forEachIndexed { idx, (label, iconRes) ->
+                if (idx > 0) {
+                    actRow.addView(TextView(context).apply {
+                        text = "•"
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.notifActionTextSp.toFloat())
+                        setTextColor(withAlpha(metaColor, 0.60f))
+                        setPadding(context.dp(3), 0, context.dp(3), 0)
+                    })
+                }
+                actRow.addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                    setPadding(context.dp(6), padVPx, context.dp(6), padVPx)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    if (settings.showNotificationActionIcons && iconRes != null) {
+                        addView(ImageView(context).apply {
+                            setImageResource(iconRes)
+                            imageTintList = ColorStateList.valueOf(actionColor)
+                            layoutParams = LinearLayout.LayoutParams(actionIconPx, actionIconPx).apply {
+                                marginEnd = context.dp(4)
+                            }
+                        })
+                    }
+                    addView(TextView(context).apply {
+                        text = label
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.notifActionTextSp.toFloat())
+                        typeface = resolveWidgetTypeface(font, settings.notifActionStyle)
+                        setTextColor(actionColor)
+                        gravity = Gravity.CENTER
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    })
+                })
+            }
+            card.addView(actRow)
         }
-    }
-}
 
-@Composable
-private fun PreviewChatBubblesSection(
-    settings: DashboardSettings,
-    isLight: Boolean,
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
-    bodyColor: Color,
-    metaColor: Color,
-    accentColor: Color,
-    modifier: Modifier = Modifier
-) {
-    data class SampleBubble(
-        val sender: String,
-        val text: String,
-        val time: String,
-        val isSelf: Boolean,
-        val attachmentLabel: String? = null
-    )
-    val sample = remember {
-        listOf(
+        return card
+    }
+
+    private fun buildChatBubblesPreview(
+        settings: DashboardSettings,
+        isLight: Boolean,
+        expanded: Boolean,
+        bodyColor: Int,
+        metaColor: Int,
+        accentColor: Int
+    ): LinearLayout {
+        data class SampleBubble(
+            val sender: String,
+            val text: String,
+            val time: String,
+            val isSelf: Boolean,
+            val attachmentLabel: String? = null
+        )
+        val sample = listOf(
             SampleBubble("Riya", "Are we still leaving at 7 AM?", "11:41", false),
             SampleBubble("Riya", "I'll bring coffee for everyone", "11:42", false),
             SampleBubble("Dev", "Packed the tent and snacks", "11:44", false, attachmentLabel = "Photo"),
             SampleBubble("You", "Yep, see you both at the gate!", "11:45", true)
         )
-    }
-    val filtered = remember(sample, settings.hideSelfMessages) {
-        if (settings.hideSelfMessages) sample.filterNot { it.isSelf }.ifEmpty { sample } else sample
-    }
-    val hiddenCount = (filtered.size - 3).coerceAtLeast(0)
-    val visible = if (expanded || hiddenCount == 0) filtered else filtered.takeLast(3)
-    val font = settings.widgetFontFamily
-    val composeFont = font.toComposeFontFamily()
-    val headerSp = (settings.notifMetaTextSp - 0.5f).coerceAtLeast(9f).sp
-    val timeSp = (settings.notifMetaTextSp - 1.5f).coerceAtLeast(8.5f).sp
-    val chipFill = if (isLight) Color(0x162563EB) else Color(0x245B9BFF)
-    val chipBorder = if (isLight) Color(0x4D2563EB) else Color(0x5C5B9BFF)
-    val inFill = if (isLight) Color(0x120F172A) else Color(0x1AFFFFFF)
-    val inBorder = if (isLight) Color(0x260F172A) else Color(0x2AFFFFFF)
-    val outFill = if (isLight) Color(0x1F2563EB) else Color(0x305B9BFF)
-    val outBorder = if (isLight) Color(0x592563EB) else Color(0x6B5B9BFF)
-    val avatarDp = (settings.notifAppIconSizeDp * 0.95f).coerceIn(16f, 28f).dp
+        val filtered = if (settings.hideSelfMessages) sample.filterNot { it.isSelf }.ifEmpty { sample } else sample
+        val hiddenCount = (filtered.size - 3).coerceAtLeast(0)
+        val visible = if (expanded || hiddenCount == 0) filtered else filtered.takeLast(3)
+        val font = settings.widgetFontFamily
+        val headerSp = (settings.notifMetaTextSp - 0.5f).coerceAtLeast(9f)
+        val timeSp = (settings.notifMetaTextSp - 1.5f).coerceAtLeast(8.5f)
+        val chipFill = if (isLight) 0x162563EB else 0x245B9BFF
+        val chipBorder = if (isLight) 0x4D2563EB else 0x5C5B9BFF
+        val inFill = if (isLight) 0x120F172A else 0x1AFFFFFF
+        val inBorder = if (isLight) 0x260F172A else 0x2AFFFFFF
+        val outFill = if (isLight) 0x1F2563EB else 0x305B9BFF
+        val outBorder = if (isLight) 0x592563EB else 0x6B5B9BFF
+        val avatarDp = (settings.notifAppIconSizeDp * 0.95f).coerceIn(16f, 28f)
+        val avatarPx = context.dpF(avatarDp).roundToInt()
 
-    Column(modifier = modifier.fillMaxWidth()) {
+        val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+
         if (!settings.showFullNotificationText && hiddenCount > 0) {
-            Box(
-                modifier = Modifier
-                    .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(chipFill)
-                    .border(0.75.dp, chipBorder, RoundedCornerShape(999.dp))
-                    .clickable(onClick = onToggleExpanded)
-                    .padding(horizontal = 10.dp, vertical = 3.dp)
-            ) {
-                Text(
-                    text = if (expanded) "Show fewer messages" else "Show $hiddenCount earlier message${if (hiddenCount == 1) "" else "s"}",
-                    fontSize = headerSp,
-                    fontFamily = composeFont,
-                    fontWeight = FontWeight.Medium,
-                    color = accentColor
-                )
-            }
+            col.addView(TextView(context).apply {
+                text = if (expanded) "Show fewer messages" else "Show $hiddenCount earlier message${if (hiddenCount == 1) "" else "s"}"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, headerSp)
+                typeface = resolveWidgetTypeface(font, settings.notifMetaStyle)
+                setTextColor(accentColor)
+                setPadding(context.dp(10), context.dp(3), context.dp(10), context.dp(3))
+                background = roundedDrawable(context, chipFill, 999f, chipBorder, 0.75f)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = context.dp(4) }
+                setOnClickListener {
+                    previewChatExpanded = !previewChatExpanded
+                    lastSettings?.let { renderPreview(it) }
+                }
+            })
         }
 
         visible.forEachIndexed { idx, msg ->
@@ -736,214 +796,232 @@ private fun PreviewChatBubblesSection(
             val isCont = prev != null && prev.isSelf == msg.isSelf && prev.sender.equals(msg.sender, ignoreCase = true)
             val isLast = next == null || next.isSelf != msg.isSelf || !next.sender.equals(msg.sender, ignoreCase = true)
             val showTime = settings.showMessageTimestamps && (isLast || msg.time != next?.time)
-            val senderColor = if (msg.isSelf) accentColor else Color(WidgetTextStyler.senderColorForName(msg.sender, isLight))
-            val shape = if (msg.isSelf) {
-                RoundedCornerShape(14.dp, if (isCont) 7.dp else 14.dp, 4.dp, 14.dp)
-            } else {
-                RoundedCornerShape(if (isCont) 7.dp else 4.dp, 14.dp, 14.dp, 14.dp)
-            }
-            val topPad = when {
-                idx == 0 -> 0.dp
-                isCont -> 3.dp
-                else -> 6.dp
+            val senderColor = if (msg.isSelf) accentColor else WidgetTextStyler.senderColorForName(msg.sender, isLight)
+            val topGapPx = when {
+                idx == 0 -> 0
+                isCont -> context.dp(3)
+                else -> context.dp(6)
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = if (msg.isSelf) 24.dp else 0.dp,
-                        end = if (msg.isSelf) 0.dp else 14.dp,
-                        top = topPad
-                    ),
-                horizontalArrangement = if (msg.isSelf) Arrangement.End else Arrangement.Start,
-                verticalAlignment = Alignment.Top
-            ) {
-                if (!msg.isSelf) {
-                    if (isCont) {
-                        Spacer(modifier = Modifier.width(avatarDp + 6.dp))
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = 2.dp, end = 6.dp)
-                                .size(avatarDp)
-                                .clip(CircleShape)
-                                .background(senderColor.copy(alpha = 0.22f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = msg.sender.take(1).uppercase(),
-                                fontSize = (avatarDp.value * 0.48f).coerceIn(8.5f, 13f).sp,
-                                fontWeight = FontWeight.Bold,
-                                color = senderColor
-                            )
-                        }
-                    }
-                }
-                Column(
-                    modifier = Modifier
-                        .clip(shape)
-                        .background(if (msg.isSelf) outFill else inFill)
-                        .border(0.75.dp, if (msg.isSelf) outBorder else inBorder, shape)
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
-                    horizontalAlignment = if (msg.isSelf) Alignment.End else Alignment.Start
-                ) {
-                    if (!isCont) {
-                        Text(
-                            text = if (msg.isSelf) "You" else msg.sender,
-                            fontSize = headerSp,
-                            fontFamily = composeFont,
-                            fontWeight = FontWeight.Bold,
-                            color = senderColor,
-                            maxLines = 1
-                        )
-                    }
-                    if (!msg.attachmentLabel.isNullOrBlank()) {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(chipFill)
-                                .border(0.75.dp, chipBorder, RoundedCornerShape(999.dp))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = msg.attachmentLabel,
-                                fontSize = headerSp,
-                                fontFamily = composeFont,
-                                fontWeight = FontWeight.Medium,
-                                color = accentColor
-                            )
-                        }
-                    }
-                    if (msg.text.isNotBlank()) {
-                        Text(
-                            text = msg.text,
-                            fontSize = settings.notifBodyTextSp.sp,
-                            lineHeight = (settings.notifBodyTextSp + 3).sp,
-                            fontFamily = composeFont,
-                            fontWeight = settings.notifBodyStyle.toComposeWeight(font),
-                            fontStyle = settings.notifBodyStyle.toComposeFontStyle(),
-                            color = bodyColor,
-                            modifier = Modifier.padding(top = 1.dp)
-                        )
-                    }
-                    if (showTime) {
-                        Text(
-                            text = msg.time,
-                            fontSize = timeSp,
-                            fontFamily = composeFont,
-                            color = metaColor.copy(alpha = 0.72f),
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PreviewLargeAvatar(sizeDp: Int, isMedia: Boolean, initials: String = "AS", accent: Color) {
-    Box(
-        modifier = Modifier
-            .size(sizeDp.dp)
-            .clip(RoundedCornerShape(if (isMedia) 8.dp else 999.dp))
-            .background(
-                Brush.linearGradient(
-                    if (isMedia) listOf(Color(0xFF1E1B4B), accent)
-                    else listOf(Color(0xFF0F766E), Color(0xFF2DD4BF))
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = if (msg.isSelf) (Gravity.END or Gravity.TOP) else (Gravity.START or Gravity.TOP)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
                 )
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        if (isMedia) {
-            Icon(
-                painterResource(R.drawable.ic_media_play),
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.size((sizeDp * 0.48f).dp)
-            )
-        } else {
-            Text(
-                text = initials,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = (sizeDp * 0.34f).coerceIn(10f, 20f).sp
-            )
+                setPadding(
+                    if (msg.isSelf) context.dp(24) else 0,
+                    topGapPx,
+                    if (msg.isSelf) 0 else context.dp(14),
+                    0
+                )
+            }
+
+            if (!msg.isSelf) {
+                if (isCont) {
+                    row.addView(View(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(avatarPx + context.dp(6), 1)
+                    })
+                } else {
+                    row.addView(FrameLayout(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(avatarPx, avatarPx).apply {
+                            topMargin = context.dp(2)
+                            marginEnd = context.dp(6)
+                        }
+                        background = circleDrawable(context, withAlpha(senderColor, 0.22f))
+                        addView(TextView(context).apply {
+                            text = msg.sender.take(1).uppercase()
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, (avatarDp * 0.48f).coerceIn(8.5f, 13f))
+                            typeface = Typeface.DEFAULT_BOLD
+                            setTextColor(senderColor)
+                            gravity = Gravity.CENTER
+                            layoutParams = FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                        })
+                    })
+                }
+            }
+
+            val bubble = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = if (msg.isSelf) Gravity.END else Gravity.START
+                setPadding(context.dp(9), context.dp(5), context.dp(9), context.dp(5))
+                background = if (msg.isSelf) {
+                    roundedCornersDrawable(context, outFill, 14f, if (isCont) 7f else 14f, 4f, 14f, outBorder, 0.75f)
+                } else {
+                    roundedCornersDrawable(context, inFill, if (isCont) 7f else 4f, 14f, 14f, 14f, inBorder, 0.75f)
+                }
+            }
+            if (!isCont) {
+                bubble.addView(TextView(context).apply {
+                    text = if (msg.isSelf) "You" else msg.sender
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, headerSp)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(senderColor)
+                    maxLines = 1
+                })
+            }
+            if (!msg.attachmentLabel.isNullOrBlank()) {
+                bubble.addView(TextView(context).apply {
+                    text = msg.attachmentLabel
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, headerSp)
+                    typeface = resolveWidgetTypeface(font, settings.notifMetaStyle)
+                    setTextColor(accentColor)
+                    setPadding(context.dp(8), context.dp(2), context.dp(8), context.dp(2))
+                    background = roundedDrawable(context, chipFill, 999f, chipBorder, 0.75f)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = context.dp(2) }
+                })
+            }
+            if (msg.text.isNotBlank()) {
+                bubble.addView(TextView(context).apply {
+                    text = msg.text
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.notifBodyTextSp.toFloat())
+                    typeface = resolveWidgetTypeface(font, settings.notifBodyStyle)
+                    setTextColor(bodyColor)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = context.dp(1) }
+                })
+            }
+            if (showTime) {
+                bubble.addView(TextView(context).apply {
+                    text = msg.time
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, timeSp)
+                    typeface = resolveWidgetTypeface(font, settings.notifMetaStyle)
+                    setTextColor(withAlpha(metaColor, 0.72f))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = context.dp(2) }
+                })
+            }
+            row.addView(bubble)
+            col.addView(row)
+        }
+        return col
+    }
+
+    private fun buildLargeAvatar(sizeDp: Int, isMedia: Boolean, initials: String, accent: Int): FrameLayout {
+        val grad = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            if (isMedia) intArrayOf(0xFF1E1B4B.toInt(), accent)
+            else intArrayOf(0xFF0F766E.toInt(), 0xFF2DD4BF.toInt())
+        ).apply {
+            cornerRadius = context.dpF(if (isMedia) 8f else 999f)
+        }
+        return FrameLayout(context).apply {
+            background = grad
+            if (isMedia) {
+                val iconPx = context.dpF(sizeDp * 0.48f).roundToInt()
+                addView(ImageView(context).apply {
+                    setImageResource(R.drawable.ic_media_play)
+                    imageTintList = ColorStateList.valueOf(withAlpha(Color.WHITE, 0.9f))
+                    layoutParams = FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER)
+                })
+            } else {
+                addView(TextView(context).apply {
+                    text = initials
+                    setTextColor(Color.WHITE)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, (sizeDp * 0.34f).coerceIn(10f, 20f))
+                    gravity = Gravity.CENTER
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                })
+            }
         }
     }
 }
 
-@Composable
-private fun PreviewBigPictureBox(
-    heightDp: Int,
-    showPlayBadge: Boolean,
-    modifier: Modifier = Modifier
-) {
-    BoxWithConstraints(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center
-    ) {
-        val sampleAspect = 16f / 9f
-        val availW = if (maxWidth.value.isFinite()) maxWidth else 280.dp
-        val fitH = (availW / sampleAspect).coerceAtMost(heightDp.dp)
-        val fitW = (fitH * sampleAspect).coerceAtMost(availW)
-        Canvas(
-            modifier = Modifier
-                .width(fitW)
-                .height(fitH)
-                .clip(RoundedCornerShape(8.dp))
-        ) {
-        // Scenic sunset sky gradient
-        drawRect(
-            brush = Brush.verticalGradient(
-                listOf(Color(0xFF1D4ED8), Color(0xFF7C3AED), Color(0xFFF97316))
-            )
+private class BigPicturePreviewView(
+    context: Context,
+    private val maxHeightDp: Int,
+    private val showPlayBadge: Boolean
+) : View(context) {
+    private val rect = RectF()
+    private val clipPath = Path()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ridgePath = Path()
+    private val cornerPx = context.dpF(8f)
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val availW = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(context.dp(120))
+        val aspect = 16f / 9f
+        val maxH = context.dp(maxHeightDp)
+        val fitH = min((availW / aspect).roundToInt(), maxH).coerceAtLeast(context.dp(48))
+        setMeasuredDimension(availW, fitH)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val totalW = width.toFloat()
+        val h = height.toFloat()
+        if (totalW <= 0f || h <= 0f) return
+        val drawW = min(totalW, h * (16f / 9f))
+        val left = (totalW - drawW) * 0.5f
+        rect.set(left, 0f, left + drawW, h)
+        clipPath.reset()
+        clipPath.addRoundRect(rect, cornerPx, cornerPx, Path.Direction.CW)
+
+        canvas.save()
+        canvas.clipPath(clipPath)
+        paint.shader = LinearGradient(
+            left, 0f, left, h,
+            intArrayOf(0xFF1D4ED8.toInt(), 0xFF7C3AED.toInt(), 0xFFF97316.toInt()),
+            null, Shader.TileMode.CLAMP
         )
-        // Sun
-        drawCircle(
-            color = Color(0xFFFDE047),
-            radius = size.minDimension * 0.16f,
-            center = Offset(size.width * 0.72f, size.height * 0.34f)
-        )
-        // Back ridge
-        val backHill = Path().apply {
-            moveTo(0f, size.height * 0.74f)
-            lineTo(size.width * 0.28f, size.height * 0.48f)
-            lineTo(size.width * 0.58f, size.height * 0.68f)
-            lineTo(size.width * 0.85f, size.height * 0.52f)
-            lineTo(size.width, size.height * 0.66f)
-            lineTo(size.width, size.height)
-            lineTo(0f, size.height)
-            close()
-        }
-        drawPath(backHill, color = Color(0xFF312E81))
-        // Front ridge
-        val frontHill = Path().apply {
-            moveTo(0f, size.height * 0.84f)
-            lineTo(size.width * 0.38f, size.height * 0.66f)
-            lineTo(size.width * 0.76f, size.height * 0.82f)
-            lineTo(size.width, size.height * 0.72f)
-            lineTo(size.width, size.height)
-            lineTo(0f, size.height)
-            close()
-        }
-        drawPath(frontHill, color = Color(0xFF0F172A))
+        canvas.drawRect(rect, paint)
+        paint.shader = null
+
+        paint.color = 0xFFFDE047.toInt()
+        canvas.drawCircle(left + drawW * 0.72f, h * 0.34f, min(drawW, h) * 0.16f, paint)
+
+        ridgePath.reset()
+        ridgePath.moveTo(left, h * 0.74f)
+        ridgePath.lineTo(left + drawW * 0.28f, h * 0.48f)
+        ridgePath.lineTo(left + drawW * 0.58f, h * 0.68f)
+        ridgePath.lineTo(left + drawW * 0.85f, h * 0.52f)
+        ridgePath.lineTo(left + drawW, h * 0.66f)
+        ridgePath.lineTo(left + drawW, h)
+        ridgePath.lineTo(left, h)
+        ridgePath.close()
+        paint.color = 0xFF312E81.toInt()
+        canvas.drawPath(ridgePath, paint)
+
+        ridgePath.reset()
+        ridgePath.moveTo(left, h * 0.84f)
+        ridgePath.lineTo(left + drawW * 0.38f, h * 0.66f)
+        ridgePath.lineTo(left + drawW * 0.76f, h * 0.82f)
+        ridgePath.lineTo(left + drawW, h * 0.72f)
+        ridgePath.lineTo(left + drawW, h)
+        ridgePath.lineTo(left, h)
+        ridgePath.close()
+        paint.color = 0xFF0F172A.toInt()
+        canvas.drawPath(ridgePath, paint)
 
         if (showPlayBadge) {
-            val cx = size.width * 0.5f
-            val cy = size.height * 0.5f
-            val r = (size.minDimension * 0.20f).coerceIn(14.dp.toPx(), 26.dp.toPx())
-            drawCircle(color = Color(0xAA000000), radius = r, center = Offset(cx, cy))
-            val tri = Path().apply {
-                moveTo(cx - r * 0.28f, cy - r * 0.42f)
-                lineTo(cx + r * 0.48f, cy)
-                lineTo(cx - r * 0.28f, cy + r * 0.42f)
-                close()
-            }
-            drawPath(tri, color = Color.White)
+            val cx = left + drawW * 0.5f
+            val cy = h * 0.5f
+            val r = (min(drawW, h) * 0.20f).coerceIn(context.dpF(14f), context.dpF(26f))
+            paint.color = 0xAA000000.toInt()
+            canvas.drawCircle(cx, cy, r, paint)
+            ridgePath.reset()
+            ridgePath.moveTo(cx - r * 0.28f, cy - r * 0.42f)
+            ridgePath.lineTo(cx + r * 0.48f, cy)
+            ridgePath.lineTo(cx - r * 0.28f, cy + r * 0.42f)
+            ridgePath.close()
+            paint.color = Color.WHITE
+            canvas.drawPath(ridgePath, paint)
         }
-        }
+        canvas.restore()
     }
 }

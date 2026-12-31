@@ -2,55 +2,23 @@ package com.anu.dashboardwidget.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
+import android.content.res.ColorStateList
+import android.text.TextUtils
 import android.text.format.DateFormat
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
+import androidx.core.widget.doAfterTextChanged
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.data.CalendarRepository
@@ -66,385 +34,442 @@ private enum class HistoryFilter(val label: String) {
     SNOOZED("Snoozed")
 }
 
-@Composable
-fun HistoryTabContent(
-    entries: List<NotificationHistoryEntry>,
-    snoozed: List<SnoozedNotificationEntry>,
-    historyEnabled: Boolean,
-    onCreateRuleFromEntry: (NotificationHistoryEntry) -> Unit,
-    onDeleteEntry: (String) -> Unit,
-    onClearAllHistory: () -> Unit,
-    onRestoreSnoozed: (String) -> Unit,
-    onShowToast: (String) -> Unit
+internal class HistoryTabController(
+    private val context: Context,
+    private val palette: AppPalette,
+    private val onCreateRuleFromEntry: (NotificationHistoryEntry) -> Unit,
+    private val onDeleteEntry: (String) -> Unit,
+    private val onClearAllHistory: () -> Unit,
+    private val onRestoreSnoozed: (String) -> Unit,
+    private val onShowToast: (String) -> Unit
 ) {
-    val context = LocalContext.current
-    val is24h = remember(context) { DateFormat.is24HourFormat(context) }
-    var search by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(HistoryFilter.ALL) }
-    var confirmClearAll by remember { mutableStateOf(false) }
-    var compactMode by rememberSaveable { mutableStateOf(false) }
-    val expandedIds = remember { mutableStateMapOf<String, Boolean>() }
+    private val is24h = DateFormat.is24HourFormat(context)
+    private var entries: List<NotificationHistoryEntry> = emptyList()
+    private var snoozed: List<SnoozedNotificationEntry> = emptyList()
+    private var historyEnabled = true
+    private var filter = HistoryFilter.ALL
+    private var searchQuery = ""
+    private var compactMode = false
+    private val expandedIds = HashSet<String>()
 
-    val filteredHistory = remember(entries, search, filter) {
-        val q = search.trim()
-        entries.filter { e ->
-            val modeOk = when (filter) {
-                HistoryFilter.ALL -> true
-                HistoryFilter.ACTIVE -> !e.dismissed
-                HistoryFilter.DISMISSED -> e.dismissed
-                HistoryFilter.SNOOZED -> false
+    private var visibleHistory: List<NotificationHistoryEntry> = emptyList()
+    private var visibleSnoozed: List<SnoozedNotificationEntry> = emptyList()
+
+    private val headerTitleTv: TextView
+    private val compactBtn: TextView
+    private val clearAllBtn: TextView
+    private val searchEdit: EditText
+    private val clearSearchBtn: FrameLayout
+    private val filterChips = LinkedHashMap<HistoryFilter, TextView>()
+    private val emptyBox: LinearLayout
+    private val emptyIcon: ImageView
+    private val emptyText: TextView
+    private val listView: ListView
+    private val listAdapter: BaseAdapter
+
+    val root: LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(context.dp(16), context.dp(16), context.dp(16), context.dp(12))
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+    }
+
+    init {
+        headerTitleTv = TextView(context).apply {
+            text = "History (0)"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(palette.onSurface)
+            typeface = mediumTypeface()
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        compactBtn = createTextButton(context, palette, "Compact") {
+            compactMode = !compactMode
+            expandedIds.clear()
+            compactBtn.text = if (compactMode) "Full Text" else "Compact"
+            refreshList()
+        }
+        clearAllBtn = createTextButton(context, palette, "Clear All", palette.error) {
+            confirmClearAll()
+        }
+        root.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(headerTitleTv)
+            addView(compactBtn)
+            addView(clearAllBtn)
+        })
+
+        searchEdit = createStyledEditText(context, palette, "Search notifications, apps, OTPs…").apply {
+            setPadding(context.dp(36), context.dp(10), context.dp(36), context.dp(10))
+        }
+        clearSearchBtn = createIconButton(
+            context, palette, R.drawable.ic_close, "Clear search", 34, 16, palette.onSurfaceVariant
+        ) {
+            searchEdit.setText("")
+        }.apply {
+            layoutParams = FrameLayout.LayoutParams(context.dp(34), context.dp(34), Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                marginEnd = context.dp(4)
             }
-            val queryOk = q.isEmpty() ||
-                e.appName.contains(q, true) ||
-                e.title.contains(q, true) ||
-                e.text.contains(q, true)
-            modeOk && queryOk
+            visibility = View.GONE
         }
+        searchEdit.doAfterTextChanged { ed ->
+            searchQuery = ed?.toString().orEmpty()
+            clearSearchBtn.visibility = if (searchQuery.isNotEmpty()) View.VISIBLE else View.GONE
+            refreshList()
+        }
+        val searchFrame = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = context.dp(10) }
+            addView(searchEdit, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_search)
+                imageTintList = ColorStateList.valueOf(palette.onSurfaceVariant)
+                layoutParams = FrameLayout.LayoutParams(context.dp(18), context.dp(18), Gravity.START or Gravity.CENTER_VERTICAL).apply {
+                    marginStart = context.dp(12)
+                }
+            })
+            addView(clearSearchBtn)
+        }
+        root.addView(searchFrame)
+
+        val chipRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        HistoryFilter.entries.forEach { f ->
+            val chip = createFilterChip(context, palette, f.label, f == filter) {
+                filter = f
+                if (f == HistoryFilter.SNOOZED) {
+                    NotificationSnoozeStore.pruneExpired(context)
+                }
+                refreshList()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = context.dp(6)
+                }
+            }
+            filterChips[f] = chip
+            chipRow.addView(chip)
+        }
+        root.addView(HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = context.dp(10); bottomMargin = context.dp(10) }
+            addView(chipRow)
+        })
+
+        emptyIcon = ImageView(context).apply {
+            setImageResource(R.drawable.ic_history)
+            imageTintList = ColorStateList.valueOf(withAlpha(palette.onSurfaceVariant, 0.7f))
+            layoutParams = LinearLayout.LayoutParams(context.dp(36), context.dp(36))
+        }
+        emptyText = TextView(context).apply {
+            text = "No notifications recorded yet"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(palette.onSurfaceVariant)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = context.dp(8)
+            }
+        }
+        emptyBox = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            addView(emptyIcon)
+            addView(emptyText)
+        }
+        root.addView(emptyBox)
+
+        listAdapter = object : BaseAdapter() {
+            override fun getCount(): Int =
+                if (filter == HistoryFilter.SNOOZED) visibleSnoozed.size else visibleHistory.size
+
+            override fun getItem(position: Int): Any =
+                if (filter == HistoryFilter.SNOOZED) visibleSnoozed[position] else visibleHistory[position]
+
+            override fun getItemId(position: Int): Long = position.toLong()
+
+            override fun getViewTypeCount(): Int = 2
+
+            override fun getItemViewType(position: Int): Int =
+                if (filter == HistoryFilter.SNOOZED) 1 else 0
+
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                if (filter == HistoryFilter.SNOOZED) {
+                    bindSnoozedRow(visibleSnoozed[position], convertView)
+                } else {
+                    bindHistoryRow(visibleHistory[position], convertView)
+                }
+        }
+        listView = ListView(context).apply {
+            divider = null
+            dividerHeight = context.dp(8)
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(0, 0, 0, context.dp(16))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            adapter = listAdapter
+        }
+        root.addView(listView)
     }
 
-    LaunchedEffect(filter) {
-        if (filter == HistoryFilter.SNOOZED) {
-            NotificationSnoozeStore.pruneExpired(context)
-        }
+    fun bind(
+        newEntries: List<NotificationHistoryEntry>,
+        newSnoozed: List<SnoozedNotificationEntry>,
+        enabled: Boolean
+    ) {
+        entries = newEntries
+        snoozed = newSnoozed
+        historyEnabled = enabled
+        refreshList()
     }
 
-    val activeSnoozed = remember(snoozed, filter) {
+    private fun refreshList() {
+        headerTitleTv.text = if (historyEnabled) "History (${entries.size})" else "History (Paused)"
+        clearAllBtn.visibility = if (entries.isNotEmpty() && filter != HistoryFilter.SNOOZED) View.VISIBLE else View.GONE
+
         val now = System.currentTimeMillis()
-        snoozed.filter { it.wakeAtMillis > now }
-    }
-
-    val filteredSnoozed = remember(activeSnoozed, search) {
-        val q = search.trim()
-        if (q.isEmpty()) activeSnoozed
-        else activeSnoozed.filter { s ->
-            s.appName.contains(q, true) ||
-                s.title.contains(q, true) ||
-                s.text.contains(q, true)
-        }
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = if (historyEnabled) "History (${entries.size})" else "History (Paused)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            TextButton(
-                onClick = {
-                    compactMode = !compactMode
-                    expandedIds.clear()
-                },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                modifier = Modifier.heightIn(min = 34.dp)
-            ) {
-                Text(if (compactMode) "Full Text" else "Compact", maxLines = 1, softWrap = false)
-            }
-            if (entries.isNotEmpty() && filter != HistoryFilter.SNOOZED) {
-                TextButton(
-                    onClick = { confirmClearAll = true },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    modifier = Modifier.heightIn(min = 34.dp)
-                ) {
-                    Text("Clear All", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
-                }
-            }
+        val activeSnoozed = snoozed.filter { it.wakeAtMillis > now }
+        filterChips.forEach { (f, tv) ->
+            tv.text = if (f == HistoryFilter.SNOOZED && activeSnoozed.isNotEmpty()) "${f.label} (${activeSnoozed.size})" else f.label
+            applyFilterChipStyle(tv, palette, filter == f)
         }
 
-        OutlinedTextField(
-            value = search,
-            onValueChange = { search = it },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.size(18.dp)) },
-            trailingIcon = if (search.isNotEmpty()) {
-                {
-                    IconButton(onClick = { search = "" }) {
-                        Icon(painterResource(R.drawable.ic_close), contentDescription = "Clear search", modifier = Modifier.size(18.dp))
-                    }
-                }
-            } else {
-                null
-            },
-            placeholder = { Text("Search notifications, apps, OTPs…") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            HistoryFilter.entries.forEach { f ->
-                val lbl = if (f == HistoryFilter.SNOOZED && activeSnoozed.isNotEmpty()) "${f.label} (${activeSnoozed.size})" else f.label
-                FilterChip(
-                    selected = filter == f,
-                    onClick = { filter = f },
-                    label = { Text(lbl) }
-                )
-            }
-        }
-
+        val q = searchQuery.trim()
         if (filter == HistoryFilter.SNOOZED) {
-            if (filteredSnoozed.isEmpty()) {
-                HistoryEmptyState(
-                    iconRes = R.drawable.ic_snooze,
-                    message = if (activeSnoozed.isEmpty()) "No snoozed notifications" else "No matching snoozed entries",
-                    modifier = Modifier.weight(1f)
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(filteredSnoozed, key = { it.key }) { s ->
-                        val isExpanded = !compactMode || expandedIds[s.key] == true
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surface)
-                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                                .then(
-                                    if (compactMode) {
-                                        Modifier.clickable { expandedIds[s.key] = !(expandedIds[s.key] == true) }
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .animateContentSize()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "${s.appName} • wakes ${CalendarRepository.formatLocalTime(s.wakeAtMillis, is24h)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = s.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = if (isExpanded) Int.MAX_VALUE else 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (s.text.isNotBlank()) {
-                                    Text(
-                                        text = s.text,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = if (isExpanded) Int.MAX_VALUE else 3,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = { onRestoreSnoozed(s.key) },
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                                modifier = Modifier.heightIn(min = 36.dp)
-                            ) {
-                                Text("Restore")
-                            }
-                        }
-                    }
-                    item { Spacer(modifier = Modifier.height(12.dp)) }
-                }
+            visibleSnoozed = if (q.isEmpty()) activeSnoozed else activeSnoozed.filter { s ->
+                s.appName.contains(q, true) || s.title.contains(q, true) || s.text.contains(q, true)
             }
-        } else if (filteredHistory.isEmpty()) {
-            HistoryEmptyState(
-                iconRes = R.drawable.ic_history,
-                message = if (entries.isEmpty()) "No notifications recorded yet" else "No matching entries",
-                modifier = Modifier.weight(1f)
-            )
+            if (visibleSnoozed.isEmpty()) {
+                emptyBox.visibility = View.VISIBLE
+                listView.visibility = View.GONE
+                emptyIcon.setImageResource(R.drawable.ic_snooze)
+                emptyText.text = if (activeSnoozed.isEmpty()) "No snoozed notifications" else "No matching snoozed entries"
+            } else {
+                emptyBox.visibility = View.GONE
+                listView.visibility = View.VISIBLE
+            }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(filteredHistory, key = { it.id }) { entry ->
-                    val otp = remember(entry.title, entry.text) {
-                        NotificationRuleEngine.extractOtpCode(entry.title, entry.text)
-                    }
-                    val isExpanded = !compactMode || expandedIds[entry.id] == true
-                    var bodyOverflows by remember(entry.id, compactMode) { mutableStateOf(false) }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            .then(
-                                if (compactMode) {
-                                    Modifier.clickable { expandedIds[entry.id] = !(expandedIds[entry.id] == true) }
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            .animateContentSize()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "${entry.appName} • ${CalendarRepository.formatLocalTime(entry.postTime, is24h)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (entry.dismissed) "Dismissed" else "Active",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (entry.dismissed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        if (entry.title.isNotBlank()) {
-                            Text(
-                                text = entry.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = if (isExpanded) Int.MAX_VALUE else 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (entry.text.isNotBlank()) {
-                            Text(
-                                text = entry.text,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = if (isExpanded) Int.MAX_VALUE else 3,
-                                overflow = TextOverflow.Ellipsis,
-                                onTextLayout = { layout ->
-                                    if (!isExpanded) {
-                                        bodyOverflows = layout.hasVisualOverflow
-                                    }
-                                }
-                            )
-                            if (compactMode && (bodyOverflows || expandedIds[entry.id] == true)) {
-                                Text(
-                                    text = if (isExpanded) "Show less" else "Show more",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                        if (!entry.matchedRuleName.isNullOrBlank()) {
-                            Text(
-                                text = "Rule: ${entry.matchedRuleName} (${entry.matchedRuleActions.orEmpty()})",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (otp != null) {
-                                TextButton(
-                                    onClick = {
-                                        runQuietly {
-                                            val cm = context.getSystemService(ClipboardManager::class.java)
-                                            cm?.setPrimaryClip(ClipData.newPlainText("OTP", otp))
-                                            onShowToast("Copied OTP $otp")
-                                        }
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                    modifier = Modifier.heightIn(min = 32.dp)
-                                ) { Text("Copy $otp") }
-                            }
-                            IconButton(onClick = {
-                                runQuietly {
-                                    val cm = context.getSystemService(ClipboardManager::class.java)
-                                    cm?.setPrimaryClip(ClipData.newPlainText("Notification", "${entry.title}\n${entry.text}".trim()))
-                                    onShowToast("Copied text")
-                                }
-                            }, modifier = Modifier.size(32.dp)) {
-                                Icon(painterResource(R.drawable.ic_copy), contentDescription = "Copy", modifier = Modifier.size(16.dp))
-                            }
-                            IconButton(onClick = { onCreateRuleFromEntry(entry) }, modifier = Modifier.size(32.dp)) {
-                                Icon(painterResource(R.drawable.ic_rule), contentDescription = "Create Rule", modifier = Modifier.size(16.dp))
-                            }
-                            IconButton(onClick = { onDeleteEntry(entry.id) }, modifier = Modifier.size(32.dp)) {
-                                Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
+            visibleHistory = entries.filter { e ->
+                val modeOk = when (filter) {
+                    HistoryFilter.ALL -> true
+                    HistoryFilter.ACTIVE -> !e.dismissed
+                    HistoryFilter.DISMISSED -> e.dismissed
+                    HistoryFilter.SNOOZED -> false
                 }
-                item { Spacer(modifier = Modifier.height(16.dp)) }
+                val queryOk = q.isEmpty() ||
+                    e.appName.contains(q, true) ||
+                    e.title.contains(q, true) ||
+                    e.text.contains(q, true)
+                modeOk && queryOk
+            }
+            if (visibleHistory.isEmpty()) {
+                emptyBox.visibility = View.VISIBLE
+                listView.visibility = View.GONE
+                emptyIcon.setImageResource(R.drawable.ic_history)
+                emptyText.text = if (entries.isEmpty()) "No notifications recorded yet" else "No matching entries"
+            } else {
+                emptyBox.visibility = View.GONE
+                listView.visibility = View.VISIBLE
             }
         }
+        listAdapter.notifyDataSetChanged()
     }
 
-    if (confirmClearAll) {
-        AlertDialog(
-            onDismissRequest = { confirmClearAll = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Clear notification history?") },
-            text = { Text("This will permanently remove all ${entries.size} recorded notification entries.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        confirmClearAll = false
-                        onClearAllHistory()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                ) {
-                    Text("Clear All")
+    private fun bindSnoozedRow(s: SnoozedNotificationEntry, convertView: View?): View {
+        val isExpanded = !compactMode || s.key in expandedIds
+        val card = (convertView as? LinearLayout) ?: LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(context.dp(12), context.dp(12), context.dp(12), context.dp(12))
+            background = roundedDrawable(context, palette.surface, 12f, withAlpha(palette.outline, 0.5f), 1f)
+            val col = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = context.dp(10)
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClearAll = false }) { Text("Cancel") }
+                addView(TextView(context).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f); setTextColor(palette.primary) })
+                addView(TextView(context).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setTextColor(palette.onSurface); typeface = mediumTypeface(); ellipsize = TextUtils.TruncateAt.END })
+                addView(TextView(context).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); setTextColor(palette.onSurfaceVariant); ellipsize = TextUtils.TruncateAt.END })
+            }
+            addView(col)
+            addView(createOutlinedButton(context, palette, "Restore") {})
+        }
+        val col = card.getChildAt(0) as LinearLayout
+        val metaTv = col.getChildAt(0) as TextView
+        val titleTv = col.getChildAt(1) as TextView
+        val bodyTv = col.getChildAt(2) as TextView
+        val restoreBtn = card.getChildAt(1)
+
+        metaTv.text = "${s.appName} • wakes ${CalendarRepository.formatLocalTime(s.wakeAtMillis, is24h)}"
+        titleTv.text = s.title
+        titleTv.maxLines = if (isExpanded) Int.MAX_VALUE else 2
+        if (s.text.isNotBlank()) {
+            bodyTv.visibility = View.VISIBLE
+            bodyTv.text = s.text
+            bodyTv.maxLines = if (isExpanded) Int.MAX_VALUE else 3
+        } else {
+            bodyTv.visibility = View.GONE
+        }
+        restoreBtn.setOnClickListener { onRestoreSnoozed(s.key) }
+        card.setOnClickListener(if (compactMode) View.OnClickListener {
+            if (!expandedIds.remove(s.key)) expandedIds.add(s.key)
+            listAdapter.notifyDataSetChanged()
+        } else null)
+        return card
+    }
+
+    private fun bindHistoryRow(entry: NotificationHistoryEntry, convertView: View?): View {
+        val isExpanded = !compactMode || entry.id in expandedIds
+        val otp = NotificationRuleEngine.extractOtpCode(entry.title, entry.text)
+
+        val card = (convertView as? LinearLayout) ?: LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(context.dp(12), context.dp(12), context.dp(12), context.dp(8))
+            background = roundedDrawable(context, palette.surface, 12f, withAlpha(palette.outline, 0.5f), 1f)
+
+            val topRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(context).apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                    setTextColor(palette.onSurfaceVariant)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = context.dp(8) }
+                })
+                addView(TextView(context).apply {
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                })
+            }
+            val titleTv = TextView(context).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextColor(palette.onSurface)
+                typeface = mediumTypeface()
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(4) }
+            }
+            val bodyTv = TextView(context).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                setTextColor(palette.onSurfaceVariant)
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(2) }
+            }
+            val ruleTv = TextView(context).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                setTextColor(palette.primary)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(4) }
+            }
+            val actRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(4) }
+                addView(createTextButton(context, palette, "Copy OTP") {})
+                addView(createIconButton(context, palette, R.drawable.ic_copy, "Copy", 32, 16) {})
+                addView(createIconButton(context, palette, R.drawable.ic_rule, "Create Rule", 32, 16) {})
+                addView(createIconButton(context, palette, R.drawable.ic_delete, "Delete", 32, 16, palette.error) {})
+            }
+            addView(topRow)
+            addView(titleTv)
+            addView(bodyTv)
+            addView(ruleTv)
+            addView(actRow)
+        }
+
+        val topRow = card.getChildAt(0) as LinearLayout
+        val appTimeTv = topRow.getChildAt(0) as TextView
+        val statusTv = topRow.getChildAt(1) as TextView
+        val titleTv = card.getChildAt(1) as TextView
+        val bodyTv = card.getChildAt(2) as TextView
+        val ruleTv = card.getChildAt(3) as TextView
+        val actRow = card.getChildAt(4) as LinearLayout
+        val otpBtn = actRow.getChildAt(0) as TextView
+        val copyBtn = actRow.getChildAt(1)
+        val ruleBtn = actRow.getChildAt(2)
+        val delBtn = actRow.getChildAt(3)
+
+        appTimeTv.text = "${entry.appName} • ${CalendarRepository.formatLocalTime(entry.postTime, is24h)}"
+        statusTv.text = if (entry.dismissed) "Dismissed" else "Active"
+        statusTv.setTextColor(if (entry.dismissed) palette.onSurfaceVariant else palette.primary)
+
+        if (entry.title.isNotBlank()) {
+            titleTv.visibility = View.VISIBLE
+            titleTv.text = entry.title
+            titleTv.maxLines = if (isExpanded) Int.MAX_VALUE else 2
+        } else {
+            titleTv.visibility = View.GONE
+        }
+
+        if (entry.text.isNotBlank()) {
+            bodyTv.visibility = View.VISIBLE
+            bodyTv.text = entry.text
+            bodyTv.maxLines = if (isExpanded) Int.MAX_VALUE else 3
+        } else {
+            bodyTv.visibility = View.GONE
+        }
+
+        if (!entry.matchedRuleName.isNullOrBlank()) {
+            ruleTv.visibility = View.VISIBLE
+            ruleTv.text = "Rule: ${entry.matchedRuleName} (${entry.matchedRuleActions.orEmpty()})"
+        } else {
+            ruleTv.visibility = View.GONE
+        }
+
+        if (otp != null) {
+            otpBtn.visibility = View.VISIBLE
+            otpBtn.text = "Copy $otp"
+            otpBtn.setOnClickListener {
+                runQuietly {
+                    val cm = context.getSystemService(ClipboardManager::class.java)
+                    cm?.setPrimaryClip(ClipData.newPlainText("OTP", otp))
+                    onShowToast("Copied OTP $otp")
+                }
+            }
+        } else {
+            otpBtn.visibility = View.GONE
+        }
+
+        copyBtn.setOnClickListener {
+            runQuietly {
+                val cm = context.getSystemService(ClipboardManager::class.java)
+                cm?.setPrimaryClip(ClipData.newPlainText("Notification", "${entry.title}\n${entry.text}".trim()))
+                onShowToast("Copied text")
+            }
+        }
+        ruleBtn.setOnClickListener { onCreateRuleFromEntry(entry) }
+        delBtn.setOnClickListener { onDeleteEntry(entry.id) }
+
+        card.setOnClickListener(if (compactMode) View.OnClickListener {
+            if (!expandedIds.remove(entry.id)) expandedIds.add(entry.id)
+            listAdapter.notifyDataSetChanged()
+        } else null)
+
+        return card
+    }
+
+    private fun confirmClearAll() {
+        val msg = TextView(context).apply {
+            text = "This will permanently remove all ${entries.size} recorded notification entries."
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextColor(palette.onSurfaceVariant)
+        }
+        showThemedDialog(
+            context = context,
+            palette = palette,
+            title = "Clear notification history?",
+            bodyView = msg,
+            scrollable = false,
+            positiveText = "Clear All",
+            positiveDestructive = true,
+            onPositive = { dlg ->
+                onClearAllHistory()
+                dlg.dismiss()
             }
         )
-    }
-}
-
-@Composable
-private fun HistoryEmptyState(
-    iconRes: Int,
-    message: String,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                painterResource(iconRes),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(36.dp)
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
