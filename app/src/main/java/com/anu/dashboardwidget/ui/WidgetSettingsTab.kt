@@ -53,16 +53,16 @@ private enum class ColorTarget(
     WIDGET_BG(ColorGroup.SURFACES, "Widget Background", "Outer frame backdrop", true, 0xFF141822.toInt(), 0xFFF4F7FC.toInt(), 0xFF000000.toInt(), { it.widgetBgColorArgb }, { copy(widgetBgColorArgb = it) }),
     CARD_BG(ColorGroup.SURFACES, "Card Background", "Weather, calendar & notifications", true, 0xFF1E2534.toInt(), 0xFFFFFFFF.toInt(), 0xFF11141C.toInt(), { it.cardBgColorArgb }, { copy(cardBgColorArgb = it) }),
     BOTTOM_BAR_BG(ColorGroup.SURFACES, "Bottom Bar Pill", "Floating action dock surface", true, 0xFF1E2534.toInt(), 0xFFFFFFFF.toInt(), 0xFF11141C.toInt(), { it.bottomBarBgColorArgb }, { copy(bottomBarBgColorArgb = it) }),
-    WEATHER_TEMP(ColorGroup.WEATHER_CAL, "Temperature", "Primary weather reading", false, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), null, { it.weatherTempColorArgb }, { copy(weatherTempColorArgb = it) }),
-    WEATHER_INFO(ColorGroup.WEATHER_CAL, "Location & Info", "City, condition & details", false, 0xFF94A3B8.toInt(), 0xFF64748B.toInt(), null, { it.weatherInfoColorArgb }, { copy(weatherInfoColorArgb = it) }),
-    CALENDAR_DATE(ColorGroup.WEATHER_CAL, "Date Header", "Day & date heading", false, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), null, { it.calendarDateColorArgb }, { copy(calendarDateColorArgb = it) }),
-    CALENDAR_EVENT(ColorGroup.WEATHER_CAL, "Calendar Events", "Agenda titles & times", false, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), null, { it.calendarEventColorArgb }, { copy(calendarEventColorArgb = it) }),
-    NOTIF_TITLE(ColorGroup.NOTIFS, "Notification Title", "Headline & sender name", false, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), null, { it.notifTitleColorArgb }, { copy(notifTitleColorArgb = it) }),
-    NOTIF_BODY(ColorGroup.NOTIFS, "Notification Body", "Message & content text", false, 0xFFCBD5E1.toInt(), 0xFF475569.toInt(), null, { it.notifBodyColorArgb }, { copy(notifBodyColorArgb = it) }),
-    NOTIF_META(ColorGroup.NOTIFS, "App Name & Time", "Card header metadata", false, 0xFF94A3B8.toInt(), 0xFF64748B.toInt(), null, { it.notifMetaColorArgb }, { copy(notifMetaColorArgb = it) }),
-    NOTIF_ACTION_TEXT(ColorGroup.NOTIFS, "Actions & Media", "Reply chips & media icons", false, 0xFFF8FAFC.toInt(), 0xFF0F172A.toInt(), null, { it.notifActionTextColorArgb }, { copy(notifActionTextColorArgb = it) }),
-    MORE_NOTIFS(ColorGroup.NOTIFS, "\"N more\" Text", "Overflow counter row", false, 0xFFB8C4D8.toInt(), 0xFF475569.toInt(), null, { it.moreNotifsColorArgb }, { copy(moreNotifsColorArgb = it) }),
-    EMPTY_NOTIFS(ColorGroup.NOTIFS, "\"No Notifications\"", "Empty state message", false, 0xFF94A3B8.toInt(), 0xFF64748B.toInt(), null, { it.emptyNotifsColorArgb }, { copy(emptyNotifsColorArgb = it) }),
+    WEATHER_TEMP(ColorGroup.WEATHER_CAL, "Temperature", "Primary weather reading", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.weatherTempColorArgb }, { copy(weatherTempColorArgb = it) }),
+    WEATHER_INFO(ColorGroup.WEATHER_CAL, "Location & Info", "City, condition & details", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.weatherInfoColorArgb }, { copy(weatherInfoColorArgb = it) }),
+    CALENDAR_DATE(ColorGroup.WEATHER_CAL, "Date Header", "Day & date heading", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.calendarDateColorArgb }, { copy(calendarDateColorArgb = it) }),
+    CALENDAR_EVENT(ColorGroup.WEATHER_CAL, "Calendar Events", "Agenda titles & times", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.calendarEventColorArgb }, { copy(calendarEventColorArgb = it) }),
+    NOTIF_TITLE(ColorGroup.NOTIFS, "Notification Title", "Headline & sender name", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifTitleColorArgb }, { copy(notifTitleColorArgb = it) }),
+    NOTIF_BODY(ColorGroup.NOTIFS, "Notification Body", "Message & content text", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifBodyColorArgb }, { copy(notifBodyColorArgb = it) }),
+    NOTIF_META(ColorGroup.NOTIFS, "App Name & Time", "Card header metadata", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifMetaColorArgb }, { copy(notifMetaColorArgb = it) }),
+    NOTIF_ACTION_TEXT(ColorGroup.NOTIFS, "Actions & Media", "Reply chips & media icons", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifActionTextColorArgb }, { copy(notifActionTextColorArgb = it) }),
+    MORE_NOTIFS(ColorGroup.NOTIFS, "\"N more\" Text", "Overflow counter row", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.moreNotifsColorArgb }, { copy(moreNotifsColorArgb = it) }),
+    EMPTY_NOTIFS(ColorGroup.NOTIFS, "\"No Notifications\"", "Empty state message", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.emptyNotifsColorArgb }, { copy(emptyNotifsColorArgb = it) }),
     BOTTOM_BAR_ICONS(ColorGroup.BOTTOM_BAR, "Bottom Bar Icons", "History, refresh & settings", false, 0xFFB8C4D8.toInt(), 0xFF475569.toInt(), null, { it.bottomBarColorArgb }, { copy(bottomBarColorArgb = it) });
 
     fun read(s: DashboardSettings, light: Boolean): Int? = get(s.activeColors(light))
@@ -99,7 +99,7 @@ private val SPACING_SPECS = listOf(
     DividerSpec, SubHeaderSpec("Notification Cards"),
     SliderSpec("Card Padding (Horizontal)", "dp", Def.DEFAULT_NOTIF_CARD_PADDING_H_DP, 4..18, get = { it.notifCardPaddingHorizontalDp }, set = { copy(notifCardPaddingHorizontalDp = it) }),
     SliderSpec("Card Padding (Vertical)", "dp", Def.DEFAULT_NOTIF_CARD_PADDING_V_DP, 2..16, get = { it.notifCardPaddingVerticalDp }, set = { copy(notifCardPaddingVerticalDp = it) }),
-    SliderSpec("Action Button Row Padding", "dp", Def.DEFAULT_NOTIF_ACTION_ROW_PADDING_V_DP, 0..12, get = { it.notifActionRowPaddingVerticalDp }, set = { copy(notifActionRowPaddingVerticalDp = it) }),
+    SliderSpec("Action Button Row Padding", "dp", Def.DEFAULT_NOTIF_ACTION_ROW_PADDING_V_DP, 0..16, get = { it.notifActionRowPaddingVerticalDp }, set = { copy(notifActionRowPaddingVerticalDp = it) }),
     DividerSpec, SubHeaderSpec("Weather & Calendar Card"),
     SliderSpec("Card Padding (Horizontal)", "dp", Def.DEFAULT_WC_CARD_PADDING_H_DP, 4..18, get = { it.wcCardPaddingHorizontalDp }, set = { copy(wcCardPaddingHorizontalDp = it) }),
     SliderSpec("Card Padding (Vertical)", "dp", Def.DEFAULT_WC_CARD_PADDING_V_DP, 2..16, get = { it.wcCardPaddingVerticalDp }, set = { copy(wcCardPaddingVerticalDp = it) }),
@@ -109,42 +109,42 @@ private val SPACING_SPECS = listOf(
 )
 
 private val WEATHER_TEXT_SPECS = listOf(
-    SliderSpec("Temperature Size", "sp", Def.DEFAULT_WEATHER_TEMP_SP, 14..32, get = { it.weatherTempTextSp }, set = { copy(weatherTempTextSp = it) }),
+    SliderSpec("Temperature Size", "sp", Def.DEFAULT_WEATHER_TEMP_SP, 14..34, get = { it.weatherTempTextSp }, set = { copy(weatherTempTextSp = it) }),
     StyleSpec("Temperature Style", WidgetTextStyle.BOLD, { it.weatherTempStyle }, { copy(weatherTempStyle = it) }),
     DividerSpec,
-    SliderSpec("Location & Info Size", "sp", Def.DEFAULT_WEATHER_INFO_SP, 8..18, get = { it.weatherInfoTextSp }, set = { copy(weatherInfoTextSp = it) }),
+    SliderSpec("Location & Info Size", "sp", Def.DEFAULT_WEATHER_INFO_SP, 8..20, get = { it.weatherInfoTextSp }, set = { copy(weatherInfoTextSp = it) }),
     StyleSpec("Location Style", WidgetTextStyle.MEDIUM, { it.weatherLocationStyle }, { copy(weatherLocationStyle = it) }),
-    StyleSpec("Condition, Feels & Info Style", WidgetTextStyle.REGULAR, { it.weatherInfoStyle }, { copy(weatherInfoStyle = it) })
+    StyleSpec("Condition, Feels & Info Style", WidgetTextStyle.MEDIUM, { it.weatherInfoStyle }, { copy(weatherInfoStyle = it) })
 )
 
 private val CALENDAR_TEXT_SPECS = listOf(
-    SliderSpec("Date Header Size", "sp", Def.DEFAULT_CALENDAR_DATE_SP, 9..20, get = { it.calendarDateTextSp }, set = { copy(calendarDateTextSp = it) }),
+    SliderSpec("Date Header Size", "sp", Def.DEFAULT_CALENDAR_DATE_SP, 9..22, get = { it.calendarDateTextSp }, set = { copy(calendarDateTextSp = it) }),
     StyleSpec("Date Header Style", WidgetTextStyle.BOLD, { it.calendarDateStyle }, { copy(calendarDateStyle = it) }),
     DividerSpec,
-    SliderSpec("Events Size", "sp", Def.DEFAULT_CALENDAR_EVENT_SP, 8..18, get = { it.calendarEventTextSp }, set = { copy(calendarEventTextSp = it) }),
+    SliderSpec("Events Size", "sp", Def.DEFAULT_CALENDAR_EVENT_SP, 8..20, get = { it.calendarEventTextSp }, set = { copy(calendarEventTextSp = it) }),
     StyleSpec("Event Title Style", WidgetTextStyle.MEDIUM, { it.calendarEventStyle }, { copy(calendarEventStyle = it) }),
-    StyleSpec("Event Time Style", WidgetTextStyle.REGULAR, { it.calendarTimeStyle }, { copy(calendarTimeStyle = it) })
+    StyleSpec("Event Time Style", WidgetTextStyle.MEDIUM, { it.calendarTimeStyle }, { copy(calendarTimeStyle = it) })
 )
 
 private val NOTIF_TEXT_SPECS = listOf(
-    SliderSpec("Title Size", "sp", Def.DEFAULT_NOTIF_TITLE_SP, 9..20, get = { it.notifTitleTextSp }, set = { copy(notifTitleTextSp = it) }),
+    SliderSpec("Title Size", "sp", Def.DEFAULT_NOTIF_TITLE_SP, 9..22, get = { it.notifTitleTextSp }, set = { copy(notifTitleTextSp = it) }),
     StyleSpec("Title Style", WidgetTextStyle.BOLD, { it.notifTitleStyle }, { copy(notifTitleStyle = it) }),
     DividerSpec,
-    SliderSpec("Body & Messages Size", "sp", Def.DEFAULT_NOTIF_BODY_SP, 8..18, get = { it.notifBodyTextSp }, set = { copy(notifBodyTextSp = it) }),
-    StyleSpec("Body & Messages Style", WidgetTextStyle.REGULAR, { it.notifBodyStyle }, { copy(notifBodyStyle = it) }),
+    SliderSpec("Body & Messages Size", "sp", Def.DEFAULT_NOTIF_BODY_SP, 8..20, get = { it.notifBodyTextSp }, set = { copy(notifBodyTextSp = it) }),
+    StyleSpec("Body & Messages Style", WidgetTextStyle.MEDIUM, { it.notifBodyStyle }, { copy(notifBodyStyle = it) }),
     DividerSpec,
-    SliderSpec("App Name & Time Size", "sp", Def.DEFAULT_NOTIF_META_SP, 8..16, get = { it.notifMetaTextSp }, set = { copy(notifMetaTextSp = it) }),
+    SliderSpec("App Name & Time Size", "sp", Def.DEFAULT_NOTIF_META_SP, 8..18, get = { it.notifMetaTextSp }, set = { copy(notifMetaTextSp = it) }),
     StyleSpec("App Name & Time Style", WidgetTextStyle.MEDIUM, { it.notifMetaStyle }, { copy(notifMetaStyle = it) }),
     DividerSpec,
-    SliderSpec("Action Buttons Size", "sp", Def.DEFAULT_NOTIF_ACTION_SP, 8..16, get = { it.notifActionTextSp }, set = { copy(notifActionTextSp = it) }),
+    SliderSpec("Action Buttons Size", "sp", Def.DEFAULT_NOTIF_ACTION_SP, 8..18, get = { it.notifActionTextSp }, set = { copy(notifActionTextSp = it) }),
     StyleSpec("Action Buttons Style", WidgetTextStyle.MEDIUM, { it.notifActionStyle }, { copy(notifActionStyle = it) })
 )
 
 private val EXTRA_TEXT_SPECS = listOf(
     SliderSpec("\"No Notifications\" Size", "sp", Def.DEFAULT_EMPTY_NOTIFS_SP, 8..24, get = { it.emptyNotifsTextSp }, set = { copy(emptyNotifsTextSp = it) }),
-    StyleSpec("\"No Notifications\" Style", WidgetTextStyle.REGULAR, { it.emptyNotifsStyle }, { copy(emptyNotifsStyle = it) }),
+    StyleSpec("\"No Notifications\" Style", WidgetTextStyle.MEDIUM, { it.emptyNotifsStyle }, { copy(emptyNotifsStyle = it) }),
     DividerSpec,
-    SliderSpec("\"N more\" Size", "sp", Def.DEFAULT_MORE_NOTIFS_SP, 8..20, get = { it.moreNotifsTextSp }, set = { copy(moreNotifsTextSp = it) }),
+    SliderSpec("\"N more\" Size", "sp", Def.DEFAULT_MORE_NOTIFS_SP, 8..22, get = { it.moreNotifsTextSp }, set = { copy(moreNotifsTextSp = it) }),
     StyleSpec("\"N more\" Style", WidgetTextStyle.MEDIUM, { it.moreNotifsStyle }, { copy(moreNotifsStyle = it) }),
     DividerSpec,
     SliderSpec("Bottom Bar Count Size", "sp", Def.DEFAULT_BOTTOM_BAR_SP, 8..22, get = { it.bottomBarTextSp }, set = { copy(bottomBarTextSp = it) }),

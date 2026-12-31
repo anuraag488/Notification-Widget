@@ -207,8 +207,8 @@ internal object WidgetRowBuilder {
         isLight: Boolean
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_item_notifications_more)
-        val lColor = settings.lightColors.moreNotifsColorArgb ?: 0xFF475569.toInt()
-        val dColor = settings.darkColors.moreNotifsColorArgb ?: 0xFFB8C4D8.toInt()
+        val lColor = settings.lightColors.moreNotifsColorArgb ?: 0xFF000000.toInt()
+        val dColor = settings.darkColors.moreNotifsColorArgb ?: 0xFFFFFFFF.toInt()
         val label = "$hiddenCount more notification${if (hiddenCount == 1) "" else "s"}"
         WidgetTextStyler.setText(rv, R.id.nm_text, label, settings.widgetFontFamily, settings.moreNotifsStyle)
         WidgetThemeColor.setTextColor(rv, R.id.nm_text, settings.themeMode, isLight, lColor, dColor)
@@ -227,8 +227,8 @@ internal object WidgetRowBuilder {
         isLight: Boolean
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_item_notifications_empty)
-        val lColor = settings.lightColors.emptyNotifsColorArgb ?: 0xFF64748B.toInt()
-        val dColor = settings.darkColors.emptyNotifsColorArgb ?: 0xFF94A3B8.toInt()
+        val lColor = settings.lightColors.emptyNotifsColorArgb ?: 0xFF000000.toInt()
+        val dColor = settings.darkColors.emptyNotifsColorArgb ?: 0xFFFFFFFF.toInt()
         WidgetThemeColor.setTextColor(rv, R.id.ne_text, settings.themeMode, isLight, lColor, dColor)
         WidgetScaleHelper.setTextSp(rv, R.id.ne_text, settings.emptyNotifsTextSp.toFloat())
         val emptyMsg = settings.emptyNotifsText.trim()
@@ -271,14 +271,14 @@ internal object WidgetRowBuilder {
         val darkScheme = settings.darkColors
         val accentColor = settings.accentOption.colorArgb
 
-        val lTitle = lightScheme.notifTitleColorArgb ?: 0xFF0F172A.toInt()
-        val dTitle = darkScheme.notifTitleColorArgb ?: 0xFFF8FAFC.toInt()
-        val lBody = lightScheme.notifBodyColorArgb ?: 0xFF475569.toInt()
-        val dBody = darkScheme.notifBodyColorArgb ?: 0xFFCBD5E1.toInt()
-        val lMeta = lightScheme.notifMetaColorArgb ?: 0xFF64748B.toInt()
-        val dMeta = darkScheme.notifMetaColorArgb ?: 0xFF94A3B8.toInt()
-        val lAction = lightScheme.notifActionTextColorArgb ?: 0xFF0F172A.toInt()
-        val dAction = darkScheme.notifActionTextColorArgb ?: 0xFFF8FAFC.toInt()
+        val lTitle = lightScheme.notifTitleColorArgb ?: 0xFF000000.toInt()
+        val dTitle = darkScheme.notifTitleColorArgb ?: 0xFFFFFFFF.toInt()
+        val lBody = lightScheme.notifBodyColorArgb ?: 0xFF000000.toInt()
+        val dBody = darkScheme.notifBodyColorArgb ?: 0xFFFFFFFF.toInt()
+        val lMeta = lightScheme.notifMetaColorArgb ?: 0xFF000000.toInt()
+        val dMeta = darkScheme.notifMetaColorArgb ?: 0xFFFFFFFF.toInt()
+        val lAction = lightScheme.notifActionTextColorArgb ?: 0xFF000000.toInt()
+        val dAction = darkScheme.notifActionTextColorArgb ?: 0xFFFFFFFF.toInt()
 
         val titleSp = settings.notifTitleTextSp.toFloat()
         val bodySp = settings.notifBodyTextSp.toFloat()
@@ -326,8 +326,8 @@ internal object WidgetRowBuilder {
         WidgetTextStyler.setText(rv, R.id.row_app_name, appHeader, font, settings.notifMetaStyle)
         WidgetThemeColor.setTextColor(
             rv, R.id.row_app_name, mode, isLight,
-            lightScheme.notifMetaColorArgb ?: if (item.isRulePinned || item.callInfo != null) lBorder else 0xFF64748B.toInt(),
-            darkScheme.notifMetaColorArgb ?: if (item.isRulePinned || item.callInfo != null) dBorder else 0xFF94A3B8.toInt()
+            lightScheme.notifMetaColorArgb ?: if (item.isRulePinned || item.callInfo != null) lBorder else 0xFF000000.toInt(),
+            darkScheme.notifMetaColorArgb ?: if (item.isRulePinned || item.callInfo != null) dBorder else 0xFFFFFFFF.toInt()
         )
         WidgetScaleHelper.setTextSp(rv, R.id.row_app_name, metaSp)
 
@@ -732,7 +732,7 @@ internal object WidgetRowBuilder {
             val lDot = (lMeta and 0x00FFFFFF) or (0x99 shl 24)
             val dDot = (dMeta and 0x00FFFFFF) or (0x99 shl 24)
             val actionIconDp = settings.notifActionIconSizeDp.toFloat()
-            val actionPadHPx = (2f * density).roundToInt()
+            val actionPadHPx = (6f * density).roundToInt()
             val actionPadVPx = (settings.notifActionRowPaddingVerticalDp * density).roundToInt()
 
             for (slot in slotIds.indices) {

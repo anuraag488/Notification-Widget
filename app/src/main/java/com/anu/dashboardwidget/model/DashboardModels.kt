@@ -136,25 +136,25 @@ object DashboardDefaults {
     const val DEFAULT_HIGHLIGHT_COLOR_ARGB: Int = 0xFF5B9BFF.toInt()
 
     // Individual text size defaults (sp)
-    const val DEFAULT_WEATHER_TEMP_SP = 21
-    const val DEFAULT_WEATHER_INFO_SP = 11
-    const val DEFAULT_CALENDAR_DATE_SP = 12
-    const val DEFAULT_CALENDAR_EVENT_SP = 11
-    const val DEFAULT_NOTIF_TITLE_SP = 12
-    const val DEFAULT_NOTIF_BODY_SP = 11
-    const val DEFAULT_NOTIF_META_SP = 10
-    const val DEFAULT_NOTIF_ACTION_SP = 10
-    const val DEFAULT_MORE_NOTIFS_SP = 11
-    const val DEFAULT_EMPTY_NOTIFS_SP = 12
+    const val DEFAULT_WEATHER_TEMP_SP = 24
+    const val DEFAULT_WEATHER_INFO_SP = 13
+    const val DEFAULT_CALENDAR_DATE_SP = 14
+    const val DEFAULT_CALENDAR_EVENT_SP = 13
+    const val DEFAULT_NOTIF_TITLE_SP = 14
+    const val DEFAULT_NOTIF_BODY_SP = 13
+    const val DEFAULT_NOTIF_META_SP = 12
+    const val DEFAULT_NOTIF_ACTION_SP = 12
+    const val DEFAULT_MORE_NOTIFS_SP = 13
+    const val DEFAULT_EMPTY_NOTIFS_SP = 14
     const val DEFAULT_EMPTY_NOTIFS_TEXT = "All caught up"
-    const val DEFAULT_BOTTOM_BAR_SP = 10
+    const val DEFAULT_BOTTOM_BAR_SP = 12
 
     val TEXT_COLOR_PRESETS: List<Int> = listOf(
-        0xFFF8FAFC.toInt(), // Snow White
+        0xFFFFFFFF.toInt(), // Pure White
         0xFFCBD5E1.toInt(), // Silver
         0xFF94A3B8.toInt(), // Slate
         0xFF334155.toInt(), // Dark Slate
-        0xFF0F172A.toInt(), // Ink Black
+        0xFF000000.toInt(), // Pure Black
         0xFF5B9BFF.toInt(), // Cobalt
         0xFF38BDF8.toInt(), // Sky
         0xFF34D399.toInt(), // Emerald
@@ -198,7 +198,7 @@ object DashboardDefaults {
     const val DEFAULT_CARD_SPACING_DP = 6
     const val DEFAULT_NOTIF_CARD_PADDING_H_DP = 10
     const val DEFAULT_NOTIF_CARD_PADDING_V_DP = 8
-    const val DEFAULT_NOTIF_ACTION_ROW_PADDING_V_DP = 3
+    const val DEFAULT_NOTIF_ACTION_ROW_PADDING_V_DP = 6
     const val DEFAULT_WC_CARD_PADDING_H_DP = 9
     const val DEFAULT_WC_CARD_PADDING_V_DP = 7
     const val DEFAULT_BOTTOM_BAR_TOP_SPACING_DP = 6
@@ -420,16 +420,16 @@ data class DashboardSettings(
     val widgetFontFamily: WidgetFontFamily = WidgetFontFamily.SANS_SERIF,
     val weatherTempStyle: WidgetTextStyle = WidgetTextStyle.BOLD,
     val weatherLocationStyle: WidgetTextStyle = WidgetTextStyle.MEDIUM,
-    val weatherInfoStyle: WidgetTextStyle = WidgetTextStyle.REGULAR,
+    val weatherInfoStyle: WidgetTextStyle = WidgetTextStyle.MEDIUM,
     val calendarDateStyle: WidgetTextStyle = WidgetTextStyle.BOLD,
     val calendarEventStyle: WidgetTextStyle = WidgetTextStyle.MEDIUM,
-    val calendarTimeStyle: WidgetTextStyle = WidgetTextStyle.REGULAR,
+    val calendarTimeStyle: WidgetTextStyle = WidgetTextStyle.MEDIUM,
     val notifMetaStyle: WidgetTextStyle = WidgetTextStyle.MEDIUM,
     val notifTitleStyle: WidgetTextStyle = WidgetTextStyle.BOLD,
-    val notifBodyStyle: WidgetTextStyle = WidgetTextStyle.REGULAR,
+    val notifBodyStyle: WidgetTextStyle = WidgetTextStyle.MEDIUM,
     val notifActionStyle: WidgetTextStyle = WidgetTextStyle.MEDIUM,
     val moreNotifsStyle: WidgetTextStyle = WidgetTextStyle.MEDIUM,
-    val emptyNotifsStyle: WidgetTextStyle = WidgetTextStyle.REGULAR,
+    val emptyNotifsStyle: WidgetTextStyle = WidgetTextStyle.MEDIUM,
     val bottomBarCountStyle: WidgetTextStyle = WidgetTextStyle.BOLD
 ) {
     val activeApiKey: String
@@ -469,15 +469,15 @@ data class DashboardSettings(
             DashboardDefaults.MIN_CARD_CORNER_DP,
             DashboardDefaults.MAX_CARD_CORNER_DP
         ),
-        weatherTempTextSp = weatherTempTextSp.coerceIn(14, 32),
-        weatherInfoTextSp = weatherInfoTextSp.coerceIn(8, 18),
-        calendarDateTextSp = calendarDateTextSp.coerceIn(9, 20),
-        calendarEventTextSp = calendarEventTextSp.coerceIn(8, 18),
-        notifTitleTextSp = notifTitleTextSp.coerceIn(9, 20),
-        notifBodyTextSp = notifBodyTextSp.coerceIn(8, 18),
-        notifMetaTextSp = notifMetaTextSp.coerceIn(8, 16),
-        notifActionTextSp = notifActionTextSp.coerceIn(8, 16),
-        moreNotifsTextSp = moreNotifsTextSp.coerceIn(8, 20),
+        weatherTempTextSp = weatherTempTextSp.coerceIn(14, 34),
+        weatherInfoTextSp = weatherInfoTextSp.coerceIn(8, 20),
+        calendarDateTextSp = calendarDateTextSp.coerceIn(9, 22),
+        calendarEventTextSp = calendarEventTextSp.coerceIn(8, 20),
+        notifTitleTextSp = notifTitleTextSp.coerceIn(9, 22),
+        notifBodyTextSp = notifBodyTextSp.coerceIn(8, 20),
+        notifMetaTextSp = notifMetaTextSp.coerceIn(8, 18),
+        notifActionTextSp = notifActionTextSp.coerceIn(8, 18),
+        moreNotifsTextSp = moreNotifsTextSp.coerceIn(8, 22),
         emptyNotifsText = emptyNotifsText.take(60),
         emptyNotifsTextSp = emptyNotifsTextSp.coerceIn(8, 24),
         bottomBarTextSp = bottomBarTextSp.coerceIn(8, 22),
@@ -507,7 +507,7 @@ data class DashboardSettings(
         cardSpacingDp = cardSpacingDp.coerceIn(0, 16),
         notifCardPaddingHorizontalDp = notifCardPaddingHorizontalDp.coerceIn(4, 18),
         notifCardPaddingVerticalDp = notifCardPaddingVerticalDp.coerceIn(2, 16),
-        notifActionRowPaddingVerticalDp = notifActionRowPaddingVerticalDp.coerceIn(0, 12),
+        notifActionRowPaddingVerticalDp = notifActionRowPaddingVerticalDp.coerceIn(0, 16),
         wcCardPaddingHorizontalDp = wcCardPaddingHorizontalDp.coerceIn(4, 18),
         wcCardPaddingVerticalDp = wcCardPaddingVerticalDp.coerceIn(2, 16),
         bottomBarTopSpacingDp = bottomBarTopSpacingDp.coerceIn(0, 16),
@@ -547,16 +547,16 @@ data class DashboardSettings(
         bottomBarTextSp = DashboardDefaults.DEFAULT_BOTTOM_BAR_SP,
         weatherTempStyle = WidgetTextStyle.BOLD,
         weatherLocationStyle = WidgetTextStyle.MEDIUM,
-        weatherInfoStyle = WidgetTextStyle.REGULAR,
+        weatherInfoStyle = WidgetTextStyle.MEDIUM,
         calendarDateStyle = WidgetTextStyle.BOLD,
         calendarEventStyle = WidgetTextStyle.MEDIUM,
-        calendarTimeStyle = WidgetTextStyle.REGULAR,
+        calendarTimeStyle = WidgetTextStyle.MEDIUM,
         notifMetaStyle = WidgetTextStyle.MEDIUM,
         notifTitleStyle = WidgetTextStyle.BOLD,
-        notifBodyStyle = WidgetTextStyle.REGULAR,
+        notifBodyStyle = WidgetTextStyle.MEDIUM,
         notifActionStyle = WidgetTextStyle.MEDIUM,
         moreNotifsStyle = WidgetTextStyle.MEDIUM,
-        emptyNotifsStyle = WidgetTextStyle.REGULAR,
+        emptyNotifsStyle = WidgetTextStyle.MEDIUM,
         bottomBarCountStyle = WidgetTextStyle.BOLD
     )
 

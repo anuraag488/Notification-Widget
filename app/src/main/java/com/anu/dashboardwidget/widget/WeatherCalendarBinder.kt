@@ -359,7 +359,7 @@ internal object WidgetTextStyler {
                     sb = sb,
                     text = "  $timeStr",
                     fontFamily = fontFamily,
-                    style = WidgetTextStyle.REGULAR,
+                    style = WidgetTextStyle.MEDIUM,
                     colorArgb = metaColorArgb,
                     relativeSize = 0.85f
                 )
@@ -403,10 +403,10 @@ internal object WidgetScaleHelper {
 
 internal object WeatherCalendarBinder {
 
-    private const val LIGHT_PRIMARY = 0xFF0F172A.toInt()
-    private const val DARK_PRIMARY = 0xFFF8FAFC.toInt()
-    private const val LIGHT_MUTED = 0xFF64748B.toInt()
-    private const val DARK_MUTED = 0xFF94A3B8.toInt()
+    private const val LIGHT_PRIMARY = 0xFF000000.toInt()
+    private const val DARK_PRIMARY = 0xFFFFFFFF.toInt()
+    private const val LIGHT_MUTED = 0xFF000000.toInt()
+    private const val DARK_MUTED = 0xFFFFFFFF.toInt()
 
     fun buildOrderedWeatherInfoItems(
         snap: WeatherSnapshot,
@@ -463,8 +463,8 @@ internal object WeatherCalendarBinder {
         val dCalDate = darkScheme.calendarDateColorArgb ?: DARK_PRIMARY
         val lCalEvent = lightScheme.calendarEventColorArgb ?: LIGHT_PRIMARY
         val dCalEvent = darkScheme.calendarEventColorArgb ?: DARK_PRIMARY
-        val lCalTime = lightScheme.calendarEventColorArgb?.let { (it and 0x00FFFFFF) or (0xBF shl 24) } ?: LIGHT_MUTED
-        val dCalTime = darkScheme.calendarEventColorArgb?.let { (it and 0x00FFFFFF) or (0xBF shl 24) } ?: DARK_MUTED
+        val lCalTime = lightScheme.calendarEventColorArgb ?: LIGHT_PRIMARY
+        val dCalTime = darkScheme.calendarEventColorArgb ?: DARK_PRIMARY
 
         // Card fill & border (natively theme-reactive on SYSTEM mode!)
         WidgetCardDrawables.applyCardFill(rv, R.id.wc_card_bg, settings.cardCornerRadiusDp, settings, isLight)

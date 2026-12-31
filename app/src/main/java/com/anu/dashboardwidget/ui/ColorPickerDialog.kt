@@ -30,8 +30,8 @@ internal fun DualThemeColorDialog(
     lightColorArgb: Int?,
     presets: List<Int>,
     recentColors: List<Int> = emptyList(),
-    darkFallbackArgb: Int = 0xFFF8FAFC.toInt(),
-    lightFallbackArgb: Int = 0xFF0F172A.toInt(),
+    darkFallbackArgb: Int = 0xFFFFFFFF.toInt(),
+    lightFallbackArgb: Int = 0xFF000000.toInt(),
     onSave: (darkColor: Int?, lightColor: Int?) -> Unit,
     onDismiss: () -> Unit
 ) {

@@ -109,9 +109,9 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#FF94A3B8"
+                android:textColor="#FFFFFFFF"
                 android:fontFamily="sans-serif"
-                android:textSize="10sp"/>
+                android:textSize="12sp"/>
 
             <Chronometer
                 android:id="@+id/row_chronometer"
@@ -121,7 +121,7 @@
                 android:maxLines="1"
                 android:textColor="#FF93C5FD"
                 android:fontFamily="sans-serif"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:visibility="gone" />
 
             <TextView
@@ -130,9 +130,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:maxLines="1"
-                android:textColor="#FF94A3B8"
+                android:textColor="#FFFFFFFF"
                 android:fontFamily="sans-serif"
-                android:textSize="10sp" />
+                android:textSize="12sp" />
 
             <FrameLayout
                 android:id="@+id/row_quick_pill_right"
@@ -214,9 +214,9 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:textColor="#FFF8FAFC"
+                    android:textColor="#FFFFFFFF"
                     android:fontFamily="sans-serif"
-                    android:textSize="12sp"/>
+                    android:textSize="14sp"/>
 
                 <TextView
                     android:id="@+id/row_text"
@@ -226,9 +226,9 @@
                     android:ellipsize="end"
                     android:lineSpacingExtra="1.5dp"
                     android:maxLines="2"
-                    android:textColor="#FFCBD5E1"
+                    android:textColor="#FFFFFFFF"
                     android:fontFamily="sans-serif"
-                    android:textSize="11sp" />
+                    android:textSize="13sp" />
             </LinearLayout>
 
             <ImageView
@@ -292,18 +292,18 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:maxLines="1"
-                    android:textColor="#FF94A3B8"
+                    android:textColor="#FFFFFFFF"
                     android:fontFamily="sans-serif"
-                    android:textSize="9.5sp" />
+                    android:textSize="11.5sp" />
 
                 <TextView
                     android:id="@+id/row_progress_end_label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:maxLines="1"
-                    android:textColor="#FF94A3B8"
+                    android:textColor="#FFFFFFFF"
                     android:fontFamily="sans-serif"
-                    android:textSize="9.5sp" />
+                    android:textSize="11.5sp" />
             </LinearLayout>
         </LinearLayout>
 
@@ -324,7 +324,7 @@
                 android:layout_marginEnd="6dp"
                 android:background="@drawable/widget_media_pill_bg"
                 android:contentDescription="Media action"
-                android:padding="5dp"
+                android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:visibility="gone" />
 
@@ -338,10 +338,10 @@
                 android:fontFamily="sans-serif"
                 android:gravity="center"
                 android:maxLines="1"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="5dp"
-                android:textColor="#FFF8FAFC"
-                android:textSize="10sp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
                 android:visibility="gone" />
 
             <ImageView
@@ -351,7 +351,7 @@
                 android:layout_marginEnd="6dp"
                 android:background="@drawable/widget_media_pill_bg"
                 android:contentDescription="Media action"
-                android:padding="5dp"
+                android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:visibility="gone" />
 
@@ -365,10 +365,10 @@
                 android:fontFamily="sans-serif"
                 android:gravity="center"
                 android:maxLines="1"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="5dp"
-                android:textColor="#FFF8FAFC"
-                android:textSize="10sp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
                 android:visibility="gone" />
 
             <ImageView
@@ -378,7 +378,7 @@
                 android:layout_marginEnd="6dp"
                 android:background="@drawable/widget_media_pill_bg"
                 android:contentDescription="Media action"
-                android:padding="5dp"
+                android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:visibility="gone" />
 
@@ -392,10 +392,10 @@
                 android:fontFamily="sans-serif"
                 android:gravity="center"
                 android:maxLines="1"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="5dp"
-                android:textColor="#FFF8FAFC"
-                android:textSize="10sp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
                 android:visibility="gone" />
 
             <ImageView
@@ -405,7 +405,7 @@
                 android:layout_marginEnd="6dp"
                 android:background="@drawable/widget_media_pill_bg"
                 android:contentDescription="Media action"
-                android:padding="5dp"
+                android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:visibility="gone" />
 
@@ -419,10 +419,10 @@
                 android:fontFamily="sans-serif"
                 android:gravity="center"
                 android:maxLines="1"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="5dp"
-                android:textColor="#FFF8FAFC"
-                android:textSize="10sp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
                 android:visibility="gone" />
 
             <ImageView
@@ -432,7 +432,7 @@
                 android:layout_marginEnd="6dp"
                 android:background="@drawable/widget_media_pill_bg"
                 android:contentDescription="Media action"
-                android:padding="5dp"
+                android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:visibility="gone" />
 
@@ -446,10 +446,10 @@
                 android:fontFamily="sans-serif"
                 android:gravity="center"
                 android:maxLines="1"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="5dp"
-                android:textColor="#FFF8FAFC"
-                android:textSize="10sp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
                 android:visibility="gone" />
 
             <ImageView
@@ -458,7 +458,7 @@
                 android:layout_height="28dp"
                 android:background="@drawable/widget_media_pill_bg"
                 android:contentDescription="Media action"
-                android:padding="5dp"
+                android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:visibility="gone" />
 
@@ -471,10 +471,10 @@
                 android:fontFamily="sans-serif"
                 android:gravity="center"
                 android:maxLines="1"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="5dp"
-                android:textColor="#FFF8FAFC"
-                android:textSize="10sp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -497,8 +497,8 @@
                 android:background="@drawable/widget_call_answer_bg"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="5dp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp"
                 android:visibility="gone">
 
                 <ImageView
@@ -515,7 +515,7 @@
                     android:text="Answer"
                     android:textColor="#FFFFFFFF"
                     android:fontFamily="sans-serif"
-                    android:textSize="10.5sp"/>
+                    android:textSize="12sp"/>
             </LinearLayout>
 
             <LinearLayout
@@ -526,8 +526,8 @@
                 android:background="@drawable/widget_call_decline_bg"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="5dp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp"
                 android:visibility="gone">
 
                 <ImageView
@@ -544,7 +544,7 @@
                     android:text="Decline"
                     android:textColor="#FFFFFFFF"
                     android:fontFamily="sans-serif"
-                    android:textSize="10.5sp"/>
+                    android:textSize="12sp"/>
             </LinearLayout>
         </LinearLayout>
 
@@ -553,8 +553,8 @@
             android:id="@+id/row_actions_divider"
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:layout_marginTop="5dp"
-            android:layout_marginBottom="2dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="3dp"
             android:background="#26FFFFFF"
             android:contentDescription="@null"
             android:visibility="gone" />
@@ -577,8 +577,8 @@
                 android:background="@android:color/transparent"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingHorizontal="2dp"
-                android:paddingVertical="3dp"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="6dp"
                 android:visibility="gone">
 
                 <ImageView
@@ -597,9 +597,9 @@
                     android:ellipsize="end"
                     android:gravity="center"
                     android:maxLines="1"
-                    android:textColor="#FFF8FAFC"
+                    android:textColor="#FFFFFFFF"
                     android:fontFamily="sans-serif"
-                    android:textSize="10sp"/>
+                    android:textSize="12sp"/>
             </LinearLayout>
 
             <TextView
@@ -609,9 +609,9 @@
                 android:gravity="center"
                 android:paddingHorizontal="3dp"
                 android:text="•"
-                android:textColor="#FF94A3B8"
+                android:textColor="#FFFFFFFF"
                 android:fontFamily="sans-serif"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:visibility="gone" />
 
             <LinearLayout
@@ -622,8 +622,8 @@
                 android:background="@android:color/transparent"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingHorizontal="2dp"
-                android:paddingVertical="3dp"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="6dp"
                 android:visibility="gone">
 
                 <ImageView
@@ -642,9 +642,9 @@
                     android:ellipsize="end"
                     android:gravity="center"
                     android:maxLines="1"
-                    android:textColor="#FFF8FAFC"
+                    android:textColor="#FFFFFFFF"
                     android:fontFamily="sans-serif"
-                    android:textSize="10sp"/>
+                    android:textSize="12sp"/>
             </LinearLayout>
 
             <TextView
@@ -654,9 +654,9 @@
                 android:gravity="center"
                 android:paddingHorizontal="3dp"
                 android:text="•"
-                android:textColor="#FF94A3B8"
+                android:textColor="#FFFFFFFF"
                 android:fontFamily="sans-serif"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:visibility="gone" />
 
             <LinearLayout
@@ -667,8 +667,8 @@
                 android:background="@android:color/transparent"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingHorizontal="2dp"
-                android:paddingVertical="3dp"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="6dp"
                 android:visibility="gone">
 
                 <ImageView
@@ -687,9 +687,9 @@
                     android:ellipsize="end"
                     android:gravity="center"
                     android:maxLines="1"
-                    android:textColor="#FFF8FAFC"
+                    android:textColor="#FFFFFFFF"
                     android:fontFamily="sans-serif"
-                    android:textSize="10sp"/>
+                    android:textSize="12sp"/>
             </LinearLayout>
 
             <TextView
@@ -699,9 +699,9 @@
                 android:gravity="center"
                 android:paddingHorizontal="3dp"
                 android:text="•"
-                android:textColor="#FF94A3B8"
+                android:textColor="#FFFFFFFF"
                 android:fontFamily="sans-serif"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:visibility="gone" />
 
             <LinearLayout
@@ -712,8 +712,8 @@
                 android:background="@android:color/transparent"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingHorizontal="2dp"
-                android:paddingVertical="3dp"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="6dp"
                 android:visibility="gone">
 
                 <ImageView
@@ -732,9 +732,9 @@
                     android:ellipsize="end"
                     android:gravity="center"
                     android:maxLines="1"
-                    android:textColor="#FFF8FAFC"
+                    android:textColor="#FFFFFFFF"
                     android:fontFamily="sans-serif"
-                    android:textSize="10sp"/>
+                    android:textSize="12sp"/>
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

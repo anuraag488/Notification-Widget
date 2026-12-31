@@ -94,7 +94,7 @@
                         android:text="0"
                         android:textColor="#FFF87171"
                         android:fontFamily="sans-serif"
-                        android:textSize="11sp"/>
+                        android:textSize="12sp"/>
 
                     <FrameLayout
                         android:id="@+id/widget_bb_gap_count"

@@ -197,11 +197,11 @@ private fun NotificationCardPreviewSection(settings: DashboardSettings) {
     val scheme = settings.activeColors(isLight)
     val accentColor = Color(settings.accentOption.colorArgb)
     val cardCorner = settings.cardCornerRadiusDp.dp
-    val titleColor = scheme.notifTitleColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF0F172A) else Color(0xFFF8FAFC)
-    val bodyColor = scheme.notifBodyColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF475569) else Color(0xFFCBD5E1)
-    val metaColor = scheme.notifMetaColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF64748B) else Color(0xFF94A3B8)
-    val actionColor = scheme.notifActionTextColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF0F172A) else Color(0xFFF8FAFC)
-    val emptyColor = scheme.emptyNotifsColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF64748B) else Color(0xFF94A3B8)
+    val titleColor = scheme.notifTitleColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
+    val bodyColor = scheme.notifBodyColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
+    val metaColor = scheme.notifMetaColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
+    val actionColor = scheme.notifActionTextColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
+    val emptyColor = scheme.emptyNotifsColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
     val cardFillColor = (scheme.cardBgColorArgb?.let { Color(it) }
         ?: if (isLight) Color.White else if (settings.themeMode == WidgetThemeMode.AMOLED) Color(0xFF11141C) else Color(0xFF1E2534))
         .copy(alpha = settings.cardOpacityPercent.coerceIn(0, 100) / 100f)
@@ -782,7 +782,7 @@ private fun PreviewNotificationCard(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(vertical = settings.notifActionRowPaddingVerticalDp.dp),
+                            .padding(horizontal = 6.dp, vertical = settings.notifActionRowPaddingVerticalDp.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
