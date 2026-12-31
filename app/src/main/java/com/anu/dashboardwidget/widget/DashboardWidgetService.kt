@@ -98,7 +98,7 @@ internal class CollectionBitmapBudget(private val maxBytes: Int) {
 }
 
 internal object WidgetRowBuilder {
-    private const val MAX_COLLECTION_BITMAP_BYTES = 600_000
+    private const val MAX_COLLECTION_BITMAP_BYTES = 750_000
 
     fun loadSnapshot(context: Context): WidgetListSnapshot {
         val settings = SettingsStore.ensureLoaded(context).settings
@@ -489,12 +489,13 @@ internal object WidgetRowBuilder {
                 rv.setViewVisibility(R.id.row_large_icon, View.GONE)
             }
 
-            // BigPictureStyle image preview
+            // BigPictureStyle image preview (fit full image without cropping, capped by maxHeight)
             val bigPic = if (budget != null) budget.tryTake(item.bigPictureBitmap) else item.bigPictureBitmap
             if (bigPic != null) {
+                val maxHeightPx = (bigPicHeightDp * density).roundToInt().coerceAtLeast(1)
                 rv.setViewVisibility(R.id.row_big_picture, View.VISIBLE)
+                rv.setInt(R.id.row_big_picture, "setMaxHeight", maxHeightPx)
                 rv.setImageViewBitmap(R.id.row_big_picture, bigPic)
-                WidgetScaleHelper.setHeightDp(rv, R.id.row_big_picture, bigPicHeightDp)
             } else {
                 rv.setViewVisibility(R.id.row_big_picture, View.GONE)
             }

@@ -165,7 +165,7 @@ private val NOTIF_ICON_SPECS = listOf(
     DividerSpec,
     SliderSpec("Media Controls Icon Size", "dp", Def.DEFAULT_MEDIA_ICON_DP, 20..44, get = { it.mediaControlIconSizeDp }, set = { copy(mediaControlIconSizeDp = it) }),
     SliderSpec("Album Art / Avatar Size", "dp", Def.DEFAULT_NOTIF_LARGE_ICON_DP, 24..64, get = { it.notifLargeIconSizeDp }, set = { copy(notifLargeIconSizeDp = it) }),
-    SliderSpec("Big Picture Height", "dp", Def.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP, 64..220, get = { it.notifBigPictureHeightDp }, set = { copy(notifBigPictureHeightDp = it) })
+    SliderSpec("Big Picture Max Height", "dp", Def.DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP, 80..280, get = { it.notifBigPictureHeightDp }, set = { copy(notifBigPictureHeightDp = it) })
 )
 
 private val BAR_ICON_SPECS = listOf(

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -627,11 +628,15 @@ private fun PreviewNotificationCard(
                     )
                 }
             }
-            if (style == NotificationPreviewStyle.MEDIA || style == NotificationPreviewStyle.CALL) {
+            if (style == NotificationPreviewStyle.MEDIA ||
+                style == NotificationPreviewStyle.CALL ||
+                style == NotificationPreviewStyle.BIG_PICTURE
+            ) {
                 Spacer(modifier = Modifier.width(8.dp))
                 PreviewLargeAvatar(
                     sizeDp = settings.notifLargeIconSizeDp,
                     isMedia = style == NotificationPreviewStyle.MEDIA,
+                    initials = if (style == NotificationPreviewStyle.BIG_PICTURE) "RI" else "AS",
                     accent = borderColor
                 )
             }
@@ -814,7 +819,7 @@ private fun PreviewNotificationCard(
 }
 
 @Composable
-private fun PreviewLargeAvatar(sizeDp: Int, isMedia: Boolean, accent: Color) {
+private fun PreviewLargeAvatar(sizeDp: Int, isMedia: Boolean, initials: String = "AS", accent: Color) {
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
@@ -836,7 +841,7 @@ private fun PreviewLargeAvatar(sizeDp: Int, isMedia: Boolean, accent: Color) {
             )
         } else {
             Text(
-                text = "AS",
+                text = initials,
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = (sizeDp * 0.34f).coerceIn(10f, 20f).sp
@@ -851,12 +856,20 @@ private fun PreviewBigPictureBox(
     showPlayBadge: Boolean,
     modifier: Modifier = Modifier
 ) {
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(heightDp.dp)
-            .clip(RoundedCornerShape(8.dp))
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
     ) {
+        val sampleAspect = 16f / 9f
+        val availW = if (maxWidth.value.isFinite()) maxWidth else 280.dp
+        val fitH = (availW / sampleAspect).coerceAtMost(heightDp.dp)
+        val fitW = (fitH * sampleAspect).coerceAtMost(availW)
+        Canvas(
+            modifier = Modifier
+                .width(fitW)
+                .height(fitH)
+                .clip(RoundedCornerShape(8.dp))
+        ) {
         // Scenic sunset sky gradient
         drawRect(
             brush = Brush.verticalGradient(
@@ -905,6 +918,7 @@ private fun PreviewBigPictureBox(
                 close()
             }
             drawPath(tri, color = Color.White)
+        }
         }
     }
 }

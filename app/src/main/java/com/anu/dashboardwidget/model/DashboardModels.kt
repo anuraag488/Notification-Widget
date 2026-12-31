@@ -188,7 +188,7 @@ object DashboardDefaults {
     const val DEFAULT_NOTIF_PILL_CORNER_DP = 24
     const val DEFAULT_MEDIA_ICON_DP = 28
     const val DEFAULT_NOTIF_LARGE_ICON_DP = 40
-    const val DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP = 120
+    const val DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP = 160
     const val DEFAULT_BOTTOM_BAR_ICON_DP = 17
     const val DEFAULT_BOTTOM_BAR_CORNER_DP = 28
 
@@ -496,7 +496,7 @@ data class DashboardSettings(
         ),
         mediaControlIconSizeDp = mediaControlIconSizeDp.coerceIn(20, 44),
         notifLargeIconSizeDp = notifLargeIconSizeDp.coerceIn(24, 64),
-        notifBigPictureHeightDp = notifBigPictureHeightDp.coerceIn(64, 220),
+        notifBigPictureHeightDp = notifBigPictureHeightDp.coerceIn(80, 280),
         bottomBarIconSizeDp = bottomBarIconSizeDp.coerceIn(12, 34),
         bottomBarCornerRadiusDp = bottomBarCornerRadiusDp.coerceIn(
             DashboardDefaults.MIN_CARD_CORNER_DP,

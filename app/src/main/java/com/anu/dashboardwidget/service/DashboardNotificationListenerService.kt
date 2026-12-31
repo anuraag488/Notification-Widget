@@ -1184,7 +1184,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             return ParseOutcome.Ignore
         }
 
-        val largeIconBmp = if (willRenderOnWidget && !usingCustomContent && bigPictureBmp == null) {
+        val largeIconBmp = if (willRenderOnWidget && !usingCustomContent) {
             val mediaMeta = if (isMedia) mediaSessions[sbn.key]?.controller?.metadata else null
             NotificationContentExtractor.extractLargeIconBitmap(
                 context = applicationContext,

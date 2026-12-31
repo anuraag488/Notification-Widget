@@ -70,7 +70,7 @@ private fun Bundle.parcelableArrayCompat(key: String): Array<out Parcelable>? = 
 internal object NotificationContentExtractor {
     private const val MAX_PARSED_MESSAGES = 12
     private const val MAX_LARGE_ICON_PX = 96
-    private const val MAX_BIG_PICTURE_PX = 320
+    private const val MAX_BIG_PICTURE_PX = 400
     private const val MAX_ACTION_ICON_PX = 56
     private const val MAX_MEDIA_ACTION_ICON_PX = 64
 
