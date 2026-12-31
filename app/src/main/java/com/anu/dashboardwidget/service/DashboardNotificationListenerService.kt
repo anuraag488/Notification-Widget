@@ -702,7 +702,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             context = applicationContext,
             activeItems = historyItems,
             enabled = settings.notificationHistoryEnabled,
-            maxEntries = settings.notificationHistoryLimit,
+            retentionDays = settings.notificationHistoryRetentionDays,
             allActiveKeys = activeKeys,
             ruleMatchesByKey = ruleMatchesByKey,
             dismissedItems = ruleHandledHistory
@@ -895,7 +895,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 context = applicationContext,
                 activeItems = historyEligible,
                 enabled = settings.notificationHistoryEnabled,
-                maxEntries = settings.notificationHistoryLimit,
+                retentionDays = settings.notificationHistoryRetentionDays,
                 allActiveKeys = activeKeys,
                 ruleMatchesByKey = ruleMatchesByKey,
                 dismissedItems = ruleHandledHistory

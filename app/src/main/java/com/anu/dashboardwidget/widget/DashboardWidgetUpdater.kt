@@ -15,6 +15,7 @@ import com.anu.dashboardwidget.core.SerializedIoQueue
 import com.anu.dashboardwidget.core.SharedMainHandler
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
+import com.anu.dashboardwidget.data.NotificationHistoryStore
 import com.anu.dashboardwidget.data.NotificationRuleEngine
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.data.WeatherRepository
@@ -238,9 +239,12 @@ object DashboardWidgetUpdater {
             prev.showCustomContentViews != next.showCustomContentViews ||
             prev.notificationRulesEnabled != next.notificationRulesEnabled ||
             prev.notificationHistoryEnabled != next.notificationHistoryEnabled ||
-            prev.notificationHistoryLimit != next.notificationHistoryLimit
+            prev.notificationHistoryRetentionDays != next.notificationHistoryRetentionDays
 
         if (needsJobReschedule) schedulePeriodicRefresh(appCtx)
+        if (prev.notificationHistoryRetentionDays != next.notificationHistoryRetentionDays) {
+            NotificationHistoryStore.pruneOlderThanDays(appCtx, next.notificationHistoryRetentionDays)
+        }
         if (needsNotifResync) NotificationHub.refresh()
         if (needsWeatherForce) {
             refreshWeatherAndCalendarAsync(

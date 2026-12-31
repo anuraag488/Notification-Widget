@@ -25,11 +25,11 @@ import com.anu.dashboardwidget.model.*
 import kotlin.math.roundToInt
 
 private enum class SettingsTab(val label: String, val iconRes: Int) {
+    BEHAVIOR("Behavior", R.drawable.ic_tune),
     LAYOUT("Layout", R.drawable.ic_layout),
     TEXT("Text", R.drawable.ic_typography),
     COLORS("Colors", R.drawable.ic_palette),
-    ICONS("Icons", R.drawable.ic_shapes),
-    BEHAVIOR("Behavior", R.drawable.ic_tune)
+    ICONS("Icons", R.drawable.ic_shapes)
 }
 
 private enum class ColorGroup(val title: String, val iconRes: Int) {
@@ -217,7 +217,7 @@ fun WidgetSettingsTabContent(
     onExportBackup: (() -> Unit)? = null,
     onRestoreBackup: (() -> Unit)? = null
 ) {
-    var activeTab by rememberSaveable { mutableStateOf(SettingsTab.LAYOUT) }
+    var activeTab by rememberSaveable { mutableStateOf(SettingsTab.BEHAVIOR) }
     var activeColorDialog by remember { mutableStateOf<ColorTarget?>(null) }
     var pendingReset by remember { mutableStateOf<ResetAction?>(null) }
 
@@ -594,17 +594,49 @@ private fun BehaviorPage(
         }
     }
 
-    if (onOpenRules != null) {
-        SettingsCard("App Filtering & Exclusions", "Hide apps, filter by keyword/category, or set quiet hours", R.drawable.ic_rule) {
-            FilledTonalButton(onClick = onOpenRules, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                Icon(painterResource(R.drawable.ic_rule), null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
-                Text("Open Notification Rules", fontWeight = FontWeight.SemiBold)
+    SettingsCard("Notification Rules", "Hide apps, filter by keyword/category, pin alerts & run auto-actions", R.drawable.ic_rule) {
+        Column(Modifier.fillMaxWidth()) {
+            SwitchRow(
+                "Enable Notification Rules",
+                settings.notificationRulesEnabled,
+                if (settings.notificationRulesEnabled) "Active rules run on incoming notifications" else "All rules paused — notifications appear normally"
+            ) { onUpdate { copy(notificationRulesEnabled = it) } }
+            if (onOpenRules != null) {
+                RowDivider()
+                Spacer(Modifier.height(4.dp))
+                FilledTonalButton(onClick = onOpenRules, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Icon(painterResource(R.drawable.ic_rule), null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
+                    Text("Manage Notification Rules", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+
+    SettingsCard("Notification History", "Local archive of received and dismissed notifications", R.drawable.ic_history) {
+        Column(Modifier.fillMaxWidth()) {
+            SwitchRow(
+                "Record Notification History",
+                settings.notificationHistoryEnabled,
+                if (settings.notificationHistoryEnabled) "Keeping entries for ${Def.formatRetentionDays(settings.notificationHistoryRetentionDays)}" else "Paused — new notifications won't be logged"
+            ) { onUpdate { copy(notificationHistoryEnabled = it) } }
+            AnimatedVisibility(settings.notificationHistoryEnabled) {
+                Column(Modifier.fillMaxWidth()) {
+                    RowDivider()
+                    StepperRow(
+                        "Retention limit",
+                        Def.formatRetentionDays(settings.notificationHistoryRetentionDays),
+                        settings.notificationHistoryRetentionDays > Def.MIN_HISTORY_RETENTION_DAYS,
+                        settings.notificationHistoryRetentionDays < Def.MAX_HISTORY_RETENTION_DAYS,
+                        { onUpdate { copy(notificationHistoryRetentionDays = Def.stepRetentionDays(notificationHistoryRetentionDays, -1)) } },
+                        { onUpdate { copy(notificationHistoryRetentionDays = Def.stepRetentionDays(notificationHistoryRetentionDays, +1)) } }
+                    )
+                }
             }
         }
     }
 
     if (onExportBackup != null && onRestoreBackup != null) {
-        SettingsCard("Backup & Restore", "Save or restore settings, colors, rules & history as JSON", R.drawable.ic_backup) {
+        SettingsCard("Backup & Restore", "Save or restore widget settings, colors, typography & rules as JSON", R.drawable.ic_backup) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onExportBackup, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
                     Icon(painterResource(R.drawable.ic_backup), null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Backup", maxLines = 1, softWrap = false)

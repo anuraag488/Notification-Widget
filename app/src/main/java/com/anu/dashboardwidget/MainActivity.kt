@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
         AppCoroutineScopes.io.launch {
             val result = BackupManager.exportToUri(appCtx, uri)
             val msg = result.fold(
-                onSuccess = { s -> "Backup saved (${s.rulesCount} rules, ${s.historyCount} history)" },
+                onSuccess = { s -> "Backup saved (${s.rulesCount} rules)" },
                 onFailure = { err -> "Backup failed: ${err.message ?: "unknown error"}" }
             )
             withContext(Dispatchers.Main) {
@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
         AppCoroutineScopes.io.launch {
             val result = BackupManager.restoreFromUri(appCtx, uri)
             val msg = result.fold(
-                onSuccess = { s -> "Restored settings, ${s.rulesCount} rules & ${s.historyCount} history" },
+                onSuccess = { s -> "Restored settings & ${s.rulesCount} rules" },
                 onFailure = { err -> "Restore failed: ${err.message ?: "invalid backup file"}" }
             )
             withContext(Dispatchers.Main) {
@@ -297,11 +297,6 @@ class MainActivity : ComponentActivity() {
                             TAB_RULES -> RulesTabContent(
                                 rules = rules,
                                 rulesEnabled = settings.notificationRulesEnabled,
-                                onToggleRulesEnabled = { enabled ->
-                                    applySettingsUpdate(debounceWidgetRedraw = false) {
-                                        copy(notificationRulesEnabled = enabled)
-                                    }
-                                },
                                 installedApps = installedApps,
                                 activeNotifications = rawNotifications,
                                 seedRule = ruleSeedFromHistory,
@@ -332,18 +327,6 @@ class MainActivity : ComponentActivity() {
                                 entries = historyEntries,
                                 snoozed = snoozedEntries,
                                 historyEnabled = settings.notificationHistoryEnabled,
-                                historyLimit = settings.notificationHistoryLimit,
-                                onToggleHistoryEnabled = { enabled ->
-                                    applySettingsUpdate(debounceWidgetRedraw = false) {
-                                        copy(notificationHistoryEnabled = enabled)
-                                    }
-                                },
-                                onChangeHistoryLimit = { limit ->
-                                    applySettingsUpdate(debounceWidgetRedraw = false) {
-                                        copy(notificationHistoryLimit = limit)
-                                    }
-                                    NotificationHistoryStore.trimToLimit(applicationContext, limit)
-                                },
                                 onCreateRuleFromEntry = { entry ->
                                     ruleSeedFromHistory = NotificationRule(
                                         id = UUID.randomUUID().toString(),

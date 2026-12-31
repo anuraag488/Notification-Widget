@@ -28,6 +28,7 @@ object NotificationHistoryStore {
     private const val TAG = "NotificationHistory"
     private const val FILE_NAME = "notification_history.json"
     private const val TEMP_NAME = "notification_history.json.tmp"
+    private const val DAY_MILLIS = 24L * 60L * 60L * 1000L
 
     private val lock = Any()
     @Volatile
@@ -53,17 +54,26 @@ object NotificationHistoryStore {
         synchronized(lock) {
             if (loaded) return
             val file = File(appCtx.filesDir, FILE_NAME)
-            val parsed = if (file.exists() && file.length() <= 8L * 1024L * 1024L) {
+            val retentionDays = SettingsStore.ensureLoaded(appCtx).settings.notificationHistoryRetentionDays
+                .coerceIn(DashboardDefaults.MIN_HISTORY_RETENTION_DAYS, DashboardDefaults.MAX_HISTORY_RETENTION_DAYS)
+            val cutoffMs = System.currentTimeMillis() - retentionDays.toLong() * DAY_MILLIS
+            val rawParsed = if (file.exists() && file.length() <= 8L * 1024L * 1024L) {
                 runCatching {
                     AppJson.decodeFromString<List<NotificationHistoryEntry>>(file.readText(Charsets.UTF_8))
                         .filter { it.packageName.isNotBlank() }
-                        .sortedByDescending { it.postTime }
                 }.getOrDefault(emptyList())
             } else {
                 emptyList()
             }
+            val parsed = rawParsed
+                .filter { it.postTime >= cutoffMs }
+                .sortedByDescending { it.postTime }
+                .take(DashboardDefaults.MAX_HISTORY_HARD_CAP)
             _entries.value = parsed
             loaded = true
+            if (parsed.size != rawParsed.size) {
+                diskWriter.enqueue(appCtx to parsed)
+            }
         }
     }
 
@@ -71,7 +81,7 @@ object NotificationHistoryStore {
         context: Context,
         activeItems: List<ActiveNotificationItem>,
         enabled: Boolean,
-        maxEntries: Int = DashboardDefaults.DEFAULT_HISTORY_LIMIT,
+        retentionDays: Int = DashboardDefaults.DEFAULT_HISTORY_RETENTION_DAYS,
         allActiveKeys: Set<String> = activeItems.mapTo(HashSet()) { it.key },
         ruleMatchesByKey: Map<String, Pair<String, String>> = emptyMap(),
         dismissedItems: List<ActiveNotificationItem> = emptyList()
@@ -79,8 +89,12 @@ object NotificationHistoryStore {
         if (!enabled) return
         val appCtx = context.applicationContext
         ensureLoaded(appCtx)
-        val clamped = maxEntries.coerceIn(DashboardDefaults.MIN_HISTORY_LIMIT, DashboardDefaults.MAX_HISTORY_LIMIT)
+        val clampedDays = retentionDays.coerceIn(
+            DashboardDefaults.MIN_HISTORY_RETENTION_DAYS,
+            DashboardDefaults.MAX_HISTORY_RETENTION_DAYS
+        )
         val nowMs = System.currentTimeMillis()
+        val cutoffMs = nowMs - clampedDays.toLong() * DAY_MILLIS
 
         synchronized(lock) {
             val current = _entries.value.toMutableList()
@@ -103,6 +117,7 @@ object NotificationHistoryStore {
             }
 
             fun upsert(item: ActiveNotificationItem, markDismissed: Boolean) {
+                if (item.postTime < cutoffMs) return
                 if (item.isMedia || item.progress != null || item.category == Notification.CATEGORY_PROGRESS) return
                 val cleanTitle = item.title.trim()
                 val cleanText = item.text.trim()
@@ -151,10 +166,15 @@ object NotificationHistoryStore {
 
             activeItems.forEach { upsert(it, false) }
             dismissedItems.forEach { upsert(it, true) }
-            if (current.size > clamped) changed = true
+            val retained = current.filter { it.postTime >= cutoffMs }
+            if (retained.size != current.size || retained.size > DashboardDefaults.MAX_HISTORY_HARD_CAP) {
+                changed = true
+            }
 
             if (changed) {
-                val sorted = current.sortedByDescending { it.postTime }.take(clamped)
+                val sorted = retained
+                    .sortedByDescending { it.postTime }
+                    .take(DashboardDefaults.MAX_HISTORY_HARD_CAP)
                 _entries.value = sorted
                 diskWriter.enqueue(appCtx to sorted, debounceMs = 1_200L)
             }
@@ -173,16 +193,20 @@ object NotificationHistoryStore {
         }
     }
 
-    fun trimToLimit(context: Context, maxEntries: Int) {
+    fun pruneOlderThanDays(context: Context, retentionDays: Int) {
         val appCtx = context.applicationContext
         ensureLoaded(appCtx)
-        val clamped = maxEntries.coerceIn(DashboardDefaults.MIN_HISTORY_LIMIT, DashboardDefaults.MAX_HISTORY_LIMIT)
+        val clampedDays = retentionDays.coerceIn(
+            DashboardDefaults.MIN_HISTORY_RETENTION_DAYS,
+            DashboardDefaults.MAX_HISTORY_RETENTION_DAYS
+        )
+        val cutoffMs = System.currentTimeMillis() - clampedDays.toLong() * DAY_MILLIS
         synchronized(lock) {
             val current = _entries.value
-            if (current.size > clamped) {
-                val trimmed = current.take(clamped)
-                _entries.value = trimmed
-                diskWriter.enqueue(appCtx to trimmed)
+            val pruned = current.filter { it.postTime >= cutoffMs }
+            if (pruned.size != current.size) {
+                _entries.value = pruned
+                diskWriter.enqueue(appCtx to pruned)
             }
         }
     }
@@ -193,20 +217,6 @@ object NotificationHistoryStore {
             loaded = true
             _entries.value = emptyList()
             diskWriter.enqueue(appCtx to emptyList())
-        }
-    }
-
-    fun replaceAll(context: Context, entries: List<NotificationHistoryEntry>) {
-        val appCtx = context.applicationContext
-        val clean = entries
-            .filter { it.packageName.isNotBlank() }
-            .distinctBy { it.id }
-            .sortedByDescending { it.postTime }
-            .take(DashboardDefaults.MAX_HISTORY_LIMIT)
-        synchronized(lock) {
-            loaded = true
-            _entries.value = clean
-            diskWriter.enqueue(appCtx to clean, debounceMs = 0L)
         }
     }
 }

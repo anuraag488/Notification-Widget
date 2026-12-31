@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import com.anu.dashboardwidget.model.DashboardPersistedState
 import com.anu.dashboardwidget.model.DashboardSettings
-import com.anu.dashboardwidget.model.NotificationHistoryEntry
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.service.NotificationHub
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
@@ -25,13 +24,11 @@ data class DashboardBackupPayload(
     val version: Int = 1,
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val settings: DashboardSettings = DashboardSettings(),
-    val notificationRules: List<NotificationRule> = emptyList(),
-    val historyEntries: List<NotificationHistoryEntry> = emptyList()
+    val notificationRules: List<NotificationRule> = emptyList()
 )
 
 data class BackupSummary(
-    val rulesCount: Int,
-    val historyCount: Int
+    val rulesCount: Int
 )
 
 object BackupManager {
@@ -54,14 +51,11 @@ object BackupManager {
         val result = runCatching {
             val appCtx = context.applicationContext
             val persisted = SettingsStore.ensureLoaded(appCtx)
-            NotificationHistoryStore.ensureLoaded(appCtx)
-            val history = NotificationHistoryStore.entries.value
             val payload = DashboardBackupPayload(
                 version = 1,
                 exportedAtMillis = System.currentTimeMillis(),
                 settings = persisted.settings.sanitized(),
-                notificationRules = persisted.notificationRules,
-                historyEntries = history
+                notificationRules = persisted.notificationRules
             )
             val bytes = backupJson.encodeToString(payload).toByteArray(Charsets.UTF_8)
             val out = appCtx.contentResolver.openOutputStream(uri, "wt")
@@ -71,8 +65,7 @@ object BackupManager {
                 it.flush()
             }
             BackupSummary(
-                rulesCount = payload.notificationRules.size,
-                historyCount = payload.historyEntries.size
+                rulesCount = payload.notificationRules.size
             )
         }
         result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
@@ -105,15 +98,13 @@ object BackupManager {
                 notificationRules = payload.notificationRules
             )
             SettingsStore.replaceAll(appCtx, restoredState)
-            NotificationHistoryStore.replaceAll(appCtx, payload.historyEntries)
 
             NotificationHub.refresh()
             DashboardWidgetUpdater.schedulePeriodicRefresh(appCtx)
             DashboardWidgetUpdater.updateAllWidgets(appCtx, notifyListDataChanged = true)
 
             BackupSummary(
-                rulesCount = restoredState.notificationRules.size,
-                historyCount = NotificationHistoryStore.entries.value.size
+                rulesCount = restoredState.notificationRules.size
             )
         }
         result.exceptionOrNull()?.let { if (it is CancellationException) throw it }

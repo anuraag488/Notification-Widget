@@ -123,9 +123,11 @@ object DashboardDefaults {
     const val MIN_SNOOZE_MINUTES = 5
     const val MAX_SNOOZE_MINUTES = 240
     const val DEFAULT_SNOOZE_MINUTES = 15
-    const val MIN_HISTORY_LIMIT = 20
-    const val MAX_HISTORY_LIMIT = 500
-    const val DEFAULT_HISTORY_LIMIT = 150
+    const val MIN_HISTORY_RETENTION_DAYS = 1
+    const val MAX_HISTORY_RETENTION_DAYS = 90
+    const val DEFAULT_HISTORY_RETENTION_DAYS = 7
+    const val MAX_HISTORY_HARD_CAP = 2000
+    val HISTORY_RETENTION_DAY_STEPS: List<Int> = listOf(1, 2, 3, 4, 5, 6, 7, 14, 21, 30, 60, 90)
     const val MIN_CARD_CORNER_DP = 0
     const val MAX_CARD_CORNER_DP = 28
     const val DEFAULT_CARD_CORNER_DP = 12
@@ -215,6 +217,18 @@ object DashboardDefaults {
         minutes >= 60 && minutes % 60 == 0 -> "${minutes / 60}h"
         minutes >= 60 -> "${minutes / 60}h ${minutes % 60}m"
         else -> "${minutes}m"
+    }
+
+    fun formatRetentionDays(days: Int): String =
+        if (days == 1) "1 day" else "$days days"
+
+    fun stepRetentionDays(current: Int, direction: Int): Int {
+        val steps = HISTORY_RETENTION_DAY_STEPS
+        return if (direction > 0) {
+            steps.firstOrNull { it > current } ?: MAX_HISTORY_RETENTION_DAYS
+        } else {
+            steps.lastOrNull { it < current } ?: MIN_HISTORY_RETENTION_DAYS
+        }
     }
 
     fun formatMinuteOfDay(minuteOfDay: Int): String {
@@ -351,7 +365,7 @@ data class DashboardSettings(
     val defaultSnoozeMinutes: Int = DashboardDefaults.DEFAULT_SNOOZE_MINUTES,
     val notificationRulesEnabled: Boolean = true,
     val notificationHistoryEnabled: Boolean = true,
-    val notificationHistoryLimit: Int = DashboardDefaults.DEFAULT_HISTORY_LIMIT,
+    val notificationHistoryRetentionDays: Int = DashboardDefaults.DEFAULT_HISTORY_RETENTION_DAYS,
     val themeMode: WidgetThemeMode = WidgetThemeMode.SYSTEM,
     val accentOption: WidgetAccentOption = WidgetAccentOption.COBALT,
     val pinWeatherCalendarToTop: Boolean = false,
@@ -444,9 +458,9 @@ data class DashboardSettings(
             DashboardDefaults.MIN_SNOOZE_MINUTES,
             DashboardDefaults.MAX_SNOOZE_MINUTES
         ),
-        notificationHistoryLimit = notificationHistoryLimit.coerceIn(
-            DashboardDefaults.MIN_HISTORY_LIMIT,
-            DashboardDefaults.MAX_HISTORY_LIMIT
+        notificationHistoryRetentionDays = notificationHistoryRetentionDays.coerceIn(
+            DashboardDefaults.MIN_HISTORY_RETENTION_DAYS,
+            DashboardDefaults.MAX_HISTORY_RETENTION_DAYS
         ),
         backgroundOpacityPercent = backgroundOpacityPercent.coerceIn(0, 100),
         cardOpacityPercent = cardOpacityPercent.coerceIn(0, 100),

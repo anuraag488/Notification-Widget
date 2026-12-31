@@ -67,8 +67,7 @@ import java.util.UUID
 @Composable
 fun RulesTabContent(
     rules: List<NotificationRule>,
-    rulesEnabled: Boolean,
-    onToggleRulesEnabled: (Boolean) -> Unit,
+    rulesEnabled: Boolean = true,
     installedApps: List<InstalledAppEntry>,
     activeNotifications: List<ActiveNotificationItem>,
     seedRule: NotificationRule?,
@@ -85,48 +84,13 @@ fun RulesTabContent(
         }
     }
 
-    val enabledRuleCount = remember(rules) { rules.count { it.enabled } }
-
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                    .clickable { onToggleRulesEnabled(!rulesEnabled) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+        if (rules.isEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        text = "Enable Notification Rules",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = when {
-                            !rulesEnabled -> "All rules paused — notifications appear normally"
-                            rules.isEmpty() -> "Ready to run rules as soon as you create one"
-                            else -> "$enabledRuleCount of ${rules.size} rule${if (rules.size == 1) "" else "s"} active"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(checked = rulesEnabled, onCheckedChange = onToggleRulesEnabled)
-            }
-
-            if (rules.isEmpty()) {
-                Column(
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(32.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
                 Icon(
                     painterResource(R.drawable.ic_rule),
                     contentDescription = null,
@@ -169,11 +133,25 @@ fun RulesTabContent(
                     }
                 }
             }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (!rulesEnabled) {
+                    item(key = "__rules_paused__") {
+                        Text(
+                            text = "Notification rules are paused — enable them in Widget → Behavior.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
                 items(rules, key = { it.id }) { rule ->
                     Row(
                         modifier = Modifier
@@ -242,12 +220,9 @@ fun RulesTabContent(
                         }
                     }
                 }
-                    item { Spacer(modifier = Modifier.height(72.dp)) }
-                }
+                item { Spacer(modifier = Modifier.height(72.dp)) }
             }
-        }
 
-        if (rules.isNotEmpty()) {
             FloatingActionButton(
                 onClick = { editingRule = NotificationRule(id = UUID.randomUUID().toString(), name = "") },
                 containerColor = MaterialTheme.colorScheme.primary,
