@@ -131,7 +131,7 @@ object NotificationHub {
     fun widgetNotificationBatch(context: Context): WidgetNotificationBatch {
         val persisted = SettingsStore.ensureLoaded(context)
         val settings = persisted.settings
-        val rules = persisted.notificationRules
+        val rules = if (settings.notificationRulesEnabled) persisted.notificationRules else emptyList()
         val raw = _notifications.value
         val nowMs = System.currentTimeMillis()
         val hasTimedRule = rules.any { it.enabled && it.timeWindowEnabled }

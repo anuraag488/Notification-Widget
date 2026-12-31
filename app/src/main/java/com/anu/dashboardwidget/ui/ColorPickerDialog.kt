@@ -29,6 +29,7 @@ internal fun DualThemeColorDialog(
     darkColorArgb: Int?,
     lightColorArgb: Int?,
     presets: List<Int>,
+    recentColors: List<Int> = emptyList(),
     darkFallbackArgb: Int = 0xFFF8FAFC.toInt(),
     lightFallbackArgb: Int = 0xFF0F172A.toInt(),
     onSave: (darkColor: Int?, lightColor: Int?) -> Unit,
@@ -61,7 +62,7 @@ internal fun DualThemeColorDialog(
                     ThemeSlotCard("Dark", draftDark, darkFallbackArgb, !editingLight, { editingLight = false }, { draftDark = null }, Modifier.weight(1f))
                     ThemeSlotCard("Light", draftLight, lightFallbackArgb, editingLight, { editingLight = true }, { draftLight = null }, Modifier.weight(1f))
                 }
-                HsvColorPicker("$title:$editingLight", activeColor, activeFallback, presets, setActive)
+                HsvColorPicker("$title:$editingLight", activeColor, activeFallback, presets, recentColors, setActive)
                 if (activeColor != (if (editingLight) draftDark else draftLight)) {
                     FilledTonalButton(
                         onClick = { if (editingLight) draftDark = draftLight else draftLight = draftDark },
@@ -146,6 +147,7 @@ private fun HsvColorPicker(
     selectedArgb: Int?,
     fallbackArgb: Int,
     presets: List<Int>,
+    recentColors: List<Int>,
     onSelected: (Int?) -> Unit
 ) {
     val latestOnSelected by rememberUpdatedState(onSelected)
@@ -200,24 +202,44 @@ private fun HsvColorPicker(
             drawCircle(Color.White, 8.5.dp.toPx(), c, style = Stroke(2.5.dp.toPx()))
         }
 
-        Row(Modifier.fillMaxWidth().height(32.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val isAuto = selectedArgb == null
-            Box(
-                Modifier.height(28.dp).clip(RoundedCornerShape(999.dp)).background(if (isAuto) cs.primaryContainer else cs.surface)
-                    .border(if (isAuto) 1.5.dp else 1.dp, if (isAuto) cs.primary else cs.outline.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
-                    .clickable { applyExternal(null) }.padding(horizontal = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("Auto", style = MaterialTheme.typography.labelSmall, fontWeight = if (isAuto) FontWeight.Bold else FontWeight.Medium, color = if (isAuto) cs.onPrimaryContainer else cs.onSurfaceVariant)
+        if (recentColors.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Recent", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().height(32.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    recentColors.forEach { argb ->
+                        val sel = selectedArgb == argb
+                        Box(
+                            Modifier.size(28.dp).clip(CircleShape)
+                                .border(if (sel) 2.dp else 0.dp, if (sel) cs.primary else Color.Transparent, CircleShape).padding(2.dp)
+                                .clip(CircleShape).background(Color(argb)).border(1.dp, cs.outline.copy(alpha = 0.7f), CircleShape)
+                                .clickable { applyExternal(argb) }
+                        )
+                    }
+                }
             }
-            presets.forEach { argb ->
-                val sel = selectedArgb == argb
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("Presets", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth().height(32.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val isAuto = selectedArgb == null
                 Box(
-                    Modifier.size(28.dp).clip(CircleShape)
-                        .border(if (sel) 2.dp else 0.dp, if (sel) cs.primary else Color.Transparent, CircleShape).padding(2.dp)
-                        .clip(CircleShape).background(Color(argb)).border(1.dp, cs.outline.copy(alpha = 0.7f), CircleShape)
-                        .clickable { applyExternal(argb) }
-                )
+                    Modifier.height(28.dp).clip(RoundedCornerShape(999.dp)).background(if (isAuto) cs.primaryContainer else cs.surface)
+                        .border(if (isAuto) 1.5.dp else 1.dp, if (isAuto) cs.primary else cs.outline.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+                        .clickable { applyExternal(null) }.padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Auto", style = MaterialTheme.typography.labelSmall, fontWeight = if (isAuto) FontWeight.Bold else FontWeight.Medium, color = if (isAuto) cs.onPrimaryContainer else cs.onSurfaceVariant)
+                }
+                presets.forEach { argb ->
+                    val sel = selectedArgb == argb
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape)
+                            .border(if (sel) 2.dp else 0.dp, if (sel) cs.primary else Color.Transparent, CircleShape).padding(2.dp)
+                            .clip(CircleShape).background(Color(argb)).border(1.dp, cs.outline.copy(alpha = 0.7f), CircleShape)
+                            .clickable { applyExternal(argb) }
+                    )
+                }
             }
         }
 

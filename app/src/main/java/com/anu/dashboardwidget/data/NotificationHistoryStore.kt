@@ -173,6 +173,20 @@ object NotificationHistoryStore {
         }
     }
 
+    fun trimToLimit(context: Context, maxEntries: Int) {
+        val appCtx = context.applicationContext
+        ensureLoaded(appCtx)
+        val clamped = maxEntries.coerceIn(DashboardDefaults.MIN_HISTORY_LIMIT, DashboardDefaults.MAX_HISTORY_LIMIT)
+        synchronized(lock) {
+            val current = _entries.value
+            if (current.size > clamped) {
+                val trimmed = current.take(clamped)
+                _entries.value = trimmed
+                diskWriter.enqueue(appCtx to trimmed)
+            }
+        }
+    }
+
     fun clearAll(context: Context) {
         val appCtx = context.applicationContext
         synchronized(lock) {

@@ -230,11 +230,13 @@ object DashboardWidgetUpdater {
         val needsJobReschedule = prev.showWeatherSection != next.showWeatherSection ||
             prev.showCalendarSection != next.showCalendarSection ||
             prev.showNotificationsSection != next.showNotificationsSection ||
+            prev.notificationRulesEnabled != next.notificationRulesEnabled ||
             prev.weatherUpdateIntervalMinutes != next.weatherUpdateIntervalMinutes
         val needsNotifResync = prev.hideOngoingNotifications != next.hideOngoingNotifications ||
             prev.showNotificationsSection != next.showNotificationsSection ||
             prev.showNotificationActionIcons != next.showNotificationActionIcons ||
             prev.showCustomContentViews != next.showCustomContentViews ||
+            prev.notificationRulesEnabled != next.notificationRulesEnabled ||
             prev.notificationHistoryEnabled != next.notificationHistoryEnabled ||
             prev.notificationHistoryLimit != next.notificationHistoryLimit
 
@@ -507,7 +509,7 @@ object DashboardWidgetUpdater {
         val appCtx = context.applicationContext
         val scheduler = appCtx.getSystemService(JobScheduler::class.java) ?: return
         val persisted = SettingsStore.ensureLoaded(appCtx)
-        if (!hasActiveWidgets(appCtx) || !persisted.settings.showNotificationsSection) {
+        if (!hasActiveWidgets(appCtx) || !persisted.settings.showNotificationsSection || !persisted.settings.notificationRulesEnabled) {
             cancelRuleWindowJob(appCtx)
             return
         }

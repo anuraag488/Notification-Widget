@@ -3,6 +3,7 @@ package com.anu.dashboardwidget.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.text.format.DateFormat
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +33,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,6 +59,7 @@ import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.NotificationRuleEngine
 import com.anu.dashboardwidget.data.NotificationSnoozeStore
+import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.NotificationHistoryEntry
 import com.anu.dashboardwidget.model.SnoozedNotificationEntry
 
@@ -71,6 +75,9 @@ fun HistoryTabContent(
     entries: List<NotificationHistoryEntry>,
     snoozed: List<SnoozedNotificationEntry>,
     historyEnabled: Boolean,
+    historyLimit: Int,
+    onToggleHistoryEnabled: (Boolean) -> Unit,
+    onChangeHistoryLimit: (Int) -> Unit,
     onCreateRuleFromEntry: (NotificationHistoryEntry) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onClearAllHistory: () -> Unit,
@@ -127,6 +134,59 @@ fun HistoryTabContent(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onToggleHistoryEnabled(!historyEnabled) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = "Record Notification History",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (historyEnabled) "Saving up to $historyLimit recent notifications" else "Paused — new notifications won't be logged",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = historyEnabled, onCheckedChange = onToggleHistoryEnabled)
+            }
+            AnimatedVisibility(visible = historyEnabled) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    StepperSettingRow(
+                        title = "Retention limit",
+                        valueLabel = "$historyLimit",
+                        onDecrement = {
+                            onChangeHistoryLimit(
+                                (historyLimit - 25).coerceAtLeast(DashboardDefaults.MIN_HISTORY_LIMIT)
+                            )
+                        },
+                        onIncrement = {
+                            onChangeHistoryLimit(
+                                (historyLimit + 25).coerceAtMost(DashboardDefaults.MAX_HISTORY_LIMIT)
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
             verticalAlignment = Alignment.CenterVertically,

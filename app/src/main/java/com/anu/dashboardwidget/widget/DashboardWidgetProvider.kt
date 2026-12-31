@@ -489,117 +489,128 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val templatePi = PendingIntent.getBroadcast(context, 900 + appWidgetId, templateIntent, templateFlags)
             views.setPendingIntentTemplate(R.id.widget_notifications_list, templatePi)
 
-            // Centered Non-Full-Width Bottom Bar (configurable corner radius, spacing & native Light/Dark colors)
-            val bbTopPx = (settings.bottomBarTopSpacingDp * density).roundToInt()
-            views.setViewPadding(R.id.widget_bottom_bar_wrapper, 0, bbTopPx, 0, 0)
-            val bbIconGapPx = (settings.bottomBarIconSpacingDp * density).roundToInt()
+            // Centered Non-Full-Width Bottom Bar (configurable visibility, items, corner radius, spacing & Light/Dark colors)
+            val showCount = settings.showBottomBar && settings.showNotificationsSection && settings.showBottomBarCount
+            val showClearAll = settings.showBottomBar && settings.showNotificationsSection && settings.showBottomBarClearAll
+            val showHistory = settings.showBottomBar && settings.showBottomBarHistory
+            val showSettings = settings.showBottomBar && settings.showBottomBarSettings
+            val showRefresh = settings.showBottomBar && settings.showBottomBarRefresh
+            val showAnyBottomBarItem = showCount || showClearAll || showHistory || showSettings || showRefresh
 
-            val lPillBg = settings.lightColors.bottomBarBgColorArgb ?: 0xFFFFFFFF.toInt()
-            val dPillBg = settings.darkColors.bottomBarBgColorArgb
-                ?: if (mode == WidgetThemeMode.AMOLED) 0xFF11141C.toInt() else 0xFF1E2534.toInt()
-            views.setImageViewResource(R.id.widget_bottom_bar_bg, WidgetCardDrawables.bottomBarSolid(settings.bottomBarCornerRadiusDp))
-            WidgetThemeColor.setColorFilter(views, R.id.widget_bottom_bar_bg, mode, isLight, lPillBg, dPillBg)
-            views.setInt(R.id.widget_bottom_bar_bg, "setImageAlpha", WidgetCardDrawables.cardAlpha(settings))
-
-            views.setImageViewResource(R.id.widget_bottom_bar_border, WidgetCardDrawables.bottomBarBorder(settings.bottomBarCornerRadiusDp))
-            WidgetThemeColor.setColorFilter(views, R.id.widget_bottom_bar_border, mode, isLight, 0xFF0F172A.toInt(), Color.WHITE)
-            views.setInt(R.id.widget_bottom_bar_border, "setImageAlpha", 0x33)
-
-            val bbIconBoxDp = (settings.bottomBarIconSizeDp + 10).coerceIn(22, 48).toFloat()
-            val bbTextSp = settings.bottomBarTextSp.toFloat()
-
-            val batch = if (settings.showNotificationsSection) {
-                NotificationHub.widgetNotificationBatch(context)
+            if (!showAnyBottomBarItem) {
+                views.setViewVisibility(R.id.widget_bottom_bar_wrapper, View.GONE)
             } else {
-                NotificationHub.WidgetNotificationBatch(emptyList(), 0, 0, false)
-            }
+                views.setViewVisibility(R.id.widget_bottom_bar_wrapper, View.VISIBLE)
+                val bbTopPx = (settings.bottomBarTopSpacingDp * density).roundToInt()
+                views.setViewPadding(R.id.widget_bottom_bar_wrapper, 0, bbTopPx, 0, 0)
+                val bbIconGapPx = (settings.bottomBarIconSpacingDp * density).roundToInt()
 
-            if (settings.showNotificationsSection) {
-                views.setViewVisibility(R.id.widget_bb_count, View.VISIBLE)
-                views.setViewVisibility(R.id.widget_bb_gap_count, if (bbIconGapPx > 0) View.VISIBLE else View.GONE)
-                views.setViewPadding(R.id.widget_bb_gap_count, bbIconGapPx, 0, 0, 0)
-                views.setViewVisibility(R.id.widget_bb_clear_all, View.VISIBLE)
-                views.setViewVisibility(R.id.widget_bb_gap_clear, if (bbIconGapPx > 0) View.VISIBLE else View.GONE)
-                views.setViewPadding(R.id.widget_bb_gap_clear, bbIconGapPx, 0, 0, 0)
-                // Count text has NO background and is red
-                WidgetTextStyler.setText(views, R.id.widget_bb_count, "${batch.totalCount}", settings.widgetFontFamily, settings.bottomBarCountStyle)
-                WidgetThemeColor.setTextColor(views, R.id.widget_bb_count, mode, isLight, lRedAccent, dRedAccent)
-                WidgetScaleHelper.setTextSp(views, R.id.widget_bb_count, bbTextSp)
+                val lPillBg = settings.lightColors.bottomBarBgColorArgb ?: 0xFFFFFFFF.toInt()
+                val dPillBg = settings.darkColors.bottomBarBgColorArgb
+                    ?: if (mode == WidgetThemeMode.AMOLED) 0xFF11141C.toInt() else 0xFF1E2534.toInt()
+                views.setImageViewResource(R.id.widget_bottom_bar_bg, WidgetCardDrawables.bottomBarSolid(settings.bottomBarCornerRadiusDp))
+                WidgetThemeColor.setColorFilter(views, R.id.widget_bottom_bar_bg, mode, isLight, lPillBg, dPillBg)
+                views.setInt(R.id.widget_bottom_bar_bg, "setImageAlpha", WidgetCardDrawables.cardAlpha(settings))
 
-                // Clear all button is red (slightly dimmed when nothing is clearable)
-                WidgetThemeColor.setColorFilter(views, R.id.widget_bb_clear_all, mode, isLight, lRedAccent, dRedAccent)
-                views.setInt(R.id.widget_bb_clear_all, "setImageAlpha", if (batch.hasClearable) 255 else 110)
-            } else {
-                views.setViewVisibility(R.id.widget_bb_count, View.GONE)
-                views.setViewVisibility(R.id.widget_bb_gap_count, View.GONE)
-                views.setViewVisibility(R.id.widget_bb_clear_all, View.GONE)
-                views.setViewVisibility(R.id.widget_bb_gap_clear, View.GONE)
-            }
+                views.setImageViewResource(R.id.widget_bottom_bar_border, WidgetCardDrawables.bottomBarBorder(settings.bottomBarCornerRadiusDp))
+                WidgetThemeColor.setColorFilter(views, R.id.widget_bottom_bar_border, mode, isLight, 0xFF0F172A.toInt(), Color.WHITE)
+                views.setInt(R.id.widget_bottom_bar_border, "setImageAlpha", 0x33)
 
-            views.setViewVisibility(R.id.widget_bb_gap_history, if (bbIconGapPx > 0) View.VISIBLE else View.GONE)
-            views.setViewPadding(R.id.widget_bb_gap_history, bbIconGapPx, 0, 0, 0)
+                val bbIconBoxDp = (settings.bottomBarIconSizeDp + 10).coerceIn(22, 48).toFloat()
+                val bbTextSp = settings.bottomBarTextSp.toFloat()
 
-            WidgetThemeColor.setColorFilter(views, R.id.widget_bb_history, mode, isLight, lBarColor, dBarColor)
-            WidgetThemeColor.setColorFilter(views, R.id.widget_bb_settings, mode, isLight, lBarColor, dBarColor)
+                val batch = if (showCount || showClearAll) {
+                    NotificationHub.widgetNotificationBatch(context)
+                } else {
+                    NotificationHub.WidgetNotificationBatch(emptyList(), 0, 0, false)
+                }
 
-            val showBottomRefresh = !settings.showWeatherSection && !settings.showCalendarSection
-            views.setViewVisibility(R.id.widget_bb_gap_refresh, if (showBottomRefresh && bbIconGapPx > 0) View.VISIBLE else View.GONE)
-            views.setViewPadding(R.id.widget_bb_gap_refresh, bbIconGapPx, 0, 0, 0)
-            views.setViewVisibility(R.id.widget_bb_refresh, if (showBottomRefresh) View.VISIBLE else View.GONE)
-            if (showBottomRefresh) {
-                WidgetThemeColor.setColorFilter(views, R.id.widget_bb_refresh, mode, isLight, lBarColor, dBarColor)
-                WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_refresh, bbIconBoxDp)
-                views.setOnClickPendingIntent(
-                    R.id.widget_bb_refresh,
-                    PendingIntent.getBroadcast(
-                        context,
-                        1400 + appWidgetId,
-                        Intent(context, DashboardWidgetProvider::class.java).apply { action = ACTION_REFRESH },
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                views.setViewVisibility(R.id.widget_bb_count, if (showCount) View.VISIBLE else View.GONE)
+                if (showCount) {
+                    WidgetTextStyler.setText(views, R.id.widget_bb_count, "${batch.totalCount}", settings.widgetFontFamily, settings.bottomBarCountStyle)
+                    WidgetThemeColor.setTextColor(views, R.id.widget_bb_count, mode, isLight, lRedAccent, dRedAccent)
+                    WidgetScaleHelper.setTextSp(views, R.id.widget_bb_count, bbTextSp)
+                    views.setOnClickPendingIntent(
+                        R.id.widget_bb_count,
+                        PendingIntent.getActivity(
+                            context,
+                            1050 + appWidgetId,
+                            MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW),
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
                     )
-                )
+                }
+
+                views.setViewVisibility(R.id.widget_bb_clear_all, if (showClearAll) View.VISIBLE else View.GONE)
+                if (showClearAll) {
+                    WidgetThemeColor.setColorFilter(views, R.id.widget_bb_clear_all, mode, isLight, lRedAccent, dRedAccent)
+                    views.setInt(R.id.widget_bb_clear_all, "setImageAlpha", if (batch.hasClearable) 255 else 110)
+                    WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_clear_all, bbIconBoxDp)
+                    views.setOnClickPendingIntent(
+                        R.id.widget_bb_clear_all,
+                        PendingIntent.getBroadcast(
+                            context,
+                            1100 + appWidgetId,
+                            Intent(context, DashboardWidgetProvider::class.java).apply { action = ACTION_CLEAR_ALL },
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                    )
+                }
+
+                views.setViewVisibility(R.id.widget_bb_history, if (showHistory) View.VISIBLE else View.GONE)
+                if (showHistory) {
+                    WidgetThemeColor.setColorFilter(views, R.id.widget_bb_history, mode, isLight, lBarColor, dBarColor)
+                    WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_history, bbIconBoxDp)
+                    views.setOnClickPendingIntent(
+                        R.id.widget_bb_history,
+                        PendingIntent.getActivity(
+                            context,
+                            1200 + appWidgetId,
+                            MainActivity.createTabIntent(context, MainActivity.TAB_HISTORY),
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                    )
+                }
+
+                views.setViewVisibility(R.id.widget_bb_settings, if (showSettings) View.VISIBLE else View.GONE)
+                if (showSettings) {
+                    WidgetThemeColor.setColorFilter(views, R.id.widget_bb_settings, mode, isLight, lBarColor, dBarColor)
+                    WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_settings, bbIconBoxDp)
+                    views.setOnClickPendingIntent(
+                        R.id.widget_bb_settings,
+                        PendingIntent.getActivity(
+                            context,
+                            1300 + appWidgetId,
+                            MainActivity.createTabIntent(context, MainActivity.TAB_WIDGET),
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                    )
+                }
+
+                views.setViewVisibility(R.id.widget_bb_refresh, if (showRefresh) View.VISIBLE else View.GONE)
+                if (showRefresh) {
+                    WidgetThemeColor.setColorFilter(views, R.id.widget_bb_refresh, mode, isLight, lBarColor, dBarColor)
+                    WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_refresh, bbIconBoxDp)
+                    views.setOnClickPendingIntent(
+                        R.id.widget_bb_refresh,
+                        PendingIntent.getBroadcast(
+                            context,
+                            1400 + appWidgetId,
+                            Intent(context, DashboardWidgetProvider::class.java).apply { action = ACTION_REFRESH },
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                    )
+                }
+
+                fun bindGap(gapId: Int, visible: Boolean) {
+                    views.setViewVisibility(gapId, if (visible && bbIconGapPx > 0) View.VISIBLE else View.GONE)
+                    if (visible && bbIconGapPx > 0) views.setViewPadding(gapId, bbIconGapPx, 0, 0, 0)
+                }
+                bindGap(R.id.widget_bb_gap_count, showCount && (showClearAll || showHistory || showSettings || showRefresh))
+                bindGap(R.id.widget_bb_gap_clear, showClearAll && (showHistory || showSettings || showRefresh))
+                bindGap(R.id.widget_bb_gap_history, showHistory && (showSettings || showRefresh))
+                bindGap(R.id.widget_bb_gap_refresh, showSettings && showRefresh)
             }
-
-            WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_clear_all, bbIconBoxDp)
-            WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_history, bbIconBoxDp)
-            WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_settings, bbIconBoxDp)
-
-            views.setOnClickPendingIntent(
-                R.id.widget_bb_count,
-                PendingIntent.getActivity(
-                    context,
-                    1050 + appWidgetId,
-                    MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_bb_clear_all,
-                PendingIntent.getBroadcast(
-                    context,
-                    1100 + appWidgetId,
-                    Intent(context, DashboardWidgetProvider::class.java).apply { action = ACTION_CLEAR_ALL },
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_bb_history,
-                PendingIntent.getActivity(
-                    context,
-                    1200 + appWidgetId,
-                    MainActivity.createTabIntent(context, MainActivity.TAB_HISTORY),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_bb_settings,
-                PendingIntent.getActivity(
-                    context,
-                    1300 + appWidgetId,
-                    MainActivity.createTabIntent(context, MainActivity.TAB_WIDGET),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            )
 
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

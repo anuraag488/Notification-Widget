@@ -446,7 +446,7 @@ internal object WidgetRowBuilder {
             WidgetScaleHelper.setTextSp(rv, R.id.row_title, titleSp)
             rv.setInt(R.id.row_title, "setMaxLines", if (fullText) 6 else 1)
 
-            val chatLimit = if (fullText) settings.maxChatMessages.coerceAtLeast(8) else settings.maxChatMessages
+            val chatLimit = if (fullText) item.messages.size.coerceAtLeast(1) else 3
             val styledBody: CharSequence = if (item.messages.isNotEmpty()) {
                 WidgetTextStyler.formatConversation(
                     messages = item.messages,
@@ -471,7 +471,7 @@ internal object WidgetRowBuilder {
                 WidgetScaleHelper.setTextSp(rv, R.id.row_text, bodySp)
                 val maxBodyLines = when {
                     fullText -> 40
-                    item.messages.size > 1 -> (settings.maxChatMessages * 2 + 2).coerceIn(4, 18)
+                    item.messages.size > 1 -> 8
                     else -> 2
                 }
                 rv.setInt(R.id.row_text, "setMaxLines", maxBodyLines)

@@ -79,14 +79,6 @@ private enum class ResetAction(val title: String, val message: String, val apply
     ICONS("Reset Icon & Media Sizes?", "Restores all icon sizes, album art, photo height, and pill shapes.", { resetIconSizesToDefaults() })
 }
 
-private enum class LookPreset(val label: String, val apply: DashboardSettings.() -> DashboardSettings) {
-    DEFAULT("Default", { copy(showWidgetBackground = true, backgroundOpacityPercent = 82, cardOpacityPercent = Def.DEFAULT_CARD_OPACITY_PERCENT, cornerRadiusDp = 20, cardCornerRadiusDp = Def.DEFAULT_CARD_CORNER_DP, showWidgetBorder = true, widgetPaddingHorizontalDp = Def.DEFAULT_WIDGET_PADDING_H_DP, widgetPaddingVerticalDp = Def.DEFAULT_WIDGET_PADDING_V_DP, cardSpacingDp = Def.DEFAULT_CARD_SPACING_DP) }),
-    FROSTED("Frosted", { copy(showWidgetBackground = true, backgroundOpacityPercent = 52, cardOpacityPercent = 72, cornerRadiusDp = 24, cardCornerRadiusDp = 16, showWidgetBorder = true, widgetPaddingHorizontalDp = 10, widgetPaddingVerticalDp = 10, cardSpacingDp = 8) }),
-    FLOATING("Floating", { copy(showWidgetBackground = false, cardOpacityPercent = 90, cardCornerRadiusDp = 16, widgetPaddingHorizontalDp = 2, widgetPaddingVerticalDp = 2, cardSpacingDp = 8) }),
-    AMOLED("AMOLED", { copy(themeMode = WidgetThemeMode.AMOLED, showWidgetBackground = true, backgroundOpacityPercent = 96, cardOpacityPercent = 100, cornerRadiusDp = 20, cardCornerRadiusDp = 12, showWidgetBorder = true) }),
-    COMPACT("Compact", { copy(showWidgetBackground = true, backgroundOpacityPercent = 88, cardOpacityPercent = 92, cornerRadiusDp = 16, cardCornerRadiusDp = 8, widgetPaddingHorizontalDp = 6, widgetPaddingVerticalDp = 6, cardSpacingDp = 4, notifCardPaddingHorizontalDp = 8, notifCardPaddingVerticalDp = 5, wcCardPaddingHorizontalDp = 8, wcCardPaddingVerticalDp = 5) })
-}
-
 private sealed interface ControlSpec {
     fun isModified(s: DashboardSettings): Boolean = false
 }
@@ -289,9 +281,18 @@ fun WidgetSettingsTabContent(
             darkColorArgb = t.read(settings, false),
             lightColorArgb = t.read(settings, true),
             presets = if (t.isSurface) Def.SURFACE_COLOR_PRESETS else Def.TEXT_COLOR_PRESETS,
+            recentColors = settings.recentColors,
             darkFallbackArgb = t.fallback(settings, false),
             lightFallbackArgb = t.fallback(settings, true),
-            onSave = { d, l -> onUpdateSettings { t.write(t.write(this, false, d), true, l) }; activeColorDialog = null },
+            onSave = { d, l ->
+                onUpdateSettings {
+                    val changedDark = d?.takeIf { it != t.read(this, false) }
+                    val changedLight = l?.takeIf { it != t.read(this, true) }
+                    t.write(t.write(this, false, d), true, l)
+                        .recordRecentColors(changedLight, changedDark)
+                }
+                activeColorDialog = null
+            },
             onDismiss = { activeColorDialog = null }
         )
     }
@@ -317,20 +318,6 @@ fun WidgetSettingsTabContent(
 private fun LayoutPage(settings: DashboardSettings, onResetSpacing: () -> Unit, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val isLightApp = cs.background.luminance() > 0.5f
-
-    SettingsCard("Quick Presets", "One-tap frame & opacity styles", R.drawable.ic_widgets) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LookPreset.entries.forEach { preset ->
-                Box(
-                    Modifier.height(34.dp).clip(RoundedCornerShape(12.dp))
-                        .background(cs.surfaceContainerHigh)
-                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
-                        .clickable { onUpdate(preset.apply) }.padding(horizontal = 13.dp),
-                    contentAlignment = Alignment.Center
-                ) { Text(preset.label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1) }
-            }
-        }
-    }
 
     SettingsCard("Theme & Accent", "${settings.themeMode.label} • ${settings.accentOption.label}", R.drawable.ic_palette) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -372,6 +359,39 @@ private fun LayoutPage(settings: DashboardSettings, onResetSpacing: () -> Unit, 
             SwitchRow("Pin Weather & Calendar at top", settings.pinWeatherCalendarToTop, "Keep 50/50 card fixed while notifications scroll") { onUpdate { copy(pinWeatherCalendarToTop = it) } }
             RowDivider()
             SwitchRow("Notifications List", settings.showNotificationsSection) { onUpdate { copy(showNotificationsSection = it) } }
+        }
+    }
+
+    val activeBbItems = listOf(
+        settings.showNotificationsSection && settings.showBottomBarCount,
+        settings.showNotificationsSection && settings.showBottomBarClearAll,
+        settings.showBottomBarHistory,
+        settings.showBottomBarSettings,
+        settings.showBottomBarRefresh
+    ).count { it }
+    SettingsCard(
+        title = "Bottom Action Bar",
+        subtitle = if (!settings.showBottomBar) "Disabled" else "$activeBbItems item${if (activeBbItems == 1) "" else "s"} shown",
+        iconRes = R.drawable.ic_widgets
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            SwitchRow("Show Bottom Action Bar", settings.showBottomBar, "Toggle the floating quick-action dock at the bottom") { onUpdate { copy(showBottomBar = it) } }
+            AnimatedVisibility(settings.showBottomBar) {
+                Column(Modifier.fillMaxWidth()) {
+                    if (settings.showNotificationsSection) {
+                        RowDivider()
+                        SwitchRow("Notification Count", settings.showBottomBarCount) { onUpdate { copy(showBottomBarCount = it) } }
+                        RowDivider()
+                        SwitchRow("Clear All Button", settings.showBottomBarClearAll) { onUpdate { copy(showBottomBarClearAll = it) } }
+                    }
+                    RowDivider()
+                    SwitchRow("History Button", settings.showBottomBarHistory) { onUpdate { copy(showBottomBarHistory = it) } }
+                    RowDivider()
+                    SwitchRow("Settings Button", settings.showBottomBarSettings) { onUpdate { copy(showBottomBarSettings = it) } }
+                    RowDivider()
+                    SwitchRow("Refresh Button", settings.showBottomBarRefresh) { onUpdate { copy(showBottomBarRefresh = it) } }
+                }
+            }
         }
     }
 
@@ -482,10 +502,16 @@ private fun TextPage(settings: DashboardSettings, totalMods: Int, onResetAll: ()
 private fun ColorsPage(settings: DashboardSettings, customCount: Int, onEdit: (ColorTarget) -> Unit, onResetAll: () -> Unit, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
     StatusBanner(R.drawable.ic_palette, if (customCount == 0) "Using Auto Theme Colors" else "$customCount custom color override${if (customCount == 1) "" else "s"}", "Tap any row to tune Dark (D) & Light (L) independently", if (customCount > 0) "Reset All" else null, onResetAll)
     ColorGroup.entries.forEach { group ->
-        val targets = ColorTarget.entries.filter { it.group == group && (it != ColorTarget.WIDGET_BG || settings.showWidgetBackground) }
-        SettingsCard(group.title, iconRes = group.iconRes) {
-            Column(Modifier.fillMaxWidth()) {
-                targets.forEachIndexed { i, t -> if (i > 0) RowDivider(); DualColorRow(t, settings, { onEdit(t) }, onUpdate) }
+        val targets = ColorTarget.entries.filter {
+            it.group == group &&
+                (it != ColorTarget.WIDGET_BG || settings.showWidgetBackground) &&
+                ((it != ColorTarget.BOTTOM_BAR_BG && it != ColorTarget.BOTTOM_BAR_ICONS) || settings.showBottomBar)
+        }
+        if (targets.isNotEmpty()) {
+            SettingsCard(group.title, iconRes = group.iconRes) {
+                Column(Modifier.fillMaxWidth()) {
+                    targets.forEachIndexed { i, t -> if (i > 0) RowDivider(); DualColorRow(t, settings, { onEdit(t) }, onUpdate) }
+                }
             }
         }
     }
@@ -500,9 +526,11 @@ private fun IconsPage(settings: DashboardSettings, totalMods: Int, onResetAll: (
     SettingsCard("Notification Icons & Media", "App ${settings.notifAppIconSizeDp}dp • Art ${settings.notifLargeIconSizeDp}dp • Photo ${settings.notifBigPictureHeightDp}dp", R.drawable.ic_notifications, collapsible = true, initiallyExpanded = true, badgeCount = NOTIF_ICON_SPECS.modCount(settings)) {
         RenderSpecs(NOTIF_ICON_SPECS, settings, onUpdate)
     }
-    val barRadius = if (settings.bottomBarCornerRadiusDp >= Def.MAX_CARD_CORNER_DP) "Pill" else "${settings.bottomBarCornerRadiusDp}dp"
-    SettingsCard("Bottom Bar Icons & Shape", "Icons ${settings.bottomBarIconSizeDp}dp • Radius $barRadius", R.drawable.ic_widgets, collapsible = true, badgeCount = BAR_ICON_SPECS.modCount(settings)) {
-        RenderSpecs(BAR_ICON_SPECS, settings, onUpdate)
+    if (settings.showBottomBar) {
+        val barRadius = if (settings.bottomBarCornerRadiusDp >= Def.MAX_CARD_CORNER_DP) "Pill" else "${settings.bottomBarCornerRadiusDp}dp"
+        SettingsCard("Bottom Bar Icons & Shape", "Icons ${settings.bottomBarIconSizeDp}dp • Radius $barRadius", R.drawable.ic_widgets, collapsible = true, badgeCount = BAR_ICON_SPECS.modCount(settings)) {
+            RenderSpecs(BAR_ICON_SPECS, settings, onUpdate)
+        }
     }
 }
 
@@ -560,10 +588,6 @@ private fun BehaviorPage(
 
     SettingsCard("Chat & Messaging", iconRes = R.drawable.ic_send) {
         Column(Modifier.fillMaxWidth()) {
-            StepperRow("Messages shown per chat", "${settings.maxChatMessages}", settings.maxChatMessages > Def.MIN_CHAT_MESSAGES, settings.maxChatMessages < Def.MAX_CHAT_MESSAGES,
-                { onUpdate { copy(maxChatMessages = (maxChatMessages - 1).coerceAtLeast(Def.MIN_CHAT_MESSAGES)) } },
-                { onUpdate { copy(maxChatMessages = (maxChatMessages + 1).coerceAtMost(Def.MAX_CHAT_MESSAGES)) } })
-            RowDivider()
             SwitchRow("Hide my own replies (\"You\")", settings.hideSelfMessages, "Focus chat cards on incoming unread messages") { onUpdate { copy(hideSelfMessages = it) } }
             RowDivider()
             SwitchRow("Show per-message timestamps", settings.showMessageTimestamps, "Show send time beside each message") { onUpdate { copy(showMessageTimestamps = it) } }
@@ -576,16 +600,6 @@ private fun BehaviorPage(
                 Icon(painterResource(R.drawable.ic_rule), null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
                 Text("Open Notification Rules", fontWeight = FontWeight.SemiBold)
             }
-        }
-    }
-
-    SettingsCard("Notification History", iconRes = R.drawable.ic_history) {
-        Column(Modifier.fillMaxWidth()) {
-            SwitchRow("Record Notification History", settings.notificationHistoryEnabled) { onUpdate { copy(notificationHistoryEnabled = it) } }
-            RowDivider()
-            StepperRow("History retention limit", "${settings.notificationHistoryLimit}", settings.notificationHistoryLimit > Def.MIN_HISTORY_LIMIT, settings.notificationHistoryLimit < Def.MAX_HISTORY_LIMIT,
-                { onUpdate { copy(notificationHistoryLimit = (notificationHistoryLimit - 25).coerceAtLeast(Def.MIN_HISTORY_LIMIT)) } },
-                { onUpdate { copy(notificationHistoryLimit = (notificationHistoryLimit + 25).coerceAtMost(Def.MAX_HISTORY_LIMIT)) } })
         }
     }
 

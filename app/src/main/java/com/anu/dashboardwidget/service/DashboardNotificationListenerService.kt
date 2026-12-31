@@ -205,7 +205,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             return true
         }
         if (settings.notificationHistoryEnabled) return true
-        if (persisted.notificationRules.any { it.enabled }) return true
+        if (settings.notificationRulesEnabled && persisted.notificationRules.any { it.enabled }) return true
         if (NotificationHub.isRulesPreviewActive) return true
         return false
     }
@@ -628,7 +628,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
 
         val persisted = SettingsStore.ensureLoaded(applicationContext)
         val settings = persisted.settings
-        val rules = persisted.notificationRules
+        val rules = if (settings.notificationRulesEnabled) persisted.notificationRules else emptyList()
         val hasNotifWidget = DashboardWidgetUpdater.hasActiveWidgets(applicationContext) && settings.showNotificationsSection
         val screenOn = ScreenStateMonitor.isScreenOn(applicationContext)
         val loadVisuals = hasNotifWidget && screenOn
@@ -743,7 +743,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
 
         val persisted = SettingsStore.ensureLoaded(applicationContext)
         val settings = persisted.settings
-        val rules = persisted.notificationRules
+        val rules = if (settings.notificationRulesEnabled) persisted.notificationRules else emptyList()
         val hasNotifWidget = DashboardWidgetUpdater.hasActiveWidgets(applicationContext) && settings.showNotificationsSection
         val screenOn = ScreenStateMonitor.isScreenOn(applicationContext)
         val loadVisuals = hasNotifWidget && screenOn

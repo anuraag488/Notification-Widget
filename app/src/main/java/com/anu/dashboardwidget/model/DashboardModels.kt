@@ -120,9 +120,6 @@ object DashboardDefaults {
     const val MIN_NOTIF_COUNT = 3
     const val MAX_NOTIF_COUNT = 30
     const val DEFAULT_NOTIF_COUNT = 15
-    const val MIN_CHAT_MESSAGES = 1
-    const val MAX_CHAT_MESSAGES = 8
-    const val DEFAULT_CHAT_MESSAGES = 3
     const val MIN_SNOOZE_MINUTES = 5
     const val MAX_SNOOZE_MINUTES = 240
     const val DEFAULT_SNOOZE_MINUTES = 15
@@ -133,6 +130,7 @@ object DashboardDefaults {
     const val MAX_CARD_CORNER_DP = 28
     const val DEFAULT_CARD_CORNER_DP = 12
     const val DEFAULT_CARD_OPACITY_PERCENT = 88
+    const val MAX_RECENT_COLORS = 10
     const val DEFAULT_HIGHLIGHT_COLOR_ARGB: Int = 0xFF5B9BFF.toInt()
 
     // Individual text size defaults (sp)
@@ -318,6 +316,12 @@ data class DashboardSettings(
     val showWeatherSection: Boolean = true,
     val showCalendarSection: Boolean = true,
     val showNotificationsSection: Boolean = true,
+    val showBottomBar: Boolean = true,
+    val showBottomBarCount: Boolean = true,
+    val showBottomBarClearAll: Boolean = true,
+    val showBottomBarHistory: Boolean = true,
+    val showBottomBarSettings: Boolean = true,
+    val showBottomBarRefresh: Boolean = false,
     val weatherProvider: WeatherProviderOption = WeatherProviderOption.OPEN_METEO,
     val googleWeatherApiKey: String = "",
     val openWeatherApiKey: String = "",
@@ -338,7 +342,6 @@ data class DashboardSettings(
     val hideOngoingNotifications: Boolean = true,
     val showFullNotificationText: Boolean = false,
     val maxVisibleNotifications: Int = DashboardDefaults.DEFAULT_NOTIF_COUNT,
-    val maxChatMessages: Int = DashboardDefaults.DEFAULT_CHAT_MESSAGES,
     val hideSelfMessages: Boolean = false,
     val showMessageTimestamps: Boolean = false,
     val showNotificationActions: Boolean = true,
@@ -346,6 +349,7 @@ data class DashboardSettings(
     val showCustomContentViews: Boolean = true,
     val showSnoozeButton: Boolean = true,
     val defaultSnoozeMinutes: Int = DashboardDefaults.DEFAULT_SNOOZE_MINUTES,
+    val notificationRulesEnabled: Boolean = true,
     val notificationHistoryEnabled: Boolean = true,
     val notificationHistoryLimit: Int = DashboardDefaults.DEFAULT_HISTORY_LIMIT,
     val themeMode: WidgetThemeMode = WidgetThemeMode.SYSTEM,
@@ -374,6 +378,7 @@ data class DashboardSettings(
     // Separate customizable color schemes for Dark/AMOLED mode and Light mode
     val darkColors: WidgetColorScheme = WidgetColorScheme(),
     val lightColors: WidgetColorScheme = WidgetColorScheme(),
+    val recentColors: List<Int> = emptyList(),
     // Individual image/icon sizes (dp)
     val weatherIconSizeDp: Int = DashboardDefaults.DEFAULT_WEATHER_ICON_DP,
     val calendarIconSizeDp: Int = DashboardDefaults.DEFAULT_CALENDAR_ICON_DP,
@@ -435,10 +440,6 @@ data class DashboardSettings(
             DashboardDefaults.MIN_NOTIF_COUNT,
             DashboardDefaults.MAX_NOTIF_COUNT
         ),
-        maxChatMessages = maxChatMessages.coerceIn(
-            DashboardDefaults.MIN_CHAT_MESSAGES,
-            DashboardDefaults.MAX_CHAT_MESSAGES
-        ),
         defaultSnoozeMinutes = defaultSnoozeMinutes.coerceIn(
             DashboardDefaults.MIN_SNOOZE_MINUTES,
             DashboardDefaults.MAX_SNOOZE_MINUTES
@@ -496,7 +497,11 @@ data class DashboardSettings(
         wcCardPaddingHorizontalDp = wcCardPaddingHorizontalDp.coerceIn(4, 18),
         wcCardPaddingVerticalDp = wcCardPaddingVerticalDp.coerceIn(2, 16),
         bottomBarTopSpacingDp = bottomBarTopSpacingDp.coerceIn(0, 16),
-        bottomBarIconSpacingDp = bottomBarIconSpacingDp.coerceIn(0, 18)
+        bottomBarIconSpacingDp = bottomBarIconSpacingDp.coerceIn(0, 18),
+        recentColors = recentColors
+            .map { it or (0xFF shl 24) }
+            .distinct()
+            .take(DashboardDefaults.MAX_RECENT_COLORS)
     )
 
     fun resetSpacingToDefaults(): DashboardSettings = copy(
@@ -571,6 +576,15 @@ data class DashboardSettings(
         true -> copy(lightColors = WidgetColorScheme())
         false -> copy(darkColors = WidgetColorScheme())
         null -> copy(darkColors = WidgetColorScheme(), lightColors = WidgetColorScheme())
+    }
+
+    fun recordRecentColors(vararg argbs: Int?): DashboardSettings {
+        val additions = argbs.filterNotNull().map { it or (0xFF shl 24) }.distinct()
+        if (additions.isEmpty()) return this
+        val merged = (additions + recentColors)
+            .distinct()
+            .take(DashboardDefaults.MAX_RECENT_COLORS)
+        return if (merged == recentColors) this else copy(recentColors = merged)
     }
 
     fun isWeatherInfoEnabled(field: WeatherInfoField): Boolean = when (field) {

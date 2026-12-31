@@ -296,6 +296,12 @@ class MainActivity : ComponentActivity() {
 
                             TAB_RULES -> RulesTabContent(
                                 rules = rules,
+                                rulesEnabled = settings.notificationRulesEnabled,
+                                onToggleRulesEnabled = { enabled ->
+                                    applySettingsUpdate(debounceWidgetRedraw = false) {
+                                        copy(notificationRulesEnabled = enabled)
+                                    }
+                                },
                                 installedApps = installedApps,
                                 activeNotifications = rawNotifications,
                                 seedRule = ruleSeedFromHistory,
@@ -326,6 +332,18 @@ class MainActivity : ComponentActivity() {
                                 entries = historyEntries,
                                 snoozed = snoozedEntries,
                                 historyEnabled = settings.notificationHistoryEnabled,
+                                historyLimit = settings.notificationHistoryLimit,
+                                onToggleHistoryEnabled = { enabled ->
+                                    applySettingsUpdate(debounceWidgetRedraw = false) {
+                                        copy(notificationHistoryEnabled = enabled)
+                                    }
+                                },
+                                onChangeHistoryLimit = { limit ->
+                                    applySettingsUpdate(debounceWidgetRedraw = false) {
+                                        copy(notificationHistoryLimit = limit)
+                                    }
+                                    NotificationHistoryStore.trimToLimit(applicationContext, limit)
+                                },
                                 onCreateRuleFromEntry = { entry ->
                                     ruleSeedFromHistory = NotificationRule(
                                         id = UUID.randomUUID().toString(),

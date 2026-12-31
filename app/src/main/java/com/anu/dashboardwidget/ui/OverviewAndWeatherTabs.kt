@@ -422,7 +422,6 @@ private fun PreviewNotificationCard(
     val messagingPreviewBody = remember(
         style,
         fullText,
-        settings.maxChatMessages,
         settings.hideSelfMessages,
         settings.showMessageTimestamps,
         isLight,
@@ -438,8 +437,7 @@ private fun PreviewNotificationCard(
                 SampleMsg("You", "Yep, see you both at the gate!", "11:45", true)
             )
             val filtered = if (settings.hideSelfMessages) sample.filterNot { it.isSelf } else sample
-            val limit = if (fullText) settings.maxChatMessages.coerceAtLeast(8) else settings.maxChatMessages
-            val slice = filtered.takeLast(limit)
+            val slice = if (fullText) filtered else filtered.takeLast(3)
             buildAnnotatedString {
                 var lastKey: String? = null
                 slice.forEachIndexed { idx, m ->
@@ -610,7 +608,7 @@ private fun PreviewNotificationCard(
                         fontWeight = settings.notifBodyStyle.toComposeWeight(font),
                         fontStyle = settings.notifBodyStyle.toComposeFontStyle(),
                         color = bodyColor,
-                        maxLines = if (fullText) 40 else (settings.maxChatMessages * 2 + 2).coerceIn(4, 18),
+                        maxLines = if (fullText) 40 else 8,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp)
                     )
