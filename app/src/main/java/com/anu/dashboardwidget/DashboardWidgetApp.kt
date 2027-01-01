@@ -5,6 +5,7 @@ import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import com.anu.dashboardwidget.core.AppCoroutineScopes
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
+import com.anu.dashboardwidget.data.HistoryAppIconCache
 import com.anu.dashboardwidget.data.NotificationHistoryStore
 import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
@@ -63,6 +64,7 @@ class DashboardWidgetApp : Application() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             NotificationHub.clearBatchCache()
             MainActivity.clearInstalledAppsCache()
+            HistoryAppIconCache.clearMemoryCache()
         }
     }
 }

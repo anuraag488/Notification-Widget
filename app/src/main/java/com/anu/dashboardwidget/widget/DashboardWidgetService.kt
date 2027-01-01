@@ -12,7 +12,7 @@ import android.text.format.DateFormat
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
-import androidx.annotation.RequiresApi
+import android.annotation.TargetApi
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
@@ -148,7 +148,7 @@ internal object WidgetRowBuilder {
         )
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
+    @TargetApi(Build.VERSION_CODES.S)
     fun buildCollectionItems(context: Context, isLight: Boolean): RemoteViews.RemoteCollectionItems {
         val snap = loadSnapshot(context)
         val budget = CollectionBitmapBudget(MAX_COLLECTION_BITMAP_BYTES)

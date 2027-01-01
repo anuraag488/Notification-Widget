@@ -74,6 +74,10 @@ object NotificationHistoryStore {
             if (parsed.size != rawParsed.size) {
                 diskWriter.enqueue(appCtx to parsed)
             }
+            HistoryAppIconCache.warmInstalledIconsAsync(appCtx, parsed.map { it.packageName })
+            if (parsed.size != rawParsed.size) {
+                pruneUnusedIcons(appCtx, parsed)
+            }
         }
     }
 
@@ -95,6 +99,9 @@ object NotificationHistoryStore {
         )
         val nowMs = System.currentTimeMillis()
         val cutoffMs = nowMs - clampedDays.toLong() * DAY_MILLIS
+
+        val iconsToCache = LinkedHashMap<String, android.graphics.Bitmap?>()
+        var prunedSnapshot: List<NotificationHistoryEntry>? = null
 
         synchronized(lock) {
             val current = _entries.value.toMutableList()
@@ -128,6 +135,9 @@ object NotificationHistoryStore {
                     indexByPostTitle[Triple(item.key, item.postTime, cleanTitle)]
                 } else {
                     null
+                }
+                if (item.packageName.isNotBlank() && (!iconsToCache.containsKey(item.packageName) || item.appIconBitmap != null)) {
+                    iconsToCache[item.packageName] = item.appIconBitmap
                 }
                 if (idx == null) {
                     current.add(
@@ -177,20 +187,31 @@ object NotificationHistoryStore {
                     .take(DashboardDefaults.MAX_HISTORY_HARD_CAP)
                 _entries.value = sorted
                 diskWriter.enqueue(appCtx to sorted, debounceMs = 1_200L)
+                if (retained.size != current.size || retained.size > DashboardDefaults.MAX_HISTORY_HARD_CAP) {
+                    prunedSnapshot = sorted
+                }
             }
         }
+
+        iconsToCache.forEach { (pkg, bmp) ->
+            HistoryAppIconCache.cacheForPackageAsync(appCtx, pkg, bmp)
+        }
+        prunedSnapshot?.let { pruneUnusedIcons(appCtx, it) }
     }
 
     fun deleteEntry(context: Context, entryId: String) {
         val appCtx = context.applicationContext
         ensureLoaded(appCtx)
+        var updated: List<NotificationHistoryEntry>? = null
         synchronized(lock) {
             val next = _entries.value.filterNot { it.id == entryId }
             if (next.size != _entries.value.size) {
                 _entries.value = next
                 diskWriter.enqueue(appCtx to next)
+                updated = next
             }
         }
+        updated?.let { pruneUnusedIcons(appCtx, it) }
     }
 
     fun pruneOlderThanDays(context: Context, retentionDays: Int) {
@@ -201,14 +222,17 @@ object NotificationHistoryStore {
             DashboardDefaults.MAX_HISTORY_RETENTION_DAYS
         )
         val cutoffMs = System.currentTimeMillis() - clampedDays.toLong() * DAY_MILLIS
+        var updated: List<NotificationHistoryEntry>? = null
         synchronized(lock) {
             val current = _entries.value
             val pruned = current.filter { it.postTime >= cutoffMs }
             if (pruned.size != current.size) {
                 _entries.value = pruned
                 diskWriter.enqueue(appCtx to pruned)
+                updated = pruned
             }
         }
+        updated?.let { pruneUnusedIcons(appCtx, it) }
     }
 
     fun clearAll(context: Context) {
@@ -218,5 +242,13 @@ object NotificationHistoryStore {
             _entries.value = emptyList()
             diskWriter.enqueue(appCtx to emptyList())
         }
+        pruneUnusedIcons(appCtx, emptyList())
+    }
+
+    private fun pruneUnusedIcons(appCtx: Context, retainedHistory: List<NotificationHistoryEntry>) {
+        val activePkgs = HashSet<String>(retainedHistory.size + 8)
+        retainedHistory.forEach { if (it.packageName.isNotBlank()) activePkgs.add(it.packageName) }
+        NotificationSnoozeStore.entriesFlow.value.forEach { if (it.packageName.isNotBlank()) activePkgs.add(it.packageName) }
+        HistoryAppIconCache.pruneUnusedIconsAsync(appCtx, activePkgs)
     }
 }

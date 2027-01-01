@@ -13,7 +13,6 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.text.format.DateFormat
-import androidx.core.content.ContextCompat
 import com.anu.dashboardwidget.core.AppJson
 import com.anu.dashboardwidget.core.AppLogger
 import com.anu.dashboardwidget.model.DashboardSettings
@@ -196,7 +195,7 @@ object WeatherRepository {
     }
 
     fun hasLocationPermission(context: Context): Boolean =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+        context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
 
     fun isNetworkAvailable(context: Context): Boolean {

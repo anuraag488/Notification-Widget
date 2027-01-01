@@ -4,11 +4,8 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
-import android.text.TextUtils
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -55,12 +52,7 @@ internal enum class ColorTarget(
     fun hasCustom(s: DashboardSettings): Boolean = read(s, false) != null || read(s, true) != null
 }
 
-internal enum class ResetAction(
-    val label: String,
-    val title: String,
-    val message: String,
-    val apply: DashboardSettings.() -> DashboardSettings
-) {
+internal enum class ResetAction(val label: String, val title: String, val message: String, val apply: DashboardSettings.() -> DashboardSettings) {
     TYPOGRAPHY("Text", "Reset Typography?", "Restores font family, all text sizes, styles, and empty-state text.", { resetTypographyToDefaults() }),
     COLORS("Colors", "Reset All Custom Colors?", "Clears all Dark & Light color overrides back to Auto.", { resetColorsToDefaults() }),
     ICONS("Icons", "Reset Icon & Media Sizes?", "Restores all icon sizes, album art, photo height, and pill shapes.", { resetIconSizesToDefaults() }),
@@ -77,7 +69,7 @@ internal data class SliderSpec(
     val get: (DashboardSettings) -> Int,
     val set: DashboardSettings.(Int) -> DashboardSettings
 ) {
-    fun isModified(s: DashboardSettings): Boolean = get(s) != defaultVal
+    fun isModified(s: DashboardSettings) = get(s) != defaultVal
 }
 
 internal data class StyleSpec(
@@ -86,7 +78,7 @@ internal data class StyleSpec(
     val get: (DashboardSettings) -> WidgetTextStyle,
     val set: DashboardSettings.(WidgetTextStyle) -> DashboardSettings
 ) {
-    fun isModified(s: DashboardSettings): Boolean = get(s) != defaultVal
+    fun isModified(s: DashboardSettings) = get(s) != defaultVal
 }
 
 internal val FRAME_SLIDERS = listOf(
@@ -158,143 +150,61 @@ internal fun accentDisplayColorArgb(opt: WidgetAccentOption, isLightTheme: Boole
     if (isLightTheme && opt == WidgetAccentOption.MONO) 0xFF334155.toInt() else opt.colorArgb
 
 internal class AccordionCardHolder(
-    private val context: Context,
-    private val palette: AppPalette,
+    context: Context,
+    palette: AppPalette,
     title: String,
     iconRes: Int,
     initiallyExpanded: Boolean = false,
     onExpandedChanged: ((Boolean) -> Unit)? = null
 ) {
     private var expanded = initiallyExpanded
-    private val subtitleTv: TextView
-    private val badgeTv: TextView
-    private val arrowIv: ImageView
-    private val bodyWrapper: LinearLayout
-    val body: LinearLayout
-    val root: LinearLayout
+    private lateinit var subtitleTv: TextView
+    private lateinit var badgeTv: TextView
+    private lateinit var arrowIv: ImageView
+    private lateinit var bodyWrapper: LinearLayout
+    lateinit var body: LinearLayout
+        private set
 
-    init {
-        val badgeIcon = FrameLayout(context).apply {
-            val sz = context.dp(32)
-            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { marginEnd = context.dp(10) }
-            background = roundedDrawable(context, palette.primaryContainer, 10f)
-            addView(ImageView(context).apply {
-                setImageResource(iconRes)
-                imageTintList = ColorStateList.valueOf(palette.onPrimaryContainer)
-                layoutParams = FrameLayout.LayoutParams(context.dp(17), context.dp(17), Gravity.CENTER)
-            })
-        }
-
-        val titleTv = TextView(context).apply {
-            text = title
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTextColor(palette.onSurface)
-            typeface = mediumTypeface()
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        badgeTv = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            setTextColor(palette.onPrimaryContainer)
-            typeface = mediumTypeface()
-            gravity = Gravity.CENTER
-            setPadding(context.dp(6), context.dp(1), context.dp(6), context.dp(1))
-            background = roundedDrawable(context, palette.primaryContainer, 999f)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                context.dp(18)
-            ).apply { marginStart = context.dp(6) }
-            visibility = View.GONE
-        }
-        val titleRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(titleTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(badgeTv)
-        }
-        subtitleTv = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(palette.onSurfaceVariant)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        val headerTextCol = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            addView(titleRow)
-            addView(subtitleTv)
-        }
-        arrowIv = ImageView(context).apply {
-            setImageResource(R.drawable.ic_arrow_down)
-            imageTintList = ColorStateList.valueOf(palette.onSurfaceVariant)
-            layoutParams = LinearLayout.LayoutParams(context.dp(20), context.dp(20))
-            rotation = if (expanded) 180f else 0f
-        }
-
-        val headerRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(context.dp(14), context.dp(13), context.dp(14), context.dp(13))
+    val root: LinearLayout = context.vBox {
+        background = roundedDrawable(context, palette.surface, 18f, withAlpha(palette.outline, 0.5f), 1f)
+        hBox {
+            pad(14, 13)
             background = rippleOver(withAlpha(palette.primary, 0.10f), roundedDrawable(context, Color.TRANSPARENT, 18f))
-            isClickable = true
-            isFocusable = true
-            addView(badgeIcon)
-            addView(headerTextCol)
-            addView(arrowIv)
+            isClickable = true; isFocusable = true
+            box(context.llp(context.dp(32), context.dp(32), end = 10)) {
+                background = roundedDrawable(context, palette.primaryContainer, 10f)
+                icon(iconRes, 17, palette.onPrimaryContainer, lp = context.flp(context.dp(17), context.dp(17), Gravity.CENTER))
+            }
+            vBox(context.llp(0, WRAP, 1f)) {
+                hBox {
+                    text(title, sp = 15f, color = palette.onSurface, tf = mediumTypeface(), maxLines = 1, lp = context.llp(WRAP, WRAP))
+                    badgeTv = text("", sp = 10f, color = palette.onPrimaryContainer, tf = mediumTypeface(), gravity = Gravity.CENTER, lp = context.llp(WRAP, context.dp(18), start = 6)) {
+                        pad(6, 1); background = roundedDrawable(context, palette.primaryContainer, 999f); visible = false
+                    }
+                }
+                subtitleTv = text("", sp = 12f, color = palette.onSurfaceVariant, maxLines = 1)
+            }
+            arrowIv = icon(R.drawable.ic_arrow_down, 20, palette.onSurfaceVariant) { rotation = if (expanded) 180f else 0f }
             setOnClickListener {
                 expanded = !expanded
-                bodyWrapper.visibility = if (expanded) View.VISIBLE else View.GONE
+                bodyWrapper.visible = expanded
                 arrowIv.animate().rotation(if (expanded) 180f else 0f).setDuration(150L).start()
                 onExpandedChanged?.invoke(expanded)
             }
         }
-
-        body = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(context.dp(14), context.dp(8), context.dp(14), context.dp(14))
-        }
-        bodyWrapper = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = if (expanded) View.VISIBLE else View.GONE
-            addView(View(context).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    context.dp(1).coerceAtLeast(1)
-                ).apply {
-                    marginStart = context.dp(14)
-                    marginEnd = context.dp(14)
-                }
+        bodyWrapper = vBox {
+            visible = expanded
+            add(View(context), context.llp(MATCH, context.dp(1).coerceAtLeast(1), start = 14, end = 14)) {
                 setBackgroundColor(withAlpha(palette.outlineVariant, 0.6f))
-            })
-            addView(body)
-        }
-
-        root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            background = roundedDrawable(
-                context = context,
-                fillColor = palette.surface,
-                radiusDp = 18f,
-                strokeColor = withAlpha(palette.outline, 0.5f),
-                strokeWidthDp = 1f
-            )
-            addView(headerRow)
-            addView(bodyWrapper)
+            }
+            body = vBox { pad(14, 8, 14, 14) }
         }
     }
 
     fun bindHeader(subtitle: String, badgeCount: Int = 0) {
         subtitleTv.text = subtitle
-        if (badgeCount > 0) {
-            badgeTv.visibility = View.VISIBLE
-            badgeTv.text = "$badgeCount custom"
-        } else {
-            badgeTv.visibility = View.GONE
-        }
+        badgeTv.visible = badgeCount > 0
+        if (badgeCount > 0) badgeTv.text = "$badgeCount custom"
     }
 }
 
@@ -305,64 +215,24 @@ internal class SliderRowHolder(
     private val onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit
 ) {
     private var binding = false
-    private val resetBtn: FrameLayout
-    private val valueBadge: TextView
-    private val seekBar: SeekBar
-    val root: LinearLayout
+    private val stepCount = ((spec.range.last - spec.range.first) / spec.stepSize).coerceAtLeast(1)
+    private lateinit var resetBtn: FrameLayout
+    private lateinit var valueBadge: TextView
+    private lateinit var seekBar: SeekBar
 
-    private val stepCount: Int = ((spec.range.last - spec.range.first) / spec.stepSize).coerceAtLeast(1)
-
-    init {
-        resetBtn = createIconButton(
-            context = context,
-            palette = palette,
-            iconRes = R.drawable.ic_reset,
-            contentDesc = "Reset ${spec.label}",
-            sizeDp = 24,
-            iconDp = 13,
-            tint = palette.onPrimaryContainer,
-            bgColor = palette.primaryContainer
-        ) {
-            onUpdate { spec.set(this, spec.defaultVal) }
-        }.apply {
-            (layoutParams as LinearLayout.LayoutParams).marginEnd = context.dp(6)
-            visibility = View.GONE
+    val root: LinearLayout = context.vBox {
+        pad(0, 4, 0, 2)
+        hBox {
+            text(spec.label, sp = 12.5f, color = palette.onSurface, tf = mediumTypeface(), maxLines = 1, lp = context.llp(0, WRAP, 1f, end = 6))
+            resetBtn = add(createIconButton(context, palette, R.drawable.ic_reset, "Reset ${spec.label}", 24, 13, palette.onPrimaryContainer, palette.primaryContainer) {
+                onUpdate { spec.set(this, spec.defaultVal) }
+            }, context.llp(context.dp(24), context.dp(24), end = 6)) { visible = false }
+            valueBadge = text("", sp = 11f, tf = Typeface.DEFAULT_BOLD, maxLines = 1, gravity = Gravity.CENTER) {
+                minWidth = context.dp(46); pad(8, 2)
+            }
         }
-
-        valueBadge = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            minWidth = context.dp(46)
-            setPadding(context.dp(8), context.dp(2), context.dp(8), context.dp(2))
-            maxLines = 1
-        }
-
-        val topRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(context).apply {
-                text = spec.label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-                setTextColor(palette.onSurface)
-                typeface = mediumTypeface()
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = context.dp(6)
-                }
-            })
-            addView(resetBtn)
-            addView(valueBadge)
-        }
-
-        seekBar = SeekBar(context).apply {
-            max = stepCount
-            themeSeekBar(this, palette)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                context.dp(34)
-            )
+        seekBar = add(SeekBar(context), context.llp(MATCH, context.dp(34))) {
+            max = stepCount; themeSeekBar(this, palette)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (binding || !fromUser) return
@@ -374,36 +244,21 @@ internal class SliderRowHolder(
                 override fun onStopTrackingTouch(sb: SeekBar?) = Unit
             })
         }
-
-        root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, context.dp(4), 0, context.dp(2))
-            addView(topRow)
-            addView(seekBar)
-        }
     }
 
     private fun updateBadge(current: Int) {
         val mod = current != spec.defaultVal
-        resetBtn.visibility = if (mod) View.VISIBLE else View.GONE
+        resetBtn.visible = mod
         valueBadge.text = if (spec.pillAtMax && current >= spec.range.last) "Pill" else "$current${spec.unit}"
         valueBadge.setTextColor(if (mod) palette.onPrimaryContainer else palette.onSurfaceVariant)
-        valueBadge.background = roundedDrawable(
-            context,
-            if (mod) palette.primaryContainer else palette.surfaceHigh,
-            999f
-        )
+        valueBadge.background = roundedDrawable(context, if (mod) palette.primaryContainer else palette.surfaceHigh, 999f)
     }
 
     fun bind(settings: DashboardSettings) {
-        val current = spec.get(settings).coerceIn(spec.range)
-        updateBadge(current)
-        val targetProgress = ((current - spec.range.first) / spec.stepSize).coerceIn(0, stepCount)
-        if (seekBar.progress != targetProgress) {
-            binding = true
-            seekBar.progress = targetProgress
-            binding = false
-        }
+        val cur = spec.get(settings).coerceIn(spec.range)
+        updateBadge(cur)
+        val p = ((cur - spec.range.first) / spec.stepSize).coerceIn(0, stepCount)
+        if (seekBar.progress != p) { binding = true; seekBar.progress = p; binding = false }
     }
 }
 
@@ -413,81 +268,38 @@ internal class StyleRowHolder(
     private val spec: StyleSpec,
     private val onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit
 ) {
-    private val resetBtn: FrameLayout
+    private lateinit var resetBtn: FrameLayout
     private val cells = LinkedHashMap<WidgetTextStyle, TextView>()
-    val root: LinearLayout
 
-    init {
-        resetBtn = createIconButton(
-            context = context,
-            palette = palette,
-            iconRes = R.drawable.ic_reset,
-            contentDesc = "Reset ${spec.label}",
-            sizeDp = 24,
-            iconDp = 13,
-            tint = palette.onPrimaryContainer,
-            bgColor = palette.primaryContainer
-        ) {
-            onUpdate { spec.set(this, spec.defaultVal) }
-        }.apply { visibility = View.GONE }
-
-        val topRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(context).apply {
-                text = spec.label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTextColor(palette.onSurfaceVariant)
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            addView(resetBtn)
+    val root: LinearLayout = context.vBox {
+        pad(0, 4)
+        hBox {
+            text(spec.label, sp = 12f, color = palette.onSurfaceVariant, maxLines = 1, lp = context.llp(0, WRAP, 1f))
+            resetBtn = add(createIconButton(context, palette, R.drawable.ic_reset, "Reset ${spec.label}", 24, 13, palette.onPrimaryContainer, palette.primaryContainer) {
+                onUpdate { spec.set(this, spec.defaultVal) }
+            }) { visible = false }
         }
-
-        val bar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(context.dp(3), context.dp(3), context.dp(3), context.dp(3))
+        hBox(Gravity.CENTER_VERTICAL, context.llp(top = 4)) {
+            pad(3)
             background = roundedDrawable(context, palette.surfaceHigh, 12f, withAlpha(palette.outlineVariant, 0.7f), 1f)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = context.dp(4) }
-        }
-        WidgetTextStyle.entries.forEach { st ->
-            val tv = TextView(context).apply {
-                text = st.shortLabel
-                gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                maxLines = 1
-                typeface = when (st) {
+            WidgetTextStyle.entries.forEach { st ->
+                val tf = when (st) {
                     WidgetTextStyle.BOLD -> Typeface.DEFAULT_BOLD
                     WidgetTextStyle.ITALIC -> Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
                     WidgetTextStyle.BOLD_ITALIC -> Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
                     WidgetTextStyle.MEDIUM -> mediumTypeface()
                     WidgetTextStyle.REGULAR -> Typeface.DEFAULT
                 }
-                layoutParams = LinearLayout.LayoutParams(0, context.dp(30), 1f).apply {
-                    marginStart = context.dp(1)
-                    marginEnd = context.dp(1)
+                cells[st] = text(st.shortLabel, sp = 11f, tf = tf, maxLines = 1, gravity = Gravity.CENTER, lp = context.llp(0, context.dp(30), 1f, start = 1, end = 1)) {
+                    setOnClickListener { onUpdate { spec.set(this, st) } }
                 }
-                setOnClickListener { onUpdate { spec.set(this, st) } }
             }
-            cells[st] = tv
-            bar.addView(tv)
-        }
-
-        root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, context.dp(4), 0, context.dp(4))
-            addView(topRow)
-            addView(bar)
         }
     }
 
     fun bind(settings: DashboardSettings) {
         val current = spec.get(settings)
-        resetBtn.visibility = if (current != spec.defaultVal) View.VISIBLE else View.GONE
+        resetBtn.visible = current != spec.defaultVal
         cells.forEach { (st, tv) ->
             val sel = current == st
             tv.setTextColor(if (sel) palette.onPrimary else palette.onSurfaceVariant)
@@ -503,69 +315,24 @@ internal class DualColorRowHolder(
     onEdit: () -> Unit,
     onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit
 ) {
-    private val darkBadge: SwatchBadgeHolder
-    private val lightBadge: SwatchBadgeHolder
-    private val resetBtn: FrameLayout
-    val root: LinearLayout
+    private val darkBadge = SwatchBadgeHolder(context, palette, "D")
+    private val lightBadge = SwatchBadgeHolder(context, palette, "L")
+    private lateinit var resetBtn: FrameLayout
 
-    init {
-        darkBadge = SwatchBadgeHolder(context, palette, "D")
-        lightBadge = SwatchBadgeHolder(context, palette, "L")
-        resetBtn = createIconButton(
-            context = context,
-            palette = palette,
-            iconRes = R.drawable.ic_reset,
-            contentDesc = "Reset ${target.label}",
-            sizeDp = 26,
-            iconDp = 14,
-            tint = palette.onPrimaryContainer,
-            bgColor = palette.primaryContainer
-        ) {
+    val root: LinearLayout = context.hBox {
+        minimumHeight = context.dp(44); pad(2, 4)
+        background = rippleOver(withAlpha(palette.primary, 0.1f), roundedDrawable(context, Color.TRANSPARENT, 12f))
+        isClickable = true; isFocusable = true
+        vBox(context.llp(0, WRAP, 1f, end = 6)) {
+            text(target.label, sp = 14f, color = palette.onSurface, tf = mediumTypeface(), maxLines = 1)
+            text(target.subtitle, sp = 12f, color = palette.onSurfaceVariant, maxLines = 1)
+        }
+        add(darkBadge.root, context.llp(context.dp(46), context.dp(26), end = 6))
+        add(lightBadge.root, context.llp(context.dp(46), context.dp(26), end = 6))
+        resetBtn = add(createIconButton(context, palette, R.drawable.ic_reset, "Reset ${target.label}", 26, 14, palette.onPrimaryContainer, palette.primaryContainer) {
             onUpdate { target.resetBoth(this) }
-        }
-
-        root = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = context.dp(44)
-            setPadding(context.dp(2), context.dp(4), context.dp(2), context.dp(4))
-            background = rippleOver(withAlpha(palette.primary, 0.1f), roundedDrawable(context, Color.TRANSPARENT, 12f))
-            isClickable = true
-            isFocusable = true
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = context.dp(6)
-                }
-                addView(TextView(context).apply {
-                    text = target.label
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    setTextColor(palette.onSurface)
-                    typeface = mediumTypeface()
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                })
-                addView(TextView(context).apply {
-                    text = target.subtitle
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                    setTextColor(palette.onSurfaceVariant)
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                })
-            })
-            addView(darkBadge.root.apply {
-                layoutParams = LinearLayout.LayoutParams(context.dp(46), context.dp(26)).apply {
-                    marginEnd = context.dp(6)
-                }
-            })
-            addView(lightBadge.root.apply {
-                layoutParams = LinearLayout.LayoutParams(context.dp(46), context.dp(26)).apply {
-                    marginEnd = context.dp(6)
-                }
-            })
-            addView(resetBtn)
-            setOnClickListener { onEdit() }
-        }
+        })
+        setOnClickListener { onEdit() }
     }
 
     fun bind(settings: DashboardSettings) {
@@ -576,45 +343,20 @@ internal class DualColorRowHolder(
         resetBtn.visibility = if (dark != null || light != null) View.VISIBLE else View.INVISIBLE
     }
 
-    private class SwatchBadgeHolder(
-        private val context: Context,
-        private val palette: AppPalette,
-        tag: String
-    ) {
-        private val tagTv = TextView(context).apply {
-            text = tag
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.DEFAULT_BOLD
-            maxLines = 1
-        }
-        private val dot = View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(context.dp(14), context.dp(14))
-        }
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(context.dp(6), 0, context.dp(6), 0)
-            addView(tagTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(dot)
+    private class SwatchBadgeHolder(private val context: Context, private val palette: AppPalette, tag: String) {
+        private lateinit var tagTv: TextView
+        private lateinit var dot: View
+        val root: LinearLayout = context.hBox {
+            pad(6, 0)
+            tagTv = text(tag, sp = 11f, tf = Typeface.DEFAULT_BOLD, maxLines = 1, lp = context.llp(0, WRAP, 1f))
+            dot = add(View(context), context.llp(context.dp(14), context.dp(14)))
         }
 
         fun bind(customArgb: Int?, fallbackArgb: Int) {
             val custom = customArgb != null
-            root.background = roundedDrawable(
-                context = context,
-                fillColor = if (custom) palette.primaryContainer else palette.surfaceHigh,
-                radiusDp = 999f,
-                strokeColor = if (custom) withAlpha(palette.primary, 0.7f) else palette.outlineVariant,
-                strokeWidthDp = if (custom) 1f else 0.75f
-            )
+            root.background = roundedDrawable(context, if (custom) palette.primaryContainer else palette.surfaceHigh, 999f, if (custom) withAlpha(palette.primary, 0.7f) else palette.outlineVariant, if (custom) 1f else 0.75f)
             tagTv.setTextColor(if (custom) palette.onPrimaryContainer else palette.onSurfaceVariant)
-            val fill = withAlpha(customArgb ?: fallbackArgb, if (custom) 1f else 0.85f)
-            dot.background = circleDrawable(
-                context,
-                fill,
-                if (custom) palette.primary else palette.outline,
-                if (custom) 1.25f else 0.75f
-            )
+            dot.background = circleDrawable(context, withAlpha(customArgb ?: fallbackArgb, if (custom) 1f else 0.85f), if (custom) palette.primary else palette.outline, if (custom) 1.25f else 0.75f)
         }
     }
 }
@@ -625,55 +367,26 @@ internal class ResetChipHolder(
     private val action: ResetAction,
     onClick: () -> Unit
 ) {
-    private val iconIv: ImageView
-    private val labelTv: TextView
-    val root: LinearLayout
+    private lateinit var iconIv: ImageView
+    private lateinit var labelTv: TextView
 
-    init {
-        iconIv = ImageView(context).apply {
-            setImageResource(R.drawable.ic_reset)
-            layoutParams = LinearLayout.LayoutParams(context.dp(14), context.dp(14)).apply {
-                marginEnd = context.dp(6)
-            }
-        }
-        labelTv = TextView(context).apply {
-            text = action.label
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        root = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            minimumHeight = context.dp(38)
-            setPadding(context.dp(10), context.dp(6), context.dp(10), context.dp(6))
-            addView(iconIv)
-            addView(labelTv)
-            setOnClickListener { if (isEnabled) onClick() }
-        }
+    val root: LinearLayout = context.hBox(Gravity.CENTER) {
+        minimumHeight = context.dp(38); pad(10, 6)
+        iconIv = icon(R.drawable.ic_reset, 14, lp = context.llp(context.dp(14), context.dp(14), end = 6))
+        labelTv = text(action.label, sp = 12.5f, maxLines = 1)
+        setOnClickListener { if (isEnabled) onClick() }
     }
 
     fun bind(modCount: Int) {
         val active = modCount > 0
-        root.isEnabled = active
-        root.isClickable = active
+        root.isEnabled = active; root.isClickable = active
         root.background = rippleOver(
             withAlpha(palette.primary, 0.16f),
-            roundedDrawable(
-                context = context,
-                fillColor = if (active) palette.primaryContainer else withAlpha(palette.surfaceHigh, 0.6f),
-                radiusDp = 12f,
-                strokeColor = if (active) withAlpha(palette.primary, 0.5f) else withAlpha(palette.outlineVariant, 0.6f),
-                strokeWidthDp = 1f
-            )
+            roundedDrawable(context, if (active) palette.primaryContainer else withAlpha(palette.surfaceHigh, 0.6f), 12f, if (active) withAlpha(palette.primary, 0.5f) else withAlpha(palette.outlineVariant, 0.6f), 1f)
         )
-        iconIv.imageTintList = ColorStateList.valueOf(
-            if (active) palette.onPrimaryContainer else withAlpha(palette.onSurfaceVariant, 0.45f)
-        )
+        iconIv.imageTintList = ColorStateList.valueOf(if (active) palette.onPrimaryContainer else withAlpha(palette.onSurfaceVariant, 0.45f))
         labelTv.text = if (active) "${action.label} ($modCount)" else action.label
         labelTv.typeface = if (active) mediumTypeface() else Typeface.DEFAULT
-        labelTv.setTextColor(
-            if (active) palette.onPrimaryContainer else withAlpha(palette.onSurfaceVariant, 0.55f)
-        )
+        labelTv.setTextColor(if (active) palette.onPrimaryContainer else withAlpha(palette.onSurfaceVariant, 0.55f))
     }
 }

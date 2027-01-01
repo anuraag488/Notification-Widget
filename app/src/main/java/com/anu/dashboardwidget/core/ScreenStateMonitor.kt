@@ -4,8 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.PowerManager
-import androidx.core.content.ContextCompat
 
 object ScreenStateMonitor {
     private val lock = Any()
@@ -38,12 +38,12 @@ object ScreenStateMonitor {
                 }
             }
             val ok = runCatching {
-                ContextCompat.registerReceiver(
-                    appCtx,
-                    created,
-                    filter,
-                    ContextCompat.RECEIVER_NOT_EXPORTED
-                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    appCtx.registerReceiver(created, filter, Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    @Suppress("UnspecifiedRegisterReceiverFlag")
+                    appCtx.registerReceiver(created, filter)
+                }
                 true
             }.getOrDefault(false)
             if (ok) receiver = created

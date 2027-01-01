@@ -1,21 +1,15 @@
 package com.anu.dashboardwidget.ui
 
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
-import android.text.TextUtils
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.core.widget.doAfterTextChanged
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.model.DashboardDefaults as Def
 import com.anu.dashboardwidget.model.DashboardSettings
@@ -37,36 +31,14 @@ internal class WidgetSettingsTabController(
     private var latestSettings = DashboardSettings()
     private val binders = mutableListOf<(DashboardSettings) -> Unit>()
 
-    val root: ScrollView = ScrollView(context).apply {
-        layoutParams = ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
-    }
-
-    init {
-        val container = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(context.dp(16), context.dp(12), context.dp(16), context.dp(24))
-        }
-
-        fun addCard(view: View, topGapDp: Int = 12) {
-            container.addView(view.apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = context.dp(topGapDp) }
-            })
-        }
-
-        addCard(buildWidgetFrameSection(), topGapDp = 0)
-        addCard(buildNotificationsSection())
-        addCard(buildWeatherCalendarSection())
-        addCard(buildBottomBarSection())
-        addCard(buildRulesAndHistorySection(onOpenRules))
-        addCard(buildBackupAndResetSection(onExportBackup, onRestoreBackup))
-
-        root.addView(container)
+    val root: ScrollView = context.vScroll {
+        pad(16, 12, 16, 24)
+        add(buildWidgetFrameSection())
+        add(buildNotificationsSection(), context.llp(top = 12))
+        add(buildWeatherCalendarSection(), context.llp(top = 12))
+        add(buildBottomBarSection(), context.llp(top = 12))
+        add(buildRulesAndHistorySection(onOpenRules), context.llp(top = 12))
+        add(buildBackupAndResetSection(onExportBackup, onRestoreBackup), context.llp(top = 12))
     }
 
     fun bind(settings: DashboardSettings) {
@@ -77,812 +49,426 @@ internal class WidgetSettingsTabController(
     private fun openColorDialog(target: ColorTarget) {
         val s = latestSettings
         showDualThemeColorDialog(
-            context = context,
-            palette = palette,
-            title = target.label,
-            darkColorArgb = target.read(s, false),
-            lightColorArgb = target.read(s, true),
-            presets = if (target.isSurface) Def.SURFACE_COLOR_PRESETS else Def.TEXT_COLOR_PRESETS,
-            recentColors = s.recentColors,
-            darkFallbackArgb = target.fallback(s, false),
-            lightFallbackArgb = target.fallback(s, true)
+            context, palette, target.label,
+            target.read(s, false), target.read(s, true),
+            if (target.isSurface) Def.SURFACE_COLOR_PRESETS else Def.TEXT_COLOR_PRESETS,
+            s.recentColors, target.fallback(s, false), target.fallback(s, true)
         ) { d, l ->
             onUpdateSettings {
-                val changedDark = d?.takeIf { it != target.read(this, false) }
-                val changedLight = l?.takeIf { it != target.read(this, true) }
-                target.write(target.write(this, false, d), true, l)
-                    .recordRecentColors(changedLight, changedDark)
+                val changedD = d?.takeIf { it != target.read(this, false) }
+                val changedL = l?.takeIf { it != target.read(this, true) }
+                target.write(target.write(this, false, d), true, l).recordRecentColors(changedL, changedD)
             }
         }
     }
 
     private fun confirmReset(action: ResetAction) {
-        val msgTv = TextView(context).apply {
-            text = action.message
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(palette.onSurfaceVariant)
-        }
-        showThemedDialog(
-            context = context,
-            palette = palette,
-            title = action.title,
-            bodyView = msgTv,
-            scrollable = false,
-            positiveText = "Reset",
-            onPositive = { dlg ->
-                onUpdateSettings(action.apply)
-                dlg.dismiss()
-            }
-        )
-    }
-
-    private fun addSlider(parent: LinearLayout, spec: SliderSpec): SliderRowHolder {
-        val holder = SliderRowHolder(context, palette, spec, onUpdateSettings)
-        parent.addView(holder.root)
-        binders.add { holder.bind(it) }
-        return holder
-    }
-
-    private fun addStyle(parent: LinearLayout, spec: StyleSpec): StyleRowHolder {
-        val holder = StyleRowHolder(context, palette, spec, onUpdateSettings)
-        parent.addView(holder.root)
-        binders.add { holder.bind(it) }
-        return holder
-    }
-
-    private fun addColor(parent: LinearLayout, target: ColorTarget): DualColorRowHolder {
-        val holder = DualColorRowHolder(context, palette, target, { openColorDialog(target) }, onUpdateSettings)
-        parent.addView(holder.root)
-        binders.add { holder.bind(it) }
-        return holder
-    }
-
-    private fun addSubHeader(parent: LinearLayout, title: String, topMarginDp: Int = 6) {
-        parent.addView(createSubHeader(context, palette, title).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = context.dp(topMarginDp)
-                bottomMargin = context.dp(6)
-            }
+        val msg = TextView(context).apply { text = action.message; setTextColor(palette.onSurfaceVariant); textSize = 14f }
+        showThemedDialog(context, palette, action.title, bodyView = msg, scrollable = false, positiveText = "Reset", onPositive = { dlg ->
+            onUpdateSettings(action.apply); dlg.dismiss()
         })
+    }
+
+    private fun LinearLayout.slider(spec: SliderSpec) {
+        val h = SliderRowHolder(context, palette, spec, onUpdateSettings)
+        addView(h.root); binders.add { h.bind(it) }
+    }
+
+    private fun LinearLayout.style(spec: StyleSpec) {
+        val h = StyleRowHolder(context, palette, spec, onUpdateSettings)
+        addView(h.root); binders.add { h.bind(it) }
+    }
+
+    private fun LinearLayout.color(target: ColorTarget) {
+        val h = DualColorRowHolder(context, palette, target, { openColorDialog(target) }, onUpdateSettings)
+        addView(h.root); binders.add { h.bind(it) }
+    }
+
+    private fun LinearLayout.sw(
+        title: String,
+        subtitle: String? = null,
+        read: (DashboardSettings) -> Boolean,
+        write: DashboardSettings.(Boolean) -> DashboardSettings
+    ): SwitchRowHolder {
+        val h = SwitchRowHolder(context, palette, title, subtitle) { on -> onUpdateSettings { write(on) } }
+        addView(h.root); binders.add { h.bind(read(it)) }
+        return h
+    }
+
+    private fun section(key: String, title: String, iconRes: Int, block: AccordionCardHolder.(LinearLayout) -> Unit): View {
+        val card = AccordionCardHolder(context, palette, title, iconRes, expandedState[key] == true) { expandedState[key] = it }
+        card.block(card.body)
+        return card.root
     }
 
     /* ---------------------- 1. Widget & Theme Section --------------------- */
 
-    private fun buildWidgetFrameSection(): View {
-        val key = "frame"
-        val card = AccordionCardHolder(
-            context, palette, "Widget & Theme", R.drawable.ic_palette,
-            initiallyExpanded = expandedState[key] == true,
-            onExpandedChanged = { expandedState[key] = it }
-        )
-        val b = card.body
+    private fun buildWidgetFrameSection(): View = section("frame", "Widget & Theme", R.drawable.ic_palette) { b ->
+        b.subHeader(palette, "Theme & Accent", top = 2)
 
-        addSubHeader(b, "Theme & Accent", topMarginDp = 2)
-
-        val themeRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
         val themeTiles = LinkedHashMap<WidgetThemeMode, Triple<LinearLayout, View, TextView>>()
-        WidgetThemeMode.entries.forEachIndexed { idx, mode ->
-            val bg = when (mode) {
-                WidgetThemeMode.LIGHT -> 0xFFF4F7FC.toInt()
-                WidgetThemeMode.AMOLED -> Color.BLACK
-                else -> 0xFF141822.toInt()
-            }
-            val cardCol = when (mode) {
-                WidgetThemeMode.LIGHT -> Color.WHITE
-                WidgetThemeMode.AMOLED -> 0xFF11141C.toInt()
-                WidgetThemeMode.DARK -> 0xFF1E2534.toInt()
-                WidgetThemeMode.SYSTEM -> 0xDDE2E8F0.toInt()
-            }
-            val barView = View(context).apply {
-                layoutParams = LinearLayout.LayoutParams(context.dp(28), context.dp(5)).apply {
-                    bottomMargin = context.dp(3)
+        b.hBox {
+            WidgetThemeMode.entries.forEachIndexed { idx, mode ->
+                val bg = when (mode) { WidgetThemeMode.LIGHT -> 0xFFF4F7FC.toInt(); WidgetThemeMode.AMOLED -> Color.BLACK; else -> 0xFF141822.toInt() }
+                val cardCol = when (mode) { WidgetThemeMode.LIGHT -> Color.WHITE; WidgetThemeMode.AMOLED -> 0xFF11141C.toInt(); WidgetThemeMode.DARK -> 0xFF1E2534.toInt(); WidgetThemeMode.SYSTEM -> 0xDDE2E8F0.toInt() }
+                lateinit var barView: View
+                lateinit var lbl: TextView
+                val tile = vBox(context.llp(0, WRAP, 1f, start = if (idx > 0) 6 else 0)) {
+                    gravity = Gravity.CENTER_HORIZONTAL; pad(5, 6)
+                    box(context.llp(MATCH, context.dp(32))) {
+                        background = roundedDrawable(context, bg, 8f, withAlpha(palette.outline, 0.4f), 0.75f)
+                        clipToOutline = true
+                        if (mode == WidgetThemeMode.SYSTEM) {
+                            hBox(lp = context.flp(MATCH, MATCH)) {
+                                add(View(context), context.llp(0, MATCH, 1f)) { setBackgroundColor(0xFF141822.toInt()) }
+                                add(View(context), context.llp(0, MATCH, 1f)) { setBackgroundColor(0xFFF4F7FC.toInt()) }
+                            }
+                        }
+                        vBox(context.flp(MATCH, MATCH)) {
+                            pad(4)
+                            barView = add(View(context), context.llp(context.dp(28), context.dp(5), bottom = 3))
+                            add(View(context), context.llp(MATCH, 0, 1f)) { background = roundedDrawable(context, cardCol, 4f) }
+                        }
+                    }
+                    lbl = text(mode.label, sp = 11f, maxLines = 1, gravity = Gravity.CENTER, lp = context.llp(WRAP, WRAP, top = 5))
+                    setOnClickListener { onUpdateSettings { copy(themeMode = mode) } }
                 }
+                themeTiles[mode] = Triple(tile, barView, lbl)
             }
-            val previewBox = FrameLayout(context).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(32))
-                background = roundedDrawable(context, bg, 8f, withAlpha(palette.outline, 0.4f), 0.75f)
-                clipToOutline = true
-                if (mode == WidgetThemeMode.SYSTEM) {
-                    addView(LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                        addView(View(context).apply {
-                            setBackgroundColor(0xFF141822.toInt())
-                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                        })
-                        addView(View(context).apply {
-                            setBackgroundColor(0xFFF4F7FC.toInt())
-                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                        })
-                    })
-                }
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(context.dp(4), context.dp(4), context.dp(4), context.dp(4))
-                    layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    addView(barView)
-                    addView(View(context).apply {
-                        background = roundedDrawable(context, cardCol, 4f)
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-                    })
-                })
-            }
-            val lbl = TextView(context).apply {
-                text = mode.label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = context.dp(5)
-                }
-            }
-            val tile = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(context.dp(5), context.dp(6), context.dp(5), context.dp(6))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (idx > 0) marginStart = context.dp(6)
-                }
-                addView(previewBox)
-                addView(lbl)
-                setOnClickListener { onUpdateSettings { copy(themeMode = mode) } }
-            }
-            themeTiles[mode] = Triple(tile, barView, lbl)
-            themeRow.addView(tile)
         }
-        b.addView(themeRow)
 
-        val accentRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = context.dp(10)
-            }
-        }
         val accentHolders = LinkedHashMap<WidgetAccentOption, Pair<FrameLayout, ImageView>>()
-        WidgetAccentOption.entries.forEach { opt ->
-            val col = accentDisplayColorArgb(opt, !palette.isDark)
-            val checkIv = ImageView(context).apply {
-                setImageResource(R.drawable.ic_check)
-                imageTintList = ColorStateList.valueOf(if (colorLuminance(col) > 0.45) 0xFF0A0F1A.toInt() else Color.WHITE)
-                layoutParams = FrameLayout.LayoutParams(context.dp(16), context.dp(16), Gravity.CENTER)
-                visibility = View.GONE
-            }
-            val innerDot = FrameLayout(context).apply {
-                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                background = circleDrawable(context, col, withAlpha(palette.outline, 0.5f), 1f)
-                addView(checkIv)
-            }
-            val outerRing = FrameLayout(context).apply {
-                val sz = context.dp(38)
-                val pad = context.dp(3)
-                layoutParams = LinearLayout.LayoutParams(sz, sz)
-                setPadding(pad, pad, pad, pad)
-                addView(innerDot)
-                setOnClickListener { onUpdateSettings { copy(accentOption = opt) } }
-            }
-            val cell = FrameLayout(context).apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(outerRing, FrameLayout.LayoutParams(context.dp(38), context.dp(38), Gravity.CENTER))
-            }
-            accentHolders[opt] = outerRing to checkIv
-            accentRow.addView(cell)
-        }
-        b.addView(accentRow)
-
-        b.addView(createDivider(context, palette, 8))
-        addSubHeader(b, "Typeface")
-
-        val fontRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        val fontTiles = LinkedHashMap<WidgetFontFamily, Triple<LinearLayout, TextView, TextView>>()
-        WidgetFontFamily.entries.forEach { fam ->
-            val aaTv = TextView(context).apply {
-                text = "Aa"
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-                typeface = resolveWidgetTypeface(
-                    fam,
-                    if (fam == WidgetFontFamily.LIGHT) WidgetTextStyle.REGULAR else WidgetTextStyle.MEDIUM
-                )
-            }
-            val nameTv = TextView(context).apply {
-                text = fam.label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-            }
-            val tile = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(context.dp(8), context.dp(8), context.dp(8), context.dp(8))
-                layoutParams = LinearLayout.LayoutParams(context.dp(86), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    marginEnd = context.dp(8)
+        b.hBox(lp = context.llp(top = 10)) {
+            WidgetAccentOption.entries.forEach { opt ->
+                val col = accentDisplayColorArgb(opt, !palette.isDark)
+                box(context.llp(0, WRAP, 1f)) {
+                    lateinit var checkIv: ImageView
+                    val ring = box(context.flp(context.dp(38), context.dp(38), Gravity.CENTER)) {
+                        pad(3)
+                        box(context.flp(MATCH, MATCH)) {
+                            background = circleDrawable(context, col, withAlpha(palette.outline, 0.5f), 1f)
+                            checkIv = icon(R.drawable.ic_check, 16, if (colorLuminance(col) > 0.45) 0xFF0A0F1A.toInt() else Color.WHITE, lp = context.flp(context.dp(16), context.dp(16), Gravity.CENTER)) { visible = false }
+                        }
+                        setOnClickListener { onUpdateSettings { copy(accentOption = opt) } }
+                    }
+                    accentHolders[opt] = ring to checkIv
                 }
-                addView(aaTv)
-                addView(nameTv)
-                setOnClickListener { onUpdateSettings { copy(widgetFontFamily = fam) } }
-            }
-            fontTiles[fam] = Triple(tile, aaTv, nameTv)
-            fontRow.addView(tile)
-        }
-        b.addView(HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(fontRow)
-        })
-
-        val sampleBar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(context.dp(14), context.dp(8), context.dp(14), context.dp(8))
-            background = roundedDrawable(context, palette.surfaceHigh, 12f)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = context.dp(8)
             }
         }
-        val samplePairs = listOf(
-            "Regular" to WidgetTextStyle.REGULAR,
-            "Medium" to WidgetTextStyle.MEDIUM,
-            "Bold" to WidgetTextStyle.BOLD,
-            "Italic" to WidgetTextStyle.ITALIC
-        ).map { (lbl, st) ->
-            val tv = TextView(context).apply {
-                text = lbl
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTextColor(palette.onSurface)
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+
+        b.divider(palette, 8)
+        b.subHeader(palette, "Typeface")
+
+        val fontTiles = LinkedHashMap<WidgetFontFamily, Triple<LinearLayout, TextView, TextView>>()
+        b.hScroll {
+            WidgetFontFamily.entries.forEach { fam ->
+                lateinit var aaTv: TextView
+                lateinit var nameTv: TextView
+                val tile = vBox(context.llp(context.dp(86), WRAP, end = 8)) {
+                    gravity = Gravity.CENTER; pad(8)
+                    aaTv = text("Aa", sp = 17f, tf = resolveWidgetTypeface(fam, if (fam == WidgetFontFamily.LIGHT) WidgetTextStyle.REGULAR else WidgetTextStyle.MEDIUM))
+                    nameTv = text(fam.label, sp = 11f, maxLines = 1)
+                    setOnClickListener { onUpdateSettings { copy(widgetFontFamily = fam) } }
+                }
+                fontTiles[fam] = Triple(tile, aaTv, nameTv)
             }
-            sampleBar.addView(tv)
-            tv to st
         }
-        b.addView(sampleBar)
 
-        b.addView(createDivider(context, palette, 8))
-        addSubHeader(b, "Visible Sections")
-        val swWeather = SwitchRowHolder(context, palette, "Weather & Date Header") { onUpdateSettings { copy(showWeatherSection = it) } }
-        val swCal = SwitchRowHolder(context, palette, "Upcoming Calendar Events") { onUpdateSettings { copy(showCalendarSection = it) } }
-        val swPin = SwitchRowHolder(context, palette, "Pin Weather & Calendar at top", "Keep 50/50 card fixed while notifications scroll") { onUpdateSettings { copy(pinWeatherCalendarToTop = it) } }
-        val swNotifs = SwitchRowHolder(context, palette, "Notifications List") { onUpdateSettings { copy(showNotificationsSection = it) } }
-        b.addView(swWeather.root)
-        b.addView(createDivider(context, palette, 2))
-        b.addView(swCal.root)
-        b.addView(createDivider(context, palette, 2))
-        b.addView(swPin.root)
-        b.addView(createDivider(context, palette, 2))
-        b.addView(swNotifs.root)
+        val samplePairs = mutableListOf<Pair<TextView, WidgetTextStyle>>()
+        b.hBox(lp = context.llp(top = 8)) {
+            pad(14, 8); background = roundedDrawable(context, palette.surfaceHigh, 12f)
+            listOf("Regular" to WidgetTextStyle.REGULAR, "Medium" to WidgetTextStyle.MEDIUM, "Bold" to WidgetTextStyle.BOLD, "Italic" to WidgetTextStyle.ITALIC).forEach { (l, st) ->
+                samplePairs.add(text(l, sp = 12f, color = palette.onSurface, gravity = Gravity.CENTER, lp = context.llp(0, WRAP, 1f)) to st)
+            }
+        }
 
-        b.addView(createDivider(context, palette, 8))
-        addSubHeader(b, "Background, Cards & Colors")
-        val swBg = SwitchRowHolder(context, palette, "Show widget background", "Disable for floating cards directly on wallpaper") { onUpdateSettings { copy(showWidgetBackground = it) } }
-        b.addView(swBg.root)
+        b.divider(palette, 8); b.subHeader(palette, "Visible Sections")
+        b.sw("Weather & Date Header", null, { it.showWeatherSection }) { copy(showWeatherSection = it) }
+        b.divider(palette, 2)
+        b.sw("Upcoming Calendar Events", null, { it.showCalendarSection }) { copy(showCalendarSection = it) }
+        b.divider(palette, 2)
+        b.sw("Pin Weather & Calendar at top", "Keep 50/50 card fixed while notifications scroll", { it.pinWeatherCalendarToTop }) { copy(pinWeatherCalendarToTop = it) }
+        b.divider(palette, 2)
+        b.sw("Notifications List", null, { it.showNotificationsSection }) { copy(showNotificationsSection = it) }
 
-        val bgDetails = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        addColor(bgDetails, ColorTarget.WIDGET_BG)
-        addSlider(bgDetails, FRAME_SLIDERS[0])
-        addSlider(bgDetails, FRAME_SLIDERS[1])
-        val swBorder = SwitchRowHolder(context, palette, "Show Subtle Border") { onUpdateSettings { copy(showWidgetBorder = it) } }
-        bgDetails.addView(swBorder.root)
-        b.addView(bgDetails)
+        b.divider(palette, 8); b.subHeader(palette, "Background, Cards & Colors")
+        b.sw("Show widget background", "Disable for floating cards directly on wallpaper", { it.showWidgetBackground }) { copy(showWidgetBackground = it) }
+        val bgDetails = b.vBox {
+            color(ColorTarget.WIDGET_BG); slider(FRAME_SLIDERS[0]); slider(FRAME_SLIDERS[1])
+            sw("Show Subtle Border", null, { it.showWidgetBorder }) { copy(showWidgetBorder = it) }
+        }
+        b.color(ColorTarget.CARD_BG); b.slider(FRAME_SLIDERS[2]); b.slider(FRAME_SLIDERS[3])
 
-        addColor(b, ColorTarget.CARD_BG)
-        addSlider(b, FRAME_SLIDERS[2])
-        addSlider(b, FRAME_SLIDERS[3])
-
-        b.addView(createDivider(context, palette, 8))
-        addSubHeader(b, "Outer Spacing")
-        addSlider(b, FRAME_SLIDERS[4])
-        addSlider(b, FRAME_SLIDERS[5])
-        addSlider(b, FRAME_SLIDERS[6])
+        b.divider(palette, 8); b.subHeader(palette, "Outer Spacing")
+        FRAME_SLIDERS.drop(4).forEach { b.slider(it) }
 
         binders.add { s ->
             val mods = FRAME_SLIDERS.count { it.isModified(s) } +
-                (if (!s.showWidgetBackground) 1 else 0) +
-                (if (!s.showWidgetBorder) 1 else 0) +
+                (if (!s.showWidgetBackground) 1 else 0) + (if (!s.showWidgetBorder) 1 else 0) +
                 (if (s.widgetFontFamily != WidgetFontFamily.SANS_SERIF) 1 else 0) +
-                (if (ColorTarget.WIDGET_BG.hasCustom(s)) 1 else 0) +
-                (if (ColorTarget.CARD_BG.hasCustom(s)) 1 else 0)
-            card.bindHeader("${s.themeMode.label} • ${s.accentOption.label} • ${s.widgetFontFamily.label}", mods)
+                (if (ColorTarget.WIDGET_BG.hasCustom(s)) 1 else 0) + (if (ColorTarget.CARD_BG.hasCustom(s)) 1 else 0)
+            bindHeader("${s.themeMode.label} • ${s.accentOption.label} • ${s.widgetFontFamily.label}", mods)
 
-            themeTiles.forEach { (mode, triple) ->
-                val (tile, barView, lbl) = triple
+            themeTiles.forEach { (mode, t) ->
                 val sel = s.themeMode == mode
-                tile.background = roundedDrawable(
-                    context,
-                    if (sel) palette.primaryContainer else withAlpha(palette.surfaceHigh, 0.6f),
-                    14f,
-                    if (sel) palette.primary else withAlpha(palette.outlineVariant, 0.75f),
-                    if (sel) 1.5f else 1f
-                )
-                barView.background = roundedDrawable(context, accentDisplayColorArgb(s.accentOption, mode == WidgetThemeMode.LIGHT), 3f)
-                lbl.typeface = if (sel) Typeface.DEFAULT_BOLD else mediumTypeface()
-                lbl.setTextColor(if (sel) palette.onPrimaryContainer else palette.onSurface)
+                t.first.background = roundedDrawable(context, if (sel) palette.primaryContainer else withAlpha(palette.surfaceHigh, 0.6f), 14f, if (sel) palette.primary else withAlpha(palette.outlineVariant, 0.75f), if (sel) 1.5f else 1f)
+                t.second.background = roundedDrawable(context, accentDisplayColorArgb(s.accentOption, mode == WidgetThemeMode.LIGHT), 3f)
+                t.third.typeface = if (sel) Typeface.DEFAULT_BOLD else mediumTypeface()
+                t.third.setTextColor(if (sel) palette.onPrimaryContainer else palette.onSurface)
             }
-            accentHolders.forEach { (opt, pair) ->
+            accentHolders.forEach { (opt, p) ->
                 val sel = s.accentOption == opt
-                pair.first.background = circleDrawable(context, Color.TRANSPARENT, if (sel) palette.onSurface else Color.TRANSPARENT, if (sel) 2f else 0f)
-                pair.second.visibility = if (sel) View.VISIBLE else View.GONE
+                p.first.background = circleDrawable(context, Color.TRANSPARENT, if (sel) palette.onSurface else Color.TRANSPARENT, if (sel) 2f else 0f)
+                p.second.visible = sel
             }
-            fontTiles.forEach { (fam, triple) ->
+            fontTiles.forEach { (fam, t) ->
                 val sel = s.widgetFontFamily == fam
-                triple.first.background = roundedDrawable(
-                    context,
-                    if (sel) palette.primaryContainer else withAlpha(palette.surfaceHigh, 0.7f),
-                    14f,
-                    if (sel) palette.primary else withAlpha(palette.outlineVariant, 0.75f),
-                    if (sel) 1.5f else 1f
-                )
-                triple.second.setTextColor(if (sel) palette.onPrimaryContainer else palette.onSurface)
-                triple.third.setTextColor(if (sel) palette.onPrimaryContainer else palette.onSurfaceVariant)
-                triple.third.typeface = if (sel) mediumTypeface() else Typeface.DEFAULT
+                t.first.background = roundedDrawable(context, if (sel) palette.primaryContainer else withAlpha(palette.surfaceHigh, 0.7f), 14f, if (sel) palette.primary else withAlpha(palette.outlineVariant, 0.75f), if (sel) 1.5f else 1f)
+                t.second.setTextColor(if (sel) palette.onPrimaryContainer else palette.onSurface)
+                t.third.setTextColor(if (sel) palette.onPrimaryContainer else palette.onSurfaceVariant)
+                t.third.typeface = if (sel) mediumTypeface() else Typeface.DEFAULT
             }
-            samplePairs.forEach { (tv, st) ->
-                tv.typeface = resolveWidgetTypeface(s.widgetFontFamily, st)
-            }
-            swWeather.bind(s.showWeatherSection)
-            swCal.bind(s.showCalendarSection)
-            swPin.bind(s.pinWeatherCalendarToTop)
-            swNotifs.bind(s.showNotificationsSection)
-            swBg.bind(s.showWidgetBackground)
-            bgDetails.visibility = if (s.showWidgetBackground) View.VISIBLE else View.GONE
-            swBorder.bind(s.showWidgetBorder)
+            samplePairs.forEach { (tv, st) -> tv.typeface = resolveWidgetTypeface(s.widgetFontFamily, st) }
+            bgDetails.visible = s.showWidgetBackground
         }
-        return card.root
     }
 
     /* ---------------------- 2. Notifications Section ---------------------- */
 
-    private fun buildNotificationsSection(): View {
-        val key = "notif"
-        val card = AccordionCardHolder(
-            context, palette, "Notifications", R.drawable.ic_notifications,
-            initiallyExpanded = expandedState[key] == true,
-            onExpandedChanged = { expandedState[key] = it }
-        )
-        val b = card.body
+    private fun buildNotificationsSection(): View = section("notif", "Notifications", R.drawable.ic_notifications) { b ->
+        b.subHeader(palette, "Display & Controls", top = 2)
+        b.sw("Show complete notification text", "Expand full multi-line body & chat messages", { it.showFullNotificationText }) { copy(showFullNotificationText = it) }
+        b.divider(palette, 2)
+        b.sw("Hide ongoing / persistent notifications", "Media, calls & 'Force show' rules still appear", { it.hideOngoingNotifications }) { copy(hideOngoingNotifications = it) }
+        b.divider(palette, 2)
+        b.sw("Show Reply, Media & Action buttons", null, { it.showNotificationActions }) { copy(showNotificationActions = it) }
+        val actIconsWrap = b.vBox {
+            divider(palette, 2)
+            sw("Show action button icons", "Display button icons when provided by the app", { it.showNotificationActionIcons }) { copy(showNotificationActionIcons = it) }
+        }
+        b.divider(palette, 2)
+        b.sw("Show apps' custom notification layouts", "Render custom content views inside cards", { it.showCustomContentViews }) { copy(showCustomContentViews = it) }
+        b.divider(palette, 2)
+        b.sw("Show Snooze button", null, { it.showSnoozeButton }) { copy(showSnoozeButton = it) }
+        b.divider(palette, 2)
 
-        addSubHeader(b, "Display & Controls", topMarginDp = 2)
-        val swFull = SwitchRowHolder(context, palette, "Show complete notification text", "Expand full multi-line body & chat messages") { onUpdateSettings { copy(showFullNotificationText = it) } }
-        val swOngoing = SwitchRowHolder(context, palette, "Hide ongoing / persistent notifications", "Media, calls & 'Force show' rules still appear") { onUpdateSettings { copy(hideOngoingNotifications = it) } }
-        val swActions = SwitchRowHolder(context, palette, "Show Reply, Media & Action buttons") { onUpdateSettings { copy(showNotificationActions = it) } }
-        val swActIcons = SwitchRowHolder(context, palette, "Show action button icons", "Display button icons when provided by the app") { onUpdateSettings { copy(showNotificationActionIcons = it) } }
-        val actIconsWrap = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(createDivider(context, palette, 2))
-            addView(swActIcons.root)
-        }
-        val swCustom = SwitchRowHolder(context, palette, "Show apps' custom notification layouts", "Render custom content views inside cards") { onUpdateSettings { copy(showCustomContentViews = it) } }
-        val swSnooze = SwitchRowHolder(context, palette, "Show Snooze button") { onUpdateSettings { copy(showSnoozeButton = it) } }
-
-        val pillPosRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = context.dp(46)
-            setPadding(0, context.dp(4), 0, context.dp(4))
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = context.dp(10) }
-                addView(TextView(context).apply {
-                    text = "Snooze + Dismiss side"
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    setTextColor(palette.onSurface)
-                    typeface = mediumTypeface()
-                })
-                addView(TextView(context).apply {
-                    text = "Placement in card header"
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                    setTextColor(palette.onSurfaceVariant)
-                })
-            })
-        }
-        val pillToggleBar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(context.dp(3), context.dp(3), context.dp(3), context.dp(3))
-            background = roundedDrawable(context, palette.surfaceHigh, 12f, withAlpha(palette.outlineVariant, 0.7f), 1f)
-        }
         val pillCells = LinkedHashMap<QuickPillPosition, TextView>()
-        QuickPillPosition.entries.forEach { pos ->
-            val tv = TextView(context).apply {
-                text = pos.label
-                gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                layoutParams = LinearLayout.LayoutParams(context.dp(56), context.dp(30)).apply {
-                    marginStart = context.dp(1); marginEnd = context.dp(1)
-                }
-                setOnClickListener { onUpdateSettings { copy(quickPillPosition = pos) } }
+        b.hBox {
+            minimumHeight = context.dp(46); pad(0, 4)
+            vBox(context.llp(0, WRAP, 1f, end = 10)) {
+                text("Snooze + Dismiss side", sp = 14f, color = palette.onSurface, tf = mediumTypeface())
+                text("Placement in card header", sp = 12f, color = palette.onSurfaceVariant)
             }
-            pillCells[pos] = tv
-            pillToggleBar.addView(tv)
+            hBox(Gravity.CENTER_VERTICAL, context.llp(WRAP, WRAP)) {
+                pad(3); background = roundedDrawable(context, palette.surfaceHigh, 12f, withAlpha(palette.outlineVariant, 0.7f), 1f)
+                QuickPillPosition.entries.forEach { pos ->
+                    pillCells[pos] = text(pos.label, sp = 12f, gravity = Gravity.CENTER, lp = context.llp(context.dp(56), context.dp(30), start = 1, end = 1)) {
+                        setOnClickListener { onUpdateSettings { copy(quickPillPosition = pos) } }
+                    }
+                }
+            }
         }
-        pillPosRow.addView(pillToggleBar)
-
+        b.divider(palette, 2)
         val snoozeStepper = StepperRowHolder(
             context, palette, "Default snooze duration", Def.formatSnoozeLabel(Def.DEFAULT_SNOOZE_MINUTES),
-            onDec = { onUpdateSettings { copy(defaultSnoozeMinutes = (defaultSnoozeMinutes - 5).coerceAtLeast(Def.MIN_SNOOZE_MINUTES)) } },
-            onInc = { onUpdateSettings { copy(defaultSnoozeMinutes = (defaultSnoozeMinutes + 5).coerceAtMost(Def.MAX_SNOOZE_MINUTES)) } }
+            { onUpdateSettings { copy(defaultSnoozeMinutes = (defaultSnoozeMinutes - 5).coerceAtLeast(Def.MIN_SNOOZE_MINUTES)) } },
+            { onUpdateSettings { copy(defaultSnoozeMinutes = (defaultSnoozeMinutes + 5).coerceAtMost(Def.MAX_SNOOZE_MINUTES)) } }
         )
-        val maxNotifStepper = StepperRowHolder(
+        val maxStepper = StepperRowHolder(
             context, palette, "Max visible notifications", "${Def.DEFAULT_NOTIF_COUNT}",
-            onDec = { onUpdateSettings { copy(maxVisibleNotifications = (maxVisibleNotifications - 1).coerceAtLeast(Def.MIN_NOTIF_COUNT)) } },
-            onInc = { onUpdateSettings { copy(maxVisibleNotifications = (maxVisibleNotifications + 1).coerceAtMost(Def.MAX_NOTIF_COUNT)) } }
+            { onUpdateSettings { copy(maxVisibleNotifications = (maxVisibleNotifications - 1).coerceAtLeast(Def.MIN_NOTIF_COUNT)) } },
+            { onUpdateSettings { copy(maxVisibleNotifications = (maxVisibleNotifications + 1).coerceAtMost(Def.MAX_NOTIF_COUNT)) } }
         )
+        b.addView(snoozeStepper.root); b.divider(palette, 2); b.addView(maxStepper.root)
 
-        b.addView(swFull.root)
-        b.addView(createDivider(context, palette, 2))
-        b.addView(swOngoing.root)
-        b.addView(createDivider(context, palette, 2))
-        b.addView(swActions.root)
-        b.addView(actIconsWrap)
-        b.addView(createDivider(context, palette, 2))
-        b.addView(swCustom.root)
-        b.addView(createDivider(context, palette, 2))
-        b.addView(swSnooze.root)
-        b.addView(createDivider(context, palette, 2))
-        b.addView(pillPosRow)
-        b.addView(createDivider(context, palette, 2))
-        b.addView(snoozeStepper.root)
-        b.addView(createDivider(context, palette, 2))
-        b.addView(maxNotifStepper.root)
+        b.divider(palette, 8); b.subHeader(palette, "Chat & Messaging")
+        b.sw("Hide my own replies (\"You\")", "Focus chat cards on incoming unread messages", { it.hideSelfMessages }) { copy(hideSelfMessages = it) }
+        b.divider(palette, 2)
+        b.sw("Show per-message timestamps", "Show send time beside each message", { it.showMessageTimestamps }) { copy(showMessageTimestamps = it) }
 
-        b.addView(createDivider(context, palette, 8))
-        addSubHeader(b, "Chat & Messaging")
-        val swHideSelf = SwitchRowHolder(context, palette, "Hide my own replies (\"You\")", "Focus chat cards on incoming unread messages") { onUpdateSettings { copy(hideSelfMessages = it) } }
-        val swMsgTime = SwitchRowHolder(context, palette, "Show per-message timestamps", "Show send time beside each message") { onUpdateSettings { copy(showMessageTimestamps = it) } }
-        b.addView(swHideSelf.root)
-        b.addView(createDivider(context, palette, 2))
-        b.addView(swMsgTime.root)
-
-        b.addView(createDivider(context, palette, 8))
-        addSubHeader(b, "Text, Style & Colors")
-        addSlider(b, NOTIF_TITLE_SIZE); addStyle(b, NOTIF_TITLE_STYLE); addColor(b, ColorTarget.NOTIF_TITLE)
-        b.addView(createDivider(context, palette, 4))
-        addSlider(b, NOTIF_BODY_SIZE); addStyle(b, NOTIF_BODY_STYLE); addColor(b, ColorTarget.NOTIF_BODY)
-        b.addView(createDivider(context, palette, 4))
-        addSlider(b, NOTIF_META_SIZE); addStyle(b, NOTIF_META_STYLE); addColor(b, ColorTarget.NOTIF_META)
-        b.addView(createDivider(context, palette, 4))
-        addSlider(b, NOTIF_ACTION_SIZE); addStyle(b, NOTIF_ACTION_STYLE); addColor(b, ColorTarget.NOTIF_ACTION_TEXT)
-        b.addView(createDivider(context, palette, 4))
+        b.divider(palette, 8); b.subHeader(palette, "Text, Style & Colors")
+        b.slider(NOTIF_TITLE_SIZE); b.style(NOTIF_TITLE_STYLE); b.color(ColorTarget.NOTIF_TITLE); b.divider(palette, 4)
+        b.slider(NOTIF_BODY_SIZE); b.style(NOTIF_BODY_STYLE); b.color(ColorTarget.NOTIF_BODY); b.divider(palette, 4)
+        b.slider(NOTIF_META_SIZE); b.style(NOTIF_META_STYLE); b.color(ColorTarget.NOTIF_META); b.divider(palette, 4)
+        b.slider(NOTIF_ACTION_SIZE); b.style(NOTIF_ACTION_STYLE); b.color(ColorTarget.NOTIF_ACTION_TEXT); b.divider(palette, 4)
 
         var updatingEmpty = false
-        val emptyEdit = createStyledEditText(context, palette, "\"No Notifications\" Text (blank to hide)").apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val resetEmptyBtn = createIconButton(
-            context, palette, R.drawable.ic_reset, "Reset text", 28, 14, palette.onPrimaryContainer, palette.primaryContainer
-        ) {
-            onUpdateSettings { copy(emptyNotifsText = Def.DEFAULT_EMPTY_NOTIFS_TEXT) }
-        }.apply {
-            (layoutParams as LinearLayout.LayoutParams).marginStart = context.dp(8)
-            visibility = View.GONE
-        }
-        emptyEdit.doAfterTextChanged { ed ->
-            if (updatingEmpty) return@doAfterTextChanged
-            val v = ed?.toString().orEmpty().take(60)
-            if (v != latestSettings.emptyNotifsText) {
-                onUpdateSettings { copy(emptyNotifsText = v) }
+        lateinit var emptyEdit: android.widget.EditText
+        lateinit var resetEmptyBtn: FrameLayout
+        b.hBox(lp = context.llp(top = 4, bottom = 4)) {
+            emptyEdit = add(createStyledEditText(context, palette, "\"No Notifications\" Text (blank to hide)"), context.llp(0, WRAP, 1f)) {
+                doAfterTextChanged { ed ->
+                    if (updatingEmpty) return@doAfterTextChanged
+                    val v = ed?.toString().orEmpty().take(60)
+                    if (v != latestSettings.emptyNotifsText) onUpdateSettings { copy(emptyNotifsText = v) }
+                }
             }
+            resetEmptyBtn = add(createIconButton(context, palette, R.drawable.ic_reset, "Reset text", 28, 14, palette.onPrimaryContainer, palette.primaryContainer) {
+                onUpdateSettings { copy(emptyNotifsText = Def.DEFAULT_EMPTY_NOTIFS_TEXT) }
+            }, context.llp(context.dp(28), context.dp(28), start = 8)) { visible = false }
         }
-        b.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = context.dp(4); bottomMargin = context.dp(4)
-            }
-            addView(emptyEdit)
-            addView(resetEmptyBtn)
-        })
-        addSlider(b, NOTIF_EMPTY_SIZE); addStyle(b, NOTIF_EMPTY_STYLE); addColor(b, ColorTarget.EMPTY_NOTIFS)
-        b.addView(createDivider(context, palette, 4))
-        addSlider(b, NOTIF_MORE_SIZE); addStyle(b, NOTIF_MORE_STYLE); addColor(b, ColorTarget.MORE_NOTIFS)
+        b.slider(NOTIF_EMPTY_SIZE); b.style(NOTIF_EMPTY_STYLE); b.color(ColorTarget.EMPTY_NOTIFS); b.divider(palette, 4)
+        b.slider(NOTIF_MORE_SIZE); b.style(NOTIF_MORE_STYLE); b.color(ColorTarget.MORE_NOTIFS)
 
-        b.addView(createDivider(context, palette, 8))
-        addSubHeader(b, "Icons & Media")
-        NOTIF_ICON_SLIDERS.forEach { addSlider(b, it) }
+        b.divider(palette, 8); b.subHeader(palette, "Icons & Media")
+        NOTIF_ICON_SLIDERS.forEach { b.slider(it) }
 
-        b.addView(createDivider(context, palette, 8))
-        addSubHeader(b, "Card Padding")
-        NOTIF_PADDING_SLIDERS.forEach { addSlider(b, it) }
+        b.divider(palette, 8); b.subHeader(palette, "Card Padding")
+        NOTIF_PADDING_SLIDERS.forEach { b.slider(it) }
 
         binders.add { s ->
             val mods = listOf(NOTIF_TITLE_SIZE, NOTIF_BODY_SIZE, NOTIF_META_SIZE, NOTIF_ACTION_SIZE, NOTIF_EMPTY_SIZE, NOTIF_MORE_SIZE).count { it.isModified(s) } +
                 listOf(NOTIF_TITLE_STYLE, NOTIF_BODY_STYLE, NOTIF_META_STYLE, NOTIF_ACTION_STYLE, NOTIF_EMPTY_STYLE, NOTIF_MORE_STYLE).count { it.isModified(s) } +
-                NOTIF_ICON_SLIDERS.count { it.isModified(s) } +
-                NOTIF_PADDING_SLIDERS.count { it.isModified(s) } +
+                NOTIF_ICON_SLIDERS.count { it.isModified(s) } + NOTIF_PADDING_SLIDERS.count { it.isModified(s) } +
                 listOf(ColorTarget.NOTIF_TITLE, ColorTarget.NOTIF_BODY, ColorTarget.NOTIF_META, ColorTarget.NOTIF_ACTION_TEXT, ColorTarget.EMPTY_NOTIFS, ColorTarget.MORE_NOTIFS).count { it.hasCustom(s) } +
                 (if (s.emptyNotifsText != Def.DEFAULT_EMPTY_NOTIFS_TEXT) 1 else 0)
-            val sub = if (!s.showNotificationsSection) "Hidden from widget"
-            else "Max ${s.maxVisibleNotifications} • Title ${s.notifTitleTextSp}sp • Icons ${s.notifAppIconSizeDp}dp"
-            card.bindHeader(sub, mods)
-
-            swFull.bind(s.showFullNotificationText)
-            swOngoing.bind(s.hideOngoingNotifications)
-            swActions.bind(s.showNotificationActions)
-            actIconsWrap.visibility = if (s.showNotificationActions) View.VISIBLE else View.GONE
-            swActIcons.bind(s.showNotificationActionIcons)
-            swCustom.bind(s.showCustomContentViews)
-            swSnooze.bind(s.showSnoozeButton)
+            bindHeader(if (!s.showNotificationsSection) "Hidden from widget" else "Max ${s.maxVisibleNotifications} • Title ${s.notifTitleTextSp}sp • Icons ${s.notifAppIconSizeDp}dp", mods)
+            actIconsWrap.visible = s.showNotificationActions
             pillCells.forEach { (pos, tv) ->
                 val sel = s.quickPillPosition == pos
                 tv.setTextColor(if (sel) palette.onPrimary else palette.onSurfaceVariant)
                 tv.typeface = if (sel) mediumTypeface() else Typeface.DEFAULT
                 tv.background = roundedDrawable(context, if (sel) palette.primary else Color.TRANSPARENT, 9f)
             }
-            snoozeStepper.bind(
-                Def.formatSnoozeLabel(s.defaultSnoozeMinutes),
-                s.defaultSnoozeMinutes > Def.MIN_SNOOZE_MINUTES,
-                s.defaultSnoozeMinutes < Def.MAX_SNOOZE_MINUTES
-            )
-            maxNotifStepper.bind(
-                "${s.maxVisibleNotifications}",
-                s.maxVisibleNotifications > Def.MIN_NOTIF_COUNT,
-                s.maxVisibleNotifications < Def.MAX_NOTIF_COUNT
-            )
-            swHideSelf.bind(s.hideSelfMessages)
-            swMsgTime.bind(s.showMessageTimestamps)
-            resetEmptyBtn.visibility = if (s.emptyNotifsText != Def.DEFAULT_EMPTY_NOTIFS_TEXT) View.VISIBLE else View.GONE
+            snoozeStepper.bind(Def.formatSnoozeLabel(s.defaultSnoozeMinutes), s.defaultSnoozeMinutes > Def.MIN_SNOOZE_MINUTES, s.defaultSnoozeMinutes < Def.MAX_SNOOZE_MINUTES)
+            maxStepper.bind("${s.maxVisibleNotifications}", s.maxVisibleNotifications > Def.MIN_NOTIF_COUNT, s.maxVisibleNotifications < Def.MAX_NOTIF_COUNT)
+            resetEmptyBtn.visible = s.emptyNotifsText != Def.DEFAULT_EMPTY_NOTIFS_TEXT
             if (emptyEdit.text.toString() != s.emptyNotifsText && !emptyEdit.hasFocus()) {
-                updatingEmpty = true
-                emptyEdit.setText(s.emptyNotifsText)
-                updatingEmpty = false
+                updatingEmpty = true; emptyEdit.setText(s.emptyNotifsText); updatingEmpty = false
             }
         }
-        return card.root
     }
 
     /* ------------------- 3. Weather & Calendar Section -------------------- */
 
-    private fun buildWeatherCalendarSection(): View {
-        val key = "wc"
-        val card = AccordionCardHolder(
-            context, palette, "Weather & Calendar", R.drawable.ic_weather,
-            initiallyExpanded = expandedState[key] == true,
-            onExpandedChanged = { expandedState[key] = it }
-        )
-        val b = card.body
+    private fun buildWeatherCalendarSection(): View = section("wc", "Weather & Calendar", R.drawable.ic_weather) { b ->
+        b.subHeader(palette, "Weather", top = 2)
+        b.slider(WEATHER_TEMP_SIZE); b.style(WEATHER_TEMP_STYLE); b.color(ColorTarget.WEATHER_TEMP); b.divider(palette, 4)
+        b.slider(WEATHER_INFO_SIZE); b.style(WEATHER_LOC_STYLE); b.style(WEATHER_INFO_STYLE); b.color(ColorTarget.WEATHER_INFO); b.divider(palette, 4)
+        b.slider(WEATHER_ICON_SIZE)
 
-        addSubHeader(b, "Weather", topMarginDp = 2)
-        addSlider(b, WEATHER_TEMP_SIZE); addStyle(b, WEATHER_TEMP_STYLE); addColor(b, ColorTarget.WEATHER_TEMP)
-        b.addView(createDivider(context, palette, 4))
-        addSlider(b, WEATHER_INFO_SIZE); addStyle(b, WEATHER_LOC_STYLE); addStyle(b, WEATHER_INFO_STYLE); addColor(b, ColorTarget.WEATHER_INFO)
-        b.addView(createDivider(context, palette, 4))
-        addSlider(b, WEATHER_ICON_SIZE)
+        b.divider(palette, 8); b.subHeader(palette, "Calendar")
+        b.slider(CAL_DATE_SIZE); b.style(CAL_DATE_STYLE); b.color(ColorTarget.CALENDAR_DATE); b.divider(palette, 4)
+        b.slider(CAL_EVENT_SIZE); b.style(CAL_EVENT_STYLE); b.style(CAL_TIME_STYLE); b.color(ColorTarget.CALENDAR_EVENT); b.divider(palette, 4)
+        b.slider(CAL_ICON_SIZE)
 
-        b.addView(createDivider(context, palette, 8))
-        addSubHeader(b, "Calendar")
-        addSlider(b, CAL_DATE_SIZE); addStyle(b, CAL_DATE_STYLE); addColor(b, ColorTarget.CALENDAR_DATE)
-        b.addView(createDivider(context, palette, 4))
-        addSlider(b, CAL_EVENT_SIZE); addStyle(b, CAL_EVENT_STYLE); addStyle(b, CAL_TIME_STYLE); addColor(b, ColorTarget.CALENDAR_EVENT)
-        b.addView(createDivider(context, palette, 4))
-        addSlider(b, CAL_ICON_SIZE)
-
-        b.addView(createDivider(context, palette, 8))
-        addSubHeader(b, "Card Padding")
-        WC_PADDING_SLIDERS.forEach { addSlider(b, it) }
+        b.divider(palette, 8); b.subHeader(palette, "Card Padding")
+        WC_PADDING_SLIDERS.forEach { b.slider(it) }
 
         binders.add { s ->
             val mods = listOf(WEATHER_TEMP_SIZE, WEATHER_INFO_SIZE, WEATHER_ICON_SIZE, CAL_DATE_SIZE, CAL_EVENT_SIZE, CAL_ICON_SIZE).count { it.isModified(s) } +
                 listOf(WEATHER_TEMP_STYLE, WEATHER_LOC_STYLE, WEATHER_INFO_STYLE, CAL_DATE_STYLE, CAL_EVENT_STYLE, CAL_TIME_STYLE).count { it.isModified(s) } +
                 WC_PADDING_SLIDERS.count { it.isModified(s) } +
                 listOf(ColorTarget.WEATHER_TEMP, ColorTarget.WEATHER_INFO, ColorTarget.CALENDAR_DATE, ColorTarget.CALENDAR_EVENT).count { it.hasCustom(s) }
-            card.bindHeader("Temp ${s.weatherTempTextSp}sp • Events ${s.calendarEventTextSp}sp • Icons ${s.weatherIconSizeDp}dp", mods)
+            bindHeader("Temp ${s.weatherTempTextSp}sp • Events ${s.calendarEventTextSp}sp • Icons ${s.weatherIconSizeDp}dp", mods)
         }
-        return card.root
     }
 
     /* --------------------- 4. Bottom Action Bar Section ------------------- */
 
-    private fun buildBottomBarSection(): View {
-        val key = "bb"
-        val card = AccordionCardHolder(
-            context, palette, "Bottom Action Bar", R.drawable.ic_widgets,
-            initiallyExpanded = expandedState[key] == true,
-            onExpandedChanged = { expandedState[key] = it }
-        )
-        val b = card.body
+    private fun buildBottomBarSection(): View = section("bb", "Bottom Action Bar", R.drawable.ic_widgets) { b ->
+        b.sw("Show Bottom Action Bar", "Floating quick-action dock at the bottom", { it.showBottomBar }) { copy(showBottomBar = it) }
+        lateinit var notifBtnsWrap: LinearLayout
+        val barDetails = b.vBox {
+            divider(palette, 6); subHeader(palette, "Buttons")
+            notifBtnsWrap = vBox {
+                sw("Notification Count", null, { it.showBottomBarCount }) { copy(showBottomBarCount = it) }; divider(palette, 2)
+                sw("Clear All Button", null, { it.showBottomBarClearAll }) { copy(showBottomBarClearAll = it) }; divider(palette, 2)
+            }
+            sw("History Button", null, { it.showBottomBarHistory }) { copy(showBottomBarHistory = it) }; divider(palette, 2)
+            sw("Settings Button", null, { it.showBottomBarSettings }) { copy(showBottomBarSettings = it) }; divider(palette, 2)
+            sw("Refresh Button", null, { it.showBottomBarRefresh }) { copy(showBottomBarRefresh = it) }
 
-        val swShowBar = SwitchRowHolder(context, palette, "Show Bottom Action Bar", "Floating quick-action dock at the bottom") { onUpdateSettings { copy(showBottomBar = it) } }
-        b.addView(swShowBar.root)
-
-        val barDetails = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        barDetails.addView(createDivider(context, palette, 6))
-        addSubHeader(barDetails, "Buttons")
-
-        val swCount = SwitchRowHolder(context, palette, "Notification Count") { onUpdateSettings { copy(showBottomBarCount = it) } }
-        val swClear = SwitchRowHolder(context, palette, "Clear All Button") { onUpdateSettings { copy(showBottomBarClearAll = it) } }
-        val notifBtnsWrap = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(swCount.root)
-            addView(createDivider(context, palette, 2))
-            addView(swClear.root)
-            addView(createDivider(context, palette, 2))
+            divider(palette, 8); subHeader(palette, "Appearance, Size & Colors")
+            color(ColorTarget.BOTTOM_BAR_BG); color(ColorTarget.BOTTOM_BAR_ICONS)
+            slider(BB_ICON_SIZE); slider(BB_CORNER_RADIUS); slider(BB_COUNT_SIZE); style(BB_COUNT_STYLE)
+            slider(BB_TOP_SPACING); slider(BB_ICON_SPACING)
         }
-        val swHist = SwitchRowHolder(context, palette, "History Button") { onUpdateSettings { copy(showBottomBarHistory = it) } }
-        val swSet = SwitchRowHolder(context, palette, "Settings Button") { onUpdateSettings { copy(showBottomBarSettings = it) } }
-        val swRef = SwitchRowHolder(context, palette, "Refresh Button") { onUpdateSettings { copy(showBottomBarRefresh = it) } }
-        barDetails.addView(notifBtnsWrap)
-        barDetails.addView(swHist.root)
-        barDetails.addView(createDivider(context, palette, 2))
-        barDetails.addView(swSet.root)
-        barDetails.addView(createDivider(context, palette, 2))
-        barDetails.addView(swRef.root)
-
-        barDetails.addView(createDivider(context, palette, 8))
-        addSubHeader(barDetails, "Appearance, Size & Colors")
-        addColor(barDetails, ColorTarget.BOTTOM_BAR_BG)
-        addColor(barDetails, ColorTarget.BOTTOM_BAR_ICONS)
-        addSlider(barDetails, BB_ICON_SIZE)
-        addSlider(barDetails, BB_CORNER_RADIUS)
-        addSlider(barDetails, BB_COUNT_SIZE)
-        addStyle(barDetails, BB_COUNT_STYLE)
-        addSlider(barDetails, BB_TOP_SPACING)
-        addSlider(barDetails, BB_ICON_SPACING)
-        b.addView(barDetails)
 
         binders.add { s ->
             val mods = listOf(BB_COUNT_SIZE, BB_ICON_SIZE, BB_CORNER_RADIUS, BB_TOP_SPACING, BB_ICON_SPACING).count { it.isModified(s) } +
-                (if (BB_COUNT_STYLE.isModified(s)) 1 else 0) +
-                (if (ColorTarget.BOTTOM_BAR_BG.hasCustom(s)) 1 else 0) +
-                (if (ColorTarget.BOTTOM_BAR_ICONS.hasCustom(s)) 1 else 0)
-            val activeItems = listOf(
-                s.showNotificationsSection && s.showBottomBarCount,
-                s.showNotificationsSection && s.showBottomBarClearAll,
-                s.showBottomBarHistory,
-                s.showBottomBarSettings,
-                s.showBottomBarRefresh
-            ).count { it }
+                (if (BB_COUNT_STYLE.isModified(s)) 1 else 0) + (if (ColorTarget.BOTTOM_BAR_BG.hasCustom(s)) 1 else 0) + (if (ColorTarget.BOTTOM_BAR_ICONS.hasCustom(s)) 1 else 0)
+            val cnt = listOf(s.showNotificationsSection && s.showBottomBarCount, s.showNotificationsSection && s.showBottomBarClearAll, s.showBottomBarHistory, s.showBottomBarSettings, s.showBottomBarRefresh).count { it }
             val rad = if (s.bottomBarCornerRadiusDp >= Def.MAX_CARD_CORNER_DP) "Pill" else "${s.bottomBarCornerRadiusDp}dp"
-            val sub = if (!s.showBottomBar) "Disabled"
-            else "$activeItems item${if (activeItems == 1) "" else "s"} • Icons ${s.bottomBarIconSizeDp}dp • $rad"
-            card.bindHeader(sub, mods)
-
-            swShowBar.bind(s.showBottomBar)
-            barDetails.visibility = if (s.showBottomBar) View.VISIBLE else View.GONE
-            notifBtnsWrap.visibility = if (s.showNotificationsSection) View.VISIBLE else View.GONE
-            swCount.bind(s.showBottomBarCount)
-            swClear.bind(s.showBottomBarClearAll)
-            swHist.bind(s.showBottomBarHistory)
-            swSet.bind(s.showBottomBarSettings)
-            swRef.bind(s.showBottomBarRefresh)
+            bindHeader(if (!s.showBottomBar) "Disabled" else "$cnt item${if (cnt == 1) "" else "s"} • Icons ${s.bottomBarIconSizeDp}dp • $rad", mods)
+            barDetails.visible = s.showBottomBar
+            notifBtnsWrap.visible = s.showNotificationsSection
         }
-        return card.root
     }
 
     /* ---------------------- 5. Rules & History Section -------------------- */
 
-    private fun buildRulesAndHistorySection(onOpenRules: (() -> Unit)?): View {
-        val key = "rules_hist"
-        val card = AccordionCardHolder(
-            context, palette, "Rules & History", R.drawable.ic_rule,
-            initiallyExpanded = expandedState[key] == true,
-            onExpandedChanged = { expandedState[key] = it }
-        )
-        val b = card.body
-
-        addSubHeader(b, "Notification Rules", topMarginDp = 2)
+    private fun buildRulesAndHistorySection(onOpenRules: (() -> Unit)?): View = section("rules_hist", "Rules & History", R.drawable.ic_rule) { b ->
+        b.subHeader(palette, "Notification Rules", top = 2)
         val swRules = SwitchRowHolder(context, palette, "Enable Notification Rules", "") { onUpdateSettings { copy(notificationRulesEnabled = it) } }
         b.addView(swRules.root)
-        if (onOpenRules != null) {
-            b.addView(createTonalButton(context, palette, "Manage Notification Rules", R.drawable.ic_rule, onOpenRules).apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = context.dp(6)
-                }
-            })
-        }
+        if (onOpenRules != null) b.add(createTonalButton(context, palette, "Manage Notification Rules", R.drawable.ic_rule, onOpenRules), context.llp(MATCH, WRAP, top = 6))
 
-        b.addView(createDivider(context, palette, 8))
-        addSubHeader(b, "Notification History")
+        b.divider(palette, 8); b.subHeader(palette, "Notification History")
         val swHist = SwitchRowHolder(context, palette, "Record Notification History", "") { onUpdateSettings { copy(notificationHistoryEnabled = it) } }
         b.addView(swHist.root)
         val retStepper = StepperRowHolder(
             context, palette, "Retention limit", Def.formatRetentionDays(Def.DEFAULT_HISTORY_RETENTION_DAYS),
-            onDec = { onUpdateSettings { copy(notificationHistoryRetentionDays = Def.stepRetentionDays(notificationHistoryRetentionDays, -1)) } },
-            onInc = { onUpdateSettings { copy(notificationHistoryRetentionDays = Def.stepRetentionDays(notificationHistoryRetentionDays, +1)) } }
+            { onUpdateSettings { copy(notificationHistoryRetentionDays = Def.stepRetentionDays(notificationHistoryRetentionDays, -1)) } },
+            { onUpdateSettings { copy(notificationHistoryRetentionDays = Def.stepRetentionDays(notificationHistoryRetentionDays, +1)) } }
         )
-        val retWrap = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(createDivider(context, palette, 2))
-            addView(retStepper.root)
-        }
-        b.addView(retWrap)
+        val retWrap = b.vBox { divider(palette, 2); addView(retStepper.root) }
 
         binders.add { s ->
-            val rulesPart = if (s.notificationRulesEnabled) "Rules On" else "Rules Paused"
-            val histPart = if (s.notificationHistoryEnabled) "History ${Def.formatRetentionDays(s.notificationHistoryRetentionDays)}" else "History Off"
-            card.bindHeader("$rulesPart • $histPart", 0)
-            swRules.bind(
-                s.notificationRulesEnabled,
-                if (s.notificationRulesEnabled) "Active rules run on incoming notifications" else "All rules paused — notifications appear normally"
-            )
-            swHist.bind(
-                s.notificationHistoryEnabled,
-                if (s.notificationHistoryEnabled) "Keeping entries for ${Def.formatRetentionDays(s.notificationHistoryRetentionDays)}" else "Paused — new notifications won't be logged"
-            )
-            retWrap.visibility = if (s.notificationHistoryEnabled) View.VISIBLE else View.GONE
-            retStepper.bind(
-                Def.formatRetentionDays(s.notificationHistoryRetentionDays),
-                s.notificationHistoryRetentionDays > Def.MIN_HISTORY_RETENTION_DAYS,
-                s.notificationHistoryRetentionDays < Def.MAX_HISTORY_RETENTION_DAYS
-            )
+            val rPart = if (s.notificationRulesEnabled) "Rules On" else "Rules Paused"
+            val hPart = if (s.notificationHistoryEnabled) "History ${Def.formatRetentionDays(s.notificationHistoryRetentionDays)}" else "History Off"
+            bindHeader("$rPart • $hPart", 0)
+            swRules.bind(s.notificationRulesEnabled, if (s.notificationRulesEnabled) "Active rules run on incoming notifications" else "All rules paused — notifications appear normally")
+            swHist.bind(s.notificationHistoryEnabled, if (s.notificationHistoryEnabled) "Keeping entries for ${Def.formatRetentionDays(s.notificationHistoryRetentionDays)}" else "Paused — new notifications won't be logged")
+            retWrap.visible = s.notificationHistoryEnabled
+            retStepper.bind(Def.formatRetentionDays(s.notificationHistoryRetentionDays), s.notificationHistoryRetentionDays > Def.MIN_HISTORY_RETENTION_DAYS, s.notificationHistoryRetentionDays < Def.MAX_HISTORY_RETENTION_DAYS)
         }
-        return card.root
     }
 
     /* ---------------------- 6. Backup & Reset Section --------------------- */
 
-    private fun buildBackupAndResetSection(
-        onExportBackup: (() -> Unit)?,
-        onRestoreBackup: (() -> Unit)?
-    ): View {
-        val key = "backup"
+    private fun buildBackupAndResetSection(onExportBackup: (() -> Unit)?, onRestoreBackup: (() -> Unit)?): View {
         val hasBackup = onExportBackup != null && onRestoreBackup != null
-        val card = AccordionCardHolder(
-            context, palette,
-            if (hasBackup) "Backup & Reset" else "Reset Defaults",
-            if (hasBackup) R.drawable.ic_backup else R.drawable.ic_reset,
-            initiallyExpanded = expandedState[key] == true,
-            onExpandedChanged = { expandedState[key] = it }
-        )
-        val b = card.body
-
-        if (onExportBackup != null && onRestoreBackup != null) {
-            addSubHeader(b, "Backup & Restore", topMarginDp = 2)
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        return section("backup", if (hasBackup) "Backup & Reset" else "Reset Defaults", if (hasBackup) R.drawable.ic_backup else R.drawable.ic_reset) { b ->
+            if (onExportBackup != null && onRestoreBackup != null) {
+                b.subHeader(palette, "Backup & Restore", top = 2)
+                b.hBox {
+                    add(createPrimaryButton(context, palette, "Backup", R.drawable.ic_backup, radiusDp = 14f, onClick = onExportBackup), context.llp(0, WRAP, 1f, end = 5))
+                    add(createOutlinedButton(context, palette, "Restore", R.drawable.ic_restore, radiusDp = 14f, onClick = onRestoreBackup), context.llp(0, WRAP, 1f, start = 5))
+                }
+                b.divider(palette, 8)
             }
-            row.addView(createPrimaryButton(context, palette, "Backup", R.drawable.ic_backup, radiusDp = 14f, onClick = onExportBackup).apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = context.dp(5) }
-            })
-            row.addView(createOutlinedButton(context, palette, "Restore", R.drawable.ic_restore, radiusDp = 14f, onClick = onRestoreBackup).apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = context.dp(5) }
-            })
-            b.addView(row)
-            b.addView(createDivider(context, palette, 8))
-        }
-
-        addSubHeader(b, "Reset Appearance", topMarginDp = 2)
-        val chipTypo = ResetChipHolder(context, palette, ResetAction.TYPOGRAPHY) { confirmReset(ResetAction.TYPOGRAPHY) }
-        val chipColor = ResetChipHolder(context, palette, ResetAction.COLORS) { confirmReset(ResetAction.COLORS) }
-        val chipIcon = ResetChipHolder(context, palette, ResetAction.ICONS) { confirmReset(ResetAction.ICONS) }
-        val chipSpace = ResetChipHolder(context, palette, ResetAction.SPACING) { confirmReset(ResetAction.SPACING) }
-
-        b.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(chipTypo.root, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = context.dp(4) })
-            addView(chipColor.root, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = context.dp(4) })
-        })
-        b.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = context.dp(8) }
-            addView(chipIcon.root, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = context.dp(4) })
-            addView(chipSpace.root, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = context.dp(4) })
-        })
-
-        binders.add { s ->
-            val typoMods = (if (s.widgetFontFamily != WidgetFontFamily.SANS_SERIF) 1 else 0) +
-                (if (s.emptyNotifsText != Def.DEFAULT_EMPTY_NOTIFS_TEXT) 1 else 0) +
-                listOf(WEATHER_TEMP_SIZE, WEATHER_INFO_SIZE, CAL_DATE_SIZE, CAL_EVENT_SIZE, NOTIF_TITLE_SIZE, NOTIF_BODY_SIZE, NOTIF_META_SIZE, NOTIF_ACTION_SIZE, NOTIF_EMPTY_SIZE, NOTIF_MORE_SIZE, BB_COUNT_SIZE).count { it.isModified(s) } +
-                listOf(WEATHER_TEMP_STYLE, WEATHER_LOC_STYLE, WEATHER_INFO_STYLE, CAL_DATE_STYLE, CAL_EVENT_STYLE, CAL_TIME_STYLE, NOTIF_TITLE_STYLE, NOTIF_BODY_STYLE, NOTIF_META_STYLE, NOTIF_ACTION_STYLE, NOTIF_EMPTY_STYLE, NOTIF_MORE_STYLE, BB_COUNT_STYLE).count { it.isModified(s) }
-            val colorMods = ColorTarget.entries.count { it.hasCustom(s) }
-            val iconMods = (listOf(WEATHER_ICON_SIZE, CAL_ICON_SIZE, BB_ICON_SIZE, BB_CORNER_RADIUS) + NOTIF_ICON_SLIDERS).count { it.isModified(s) }
-            val spaceMods = (FRAME_SLIDERS.drop(4) + NOTIF_PADDING_SLIDERS + WC_PADDING_SLIDERS + listOf(BB_TOP_SPACING, BB_ICON_SPACING)).count { it.isModified(s) }
-            val total = typoMods + colorMods + iconMods + spaceMods
-            val sub = when {
-                hasBackup && total > 0 -> "JSON backup • $total custom override${if (total == 1) "" else "s"}"
-                hasBackup -> "Export or restore settings & rules as JSON"
-                total > 0 -> "$total custom override${if (total == 1) "" else "s"} active"
-                else -> "All appearance values at defaults"
+            b.subHeader(palette, "Reset Appearance", top = 2)
+            val chipTypo = ResetChipHolder(context, palette, ResetAction.TYPOGRAPHY) { confirmReset(ResetAction.TYPOGRAPHY) }
+            val chipColor = ResetChipHolder(context, palette, ResetAction.COLORS) { confirmReset(ResetAction.COLORS) }
+            val chipIcon = ResetChipHolder(context, palette, ResetAction.ICONS) { confirmReset(ResetAction.ICONS) }
+            val chipSpace = ResetChipHolder(context, palette, ResetAction.SPACING) { confirmReset(ResetAction.SPACING) }
+            b.hBox {
+                add(chipTypo.root, context.llp(0, WRAP, 1f, end = 4))
+                add(chipColor.root, context.llp(0, WRAP, 1f, start = 4))
             }
-            card.bindHeader(sub, 0)
-            chipTypo.bind(typoMods)
-            chipColor.bind(colorMods)
-            chipIcon.bind(iconMods)
-            chipSpace.bind(spaceMods)
+            b.hBox(lp = context.llp(top = 8)) {
+                add(chipIcon.root, context.llp(0, WRAP, 1f, end = 4))
+                add(chipSpace.root, context.llp(0, WRAP, 1f, start = 4))
+            }
+
+            binders.add { s ->
+                val typoMods = (if (s.widgetFontFamily != WidgetFontFamily.SANS_SERIF) 1 else 0) +
+                    (if (s.emptyNotifsText != Def.DEFAULT_EMPTY_NOTIFS_TEXT) 1 else 0) +
+                    listOf(WEATHER_TEMP_SIZE, WEATHER_INFO_SIZE, CAL_DATE_SIZE, CAL_EVENT_SIZE, NOTIF_TITLE_SIZE, NOTIF_BODY_SIZE, NOTIF_META_SIZE, NOTIF_ACTION_SIZE, NOTIF_EMPTY_SIZE, NOTIF_MORE_SIZE, BB_COUNT_SIZE).count { it.isModified(s) } +
+                    listOf(WEATHER_TEMP_STYLE, WEATHER_LOC_STYLE, WEATHER_INFO_STYLE, CAL_DATE_STYLE, CAL_EVENT_STYLE, CAL_TIME_STYLE, NOTIF_TITLE_STYLE, NOTIF_BODY_STYLE, NOTIF_META_STYLE, NOTIF_ACTION_STYLE, NOTIF_EMPTY_STYLE, NOTIF_MORE_STYLE, BB_COUNT_STYLE).count { it.isModified(s) }
+                val colorMods = ColorTarget.entries.count { it.hasCustom(s) }
+                val iconMods = (listOf(WEATHER_ICON_SIZE, CAL_ICON_SIZE, BB_ICON_SIZE, BB_CORNER_RADIUS) + NOTIF_ICON_SLIDERS).count { it.isModified(s) }
+                val spaceMods = (FRAME_SLIDERS.drop(4) + NOTIF_PADDING_SLIDERS + WC_PADDING_SLIDERS + listOf(BB_TOP_SPACING, BB_ICON_SPACING)).count { it.isModified(s) }
+                val total = typoMods + colorMods + iconMods + spaceMods
+                bindHeader(when {
+                    hasBackup && total > 0 -> "JSON backup • $total custom override${if (total == 1) "" else "s"}"
+                    hasBackup -> "Export or restore settings & rules as JSON"
+                    total > 0 -> "$total custom override${if (total == 1) "" else "s"} active"
+                    else -> "All appearance values at defaults"
+                })
+                chipTypo.bind(typoMods); chipColor.bind(colorMods); chipIcon.bind(iconMods); chipSpace.bind(spaceMods)
+            }
         }
-        return card.root
     }
 }
