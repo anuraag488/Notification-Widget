@@ -1,5 +1,6 @@
 package com.anu.dashboardwidget.widget
 
+import androidx.annotation.DrawableRes
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.model.WidgetThemeMode
 
@@ -11,6 +12,7 @@ object WeatherIconRenderer {
      *   so the home-screen launcher switches Light/Dark natively.
      * - For explicit LIGHT / DARK / AMOLED themes, returns the fixed-palette XML matching [isLightSurface].
      */
+    @DrawableRes
     fun resolveWeatherIconRes(
         conditionType: String?,
         isDaytime: Boolean,
@@ -34,6 +36,7 @@ object WeatherIconRenderer {
         return resolveWeatherIconRes(conditionType, isDaytime, isLightSurface)
     }
 
+    @DrawableRes
     fun resolveWeatherIconRes(
         conditionType: String?,
         isDaytime: Boolean,

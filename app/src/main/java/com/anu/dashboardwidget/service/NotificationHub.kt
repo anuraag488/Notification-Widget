@@ -72,6 +72,9 @@ object NotificationHub {
     private val expandedConversationKeys: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap())
 
+    private val expandedAppStackPackages: MutableSet<String> =
+        Collections.newSetFromMap(ConcurrentHashMap())
+
     fun isConversationExpanded(key: String): Boolean = key in expandedConversationKeys
 
     fun toggleConversationExpanded(context: Context, key: String) {
@@ -82,11 +85,26 @@ object NotificationHub {
         DashboardWidgetUpdater.updateAllWidgets(context.applicationContext, notifyListDataChanged = true)
     }
 
+    fun isAppStackExpanded(packageName: String): Boolean = packageName in expandedAppStackPackages
+
+    fun toggleAppStackExpanded(context: Context, packageName: String) {
+        if (packageName.isBlank()) return
+        if (!expandedAppStackPackages.remove(packageName)) {
+            expandedAppStackPackages.add(packageName)
+        }
+        DashboardWidgetUpdater.updateAllWidgets(context.applicationContext, notifyListDataChanged = true)
+    }
+
     internal fun publish(items: List<ActiveNotificationItem>) {
         _notifications.value = items
         if (expandedConversationKeys.isNotEmpty()) {
             val activeKeys = items.mapTo(HashSet(items.size)) { it.key }
             expandedConversationKeys.retainAll(activeKeys)
+        }
+        if (expandedAppStackPackages.isNotEmpty()) {
+            val pkgCounts = HashMap<String, Int>()
+            items.forEach { pkgCounts[it.packageName] = (pkgCounts[it.packageName] ?: 0) + 1 }
+            expandedAppStackPackages.retainAll { (pkgCounts[it] ?: 0) > 1 }
         }
         clearBatchCache()
     }

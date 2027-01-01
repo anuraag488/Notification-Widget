@@ -68,46 +68,33 @@ object NotificationSnoozeStore {
             _entries.value = next
             writer.enqueue(appCtx to next)
         }
-        HistoryAppIconCache.cacheForPackageAsync(appCtx, item.packageName, item.appIconBitmap)
+        AppIconCacheStore.ensureCachedAsync(appCtx, listOf(item.packageName))
     }
 
     fun removeKey(key: String, context: Context) {
         val appCtx = context.applicationContext
         ensureLoaded(appCtx)
-        var updated: List<SnoozedNotificationEntry>? = null
         synchronized(lock) {
             val next = _entries.value.filterNot { it.key == key }
             if (next.size != _entries.value.size) {
                 _entries.value = next
                 writer.enqueue(appCtx to next)
-                updated = next
             }
         }
-        updated?.let { pruneUnusedIcons(appCtx, it) }
     }
 
     fun pruneExpiredOrReappeared(activeKeys: Set<String>, context: Context) {
         val appCtx = context.applicationContext
         ensureLoaded(appCtx)
         val now = System.currentTimeMillis()
-        var updated: List<SnoozedNotificationEntry>? = null
         synchronized(lock) {
             val current = _entries.value
             val next = current.filterNot { it.wakeAtMillis <= now || it.key in activeKeys }
             if (next.size != current.size) {
                 _entries.value = next
                 writer.enqueue(appCtx to next)
-                updated = next
             }
         }
-        updated?.let { pruneUnusedIcons(appCtx, it) }
-    }
-
-    private fun pruneUnusedIcons(appCtx: Context, retainedSnoozed: List<SnoozedNotificationEntry>) {
-        val activePkgs = HashSet<String>(retainedSnoozed.size + 16)
-        retainedSnoozed.forEach { if (it.packageName.isNotBlank()) activePkgs.add(it.packageName) }
-        NotificationHistoryStore.entries.value.forEach { if (it.packageName.isNotBlank()) activePkgs.add(it.packageName) }
-        HistoryAppIconCache.pruneUnusedIconsAsync(appCtx, activePkgs)
     }
 
     fun pruneExpired(context: Context) {

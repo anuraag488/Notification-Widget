@@ -4,13 +4,14 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import com.anu.dashboardwidget.core.AppCoroutineScopes
+import com.anu.dashboardwidget.data.AppIconCacheStore
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
-import com.anu.dashboardwidget.data.HistoryAppIconCache
 import com.anu.dashboardwidget.data.NotificationHistoryStore
 import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.service.NotificationHub
+import com.anu.dashboardwidget.widget.DashboardWidgetPreviewBuilder
 import com.anu.dashboardwidget.widget.DashboardWidgetProvider
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import kotlinx.coroutines.launch
@@ -32,6 +33,7 @@ class DashboardWidgetApp : Application() {
             NotificationHistoryStore.ensureLoaded(this@DashboardWidgetApp)
             NotificationSnoozeStore.ensureLoaded(this@DashboardWidgetApp)
             DashboardWidgetUpdater.syncScreenStateMonitoring(this@DashboardWidgetApp)
+            DashboardWidgetPreviewBuilder.updateDynamicPreview(this@DashboardWidgetApp)
         }
     }
 
@@ -64,7 +66,7 @@ class DashboardWidgetApp : Application() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             NotificationHub.clearBatchCache()
             MainActivity.clearInstalledAppsCache()
-            HistoryAppIconCache.clearMemoryCache()
+            AppIconCacheStore.clearMemoryCache()
         }
     }
 }

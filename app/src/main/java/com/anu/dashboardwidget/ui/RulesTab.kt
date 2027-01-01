@@ -1,17 +1,58 @@
 package com.anu.dashboardwidget.ui
 
-import android.content.Context
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.widget.BaseAdapter
-import android.widget.CheckBox
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.ListView
-import android.widget.ScrollView
-import android.widget.Switch
-import android.widget.TextView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.data.NotificationRuleEngine
 import com.anu.dashboardwidget.model.ActiveNotificationItem
@@ -23,387 +64,596 @@ import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.model.NotificationTextMatchMode
 import java.util.UUID
 
-internal class RulesTabController(
-    private val context: Context,
-    private val palette: AppPalette,
-    private val onSaveRule: (NotificationRule) -> Unit,
-    private val onToggleRule: (String, Boolean) -> Unit,
-    private val onDeleteRule: (String) -> Unit
+@Composable
+fun RulesTabContent(
+    rules: List<NotificationRule>,
+    rulesEnabled: Boolean = true,
+    installedApps: List<InstalledAppEntry>,
+    activeNotifications: List<ActiveNotificationItem>,
+    seedRule: NotificationRule?,
+    onConsumeSeedRule: () -> Unit,
+    onSaveRule: (NotificationRule) -> Unit,
+    onToggleRule: (String, Boolean) -> Unit,
+    onDeleteRule: (String) -> Unit
 ) {
-    private var installedApps: List<InstalledAppEntry> = emptyList()
-    private var activeNotifications: List<ActiveNotificationItem> = emptyList()
-    private var renderedRules: List<NotificationRule>? = null
-    private var renderedRulesEnabled: Boolean? = null
+    var editingRule by remember { mutableStateOf<NotificationRule?>(null) }
 
-    private lateinit var emptyBox: LinearLayout
-    private lateinit var listScroll: ScrollView
-    private lateinit var listContainer: LinearLayout
-    private lateinit var pausedBanner: TextView
-    private lateinit var fab: FrameLayout
-
-    val root: FrameLayout = context.box(ViewGroup.LayoutParams(MATCH, MATCH)) {
-        emptyBox = vBox(context.flp(MATCH, MATCH)) {
-            gravity = Gravity.CENTER; pad(32)
-            icon(R.drawable.ic_rule, 44, palette.primary)
-            text("No notification rules yet", sp = 16f, color = palette.onSurface, tf = mediumTypeface(), gravity = Gravity.CENTER, lp = context.llp(WRAP, WRAP, top = 10))
-            text("Hide noisy apps from the widget, pin VIP chats, highlight alerts, copy OTPs, or auto-snooze/dismiss notifications.", sp = 12.5f, color = palette.onSurfaceVariant, gravity = Gravity.CENTER, lp = context.llp(top = 6, bottom = 16))
-            hBox(Gravity.CENTER, context.llp(WRAP, WRAP)) {
-                add(createPrimaryButton(context, palette, "Create Rule", R.drawable.ic_add) {
-                    openEditor(NotificationRule(id = UUID.randomUUID().toString(), name = ""))
-                }, context.llp(WRAP, WRAP, end = 10))
-                add(createOutlinedButton(context, palette, "Hide App") {
-                    openEditor(NotificationRule(id = UUID.randomUUID().toString(), name = "Hide Apps", actionHideFromWidget = true))
-                })
-            }
-        }
-
-        pausedBanner = TextView(context).apply {
-            text = "Notification rules are paused — enable them in Widget → Rules & History."
-            textSize = 12.5f; setTextColor(palette.onSurfaceVariant)
-            pad(12, 10); background = roundedDrawable(context, palette.surfaceHigh, 12f)
-            layoutParams = context.llp(bottom = 10); visible = false
-        }
-
-        listScroll = add(ScrollView(context), context.flp(MATCH, MATCH)) {
-            listContainer = vBox { pad(16, 16, 16, 88) }
-        }
-
-        fab = box(context.flp(context.dp(56), context.dp(56), Gravity.BOTTOM or Gravity.END, end = 20, bottom = 20)) {
-            background = rippleOver(withAlpha(palette.onPrimary, 0.25f), roundedDrawable(context, palette.primary, 16f))
-            elevation = context.dpF(6f); contentDescription = "Add Rule"
-            isClickable = true; isFocusable = true
-            icon(R.drawable.ic_add, 24, palette.onPrimary, lp = context.flp(context.dp(24), context.dp(24), Gravity.CENTER))
-            setOnClickListener { openEditor(NotificationRule(id = UUID.randomUUID().toString(), name = "")) }
+    LaunchedEffect(seedRule) {
+        if (seedRule != null) {
+            editingRule = seedRule
         }
     }
 
-    fun bind(rules: List<NotificationRule>, rulesEnabled: Boolean, apps: List<InstalledAppEntry>, activeNotifs: List<ActiveNotificationItem>) {
-        installedApps = apps; activeNotifications = activeNotifs
-        if (renderedRules == rules && renderedRulesEnabled == rulesEnabled) return
-        renderedRules = rules; renderedRulesEnabled = rulesEnabled
-        val hasRules = rules.isNotEmpty()
-        emptyBox.visible = !hasRules; listScroll.visible = hasRules; fab.visible = hasRules
-        if (!hasRules) return
-
-        listContainer.removeAllViews()
-        pausedBanner.visible = !rulesEnabled
-        if (!rulesEnabled) listContainer.addView(pausedBanner)
-
-        rules.forEachIndexed { idx, rule ->
-            listContainer.hBox(lp = context.llp(top = if (idx > 0) 10 else 0)) {
-                pad(12)
-                background = rippleOver(withAlpha(palette.primary, 0.12f), roundedDrawable(context, palette.surface, 14f, withAlpha(palette.outline, 0.5f), 1f))
-                isClickable = true; isFocusable = true
-                setOnClickListener { openEditor(rule) }
-
-                vBox(context.llp(0, WRAP, 1f, end = 8)) {
-                    alpha = if (rulesEnabled && rule.enabled) 1f else 0.5f
-                    hBox {
-                        if (rule.actionHighlight) {
-                            add(View(context), context.llp(context.dp(8), context.dp(8), end = 6)) {
-                                background = circleDrawable(context, rule.highlightColorArgb)
-                            }
-                        }
-                        text(rule.name, sp = 14.5f, color = palette.onSurface, tf = mediumTypeface(), maxLines = 1)
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (rules.isEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_rule),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(44.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("No notification rules yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    "Hide noisy apps from the widget, pin VIP chats, highlight alerts, copy OTPs, or auto-snooze/dismiss notifications.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = { editingRule = NotificationRule(id = UUID.randomUUID().toString(), name = "") },
+                        modifier = Modifier.heightIn(min = 40.dp)
+                    ) {
+                        Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Create Rule", maxLines = 1, softWrap = false)
                     }
-                    val scopeDesc = buildList {
-                        if (rule.effectiveAppLabels.isNotEmpty()) add(rule.effectiveAppLabels.take(2).joinToString(", "))
-                        if (rule.categoryFilter != NotificationCategoryFilter.ANY) add(rule.categoryFilter.label)
-                        if (rule.titlePattern.isNotBlank()) add("Title: ${rule.titlePattern}")
-                        if (rule.textPattern.isNotBlank()) add("Text: ${rule.textPattern}")
-                        if (rule.timeWindowEnabled) add("${DashboardDefaults.formatMinuteOfDay(rule.startMinuteOfDay)}–${DashboardDefaults.formatMinuteOfDay(rule.endMinuteOfDay)}")
-                    }.joinToString(" • ").ifEmpty { "All notifications" }
-                    text(scopeDesc, sp = 12f, color = palette.onSurfaceVariant, maxLines = 1, lp = context.llp(top = 2))
-                    text(rule.actionSummary(), sp = 11.5f, color = palette.primary, maxLines = 1, lp = context.llp(top = 2))
+                    OutlinedButton(
+                        onClick = {
+                            editingRule = NotificationRule(
+                                id = UUID.randomUUID().toString(),
+                                name = "Hide Apps",
+                                actionHideFromWidget = true
+                            )
+                        },
+                        modifier = Modifier.heightIn(min = 40.dp)
+                    ) {
+                        Text("Hide App", maxLines = 1, softWrap = false)
+                    }
                 }
-                add(Switch(context)) {
-                    isChecked = rule.enabled; themeSwitch(this, palette)
-                    setOnCheckedChangeListener { _, on -> onToggleRule(rule.id, on) }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (!rulesEnabled) {
+                    item(key = "__rules_paused__") {
+                        Text(
+                            text = "Notification rules are paused — enable them in Widget → Rules & History.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
                 }
-                add(createIconButton(context, palette, R.drawable.ic_delete, "Delete", 36, 19, palette.error) { onDeleteRule(rule.id) })
+                items(rules, key = { it.id }) { rule ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                            .clickable { editingRule = rule }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .alpha(if (rulesEnabled && rule.enabled) 1f else 0.5f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (rule.actionHighlight) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(rule.highlightColorArgb))
+                                    )
+                                }
+                                Text(
+                                    text = rule.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            val scopeDesc = buildList {
+                                if (rule.effectiveAppLabels.isNotEmpty()) add(rule.effectiveAppLabels.take(2).joinToString(", "))
+                                if (rule.categoryFilter != NotificationCategoryFilter.ANY) add(rule.categoryFilter.label)
+                                if (rule.titlePattern.isNotBlank()) add("Title: ${rule.titlePattern}")
+                                if (rule.textPattern.isNotBlank()) add("Text: ${rule.textPattern}")
+                                if (rule.timeWindowEnabled) {
+                                    add("${DashboardDefaults.formatMinuteOfDay(rule.startMinuteOfDay)}–${DashboardDefaults.formatMinuteOfDay(rule.endMinuteOfDay)}")
+                                }
+                            }.joinToString(" • ").ifEmpty { "All notifications" }
+                            Text(
+                                text = scopeDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = rule.actionSummary(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Switch(checked = rule.enabled, onCheckedChange = { onToggleRule(rule.id, it) })
+                        IconButton(onClick = { onDeleteRule(rule.id) }, modifier = Modifier.size(36.dp)) {
+                            Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(19.dp))
+                        }
+                    }
+                }
+                item { Spacer(modifier = Modifier.height(72.dp)) }
+            }
+
+            FloatingActionButton(
+                onClick = { editingRule = NotificationRule(id = UUID.randomUUID().toString(), name = "") },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
+            ) {
+                Icon(painterResource(R.drawable.ic_add), contentDescription = "Add Rule")
             }
         }
     }
 
-    fun openEditor(initial: NotificationRule) {
-        showRuleEditorDialog(context, palette, initial, installedApps, activeNotifications, onSaveRule)
+    editingRule?.let { initial ->
+        RuleEditorDialog(
+            initial = initial,
+            installedApps = installedApps,
+            activeNotifications = activeNotifications,
+            onDismiss = {
+                editingRule = null
+                if (seedRule != null) onConsumeSeedRule()
+            },
+            onSave = { saved ->
+                onSaveRule(saved)
+                editingRule = null
+                if (seedRule != null) onConsumeSeedRule()
+            }
+        )
     }
 }
 
 private fun isValidRegexOrNotNeeded(mode: NotificationTextMatchMode, pattern: String): Boolean {
     if (mode != NotificationTextMatchMode.REGEX) return true
-    val t = pattern.trim()
-    return t.isEmpty() || runCatching { Regex(t, RegexOption.IGNORE_CASE) }.isSuccess
+    val trimmed = pattern.trim()
+    if (trimmed.isEmpty()) return true
+    return runCatching { Regex(trimmed, RegexOption.IGNORE_CASE) }.isSuccess
 }
 
-private fun showRuleEditorDialog(
-    context: Context,
-    palette: AppPalette,
+@Composable
+private fun RuleEditorDialog(
     initial: NotificationRule,
     installedApps: List<InstalledAppEntry>,
     activeNotifications: List<ActiveNotificationItem>,
+    onDismiss: () -> Unit,
     onSave: (NotificationRule) -> Unit
 ) {
-    var draft = initial
-    lateinit var refreshState: () -> Unit
-    var saveBtnRef: LinearLayout? = null
+    var draft by remember(initial.id) { mutableStateOf(initial) }
+    var showAppPicker by remember { mutableStateOf(false) }
 
-    lateinit var appsSummaryTv: TextView
-    lateinit var titleModeChips: Map<NotificationTextMatchMode, TextView>
-    lateinit var titlePatEdit: android.widget.EditText
-    lateinit var titleErrTv: TextView
-    lateinit var textModeChips: Map<NotificationTextMatchMode, TextView>
-    lateinit var textPatEdit: android.widget.EditText
-    lateinit var textErrTv: TextView
-    lateinit var flagChips: Map<NotificationFlagFilter, TextView>
-    lateinit var catChips: Map<NotificationCategoryFilter, TextView>
-    lateinit var swTime: SwitchRowHolder
-    lateinit var startStepper: StepperRowHolder
-    lateinit var endStepper: StepperRowHolder
-    lateinit var timeBox: LinearLayout
-    lateinit var swHide: SwitchRowHolder
-    lateinit var swForce: SwitchRowHolder
-    lateinit var swPin: SwitchRowHolder
-    lateinit var swHighlight: SwitchRowHolder
-    lateinit var highlightRow: LinearLayout
-    val highlightDots = LinkedHashMap<Int, View>()
-    lateinit var swOtp: SwitchRowHolder
-    lateinit var swTap: SwitchRowHolder
-    lateinit var tapQueryEdit: android.widget.EditText
-    lateinit var swSnooze: SwitchRowHolder
-    lateinit var snoozeStepper: StepperRowHolder
-    lateinit var swDismiss: SwitchRowHolder
-    lateinit var swSkipHist: SwitchRowHolder
-    lateinit var liveMatchTv: TextView
-
-    fun LinearLayout.label(t: String) = text(t, sp = 12.5f, color = palette.primary, tf = mediumTypeface(), lp = context.llp(top = 10, bottom = 4))
-
-    fun <T> LinearLayout.chips(items: List<T>, labelOf: (T) -> String, onSelect: (T) -> Unit): Map<T, TextView> {
-        val map = LinkedHashMap<T, TextView>()
-        hScroll {
-            items.forEach { item ->
-                map[item] = add(createFilterChip(context, palette, labelOf(item), false) { onSelect(item); refreshState() }, context.llp(WRAP, WRAP, end = 6))
-            }
-        }
-        return map
+    val titleRegexValid = remember(draft.titleMatchMode, draft.titlePattern) {
+        isValidRegexOrNotNeeded(draft.titleMatchMode, draft.titlePattern)
+    }
+    val textRegexValid = remember(draft.textMatchMode, draft.textPattern) {
+        isValidRegexOrNotNeeded(draft.textMatchMode, draft.textPattern)
     }
 
-    val body = context.vBox {
-        add(createStyledEditText(context, palette, "Rule name (e.g. Auto-copy Bank OTPs)", draft.name)) {
-            doAfterTextChanged { draft = draft.copy(name = it?.toString().orEmpty()) }
-        }
-        hBox(lp = context.llp(top = 10)) {
-            appsSummaryTv = text("", sp = 12.5f, color = palette.onSurface, maxLines = 2, lp = context.llp(0, WRAP, 1f, end = 8))
-            add(createOutlinedButton(context, palette, "Pick Apps") {
-                showMultiAppPickerDialog(context, palette, draft, installedApps, activeNotifications) { pkgs, labels ->
-                    draft = draft.copy(packageNames = pkgs, appLabels = labels); refreshState()
-                }
-            })
-        }
-
-        label("Title match")
-        titleModeChips = chips(NotificationTextMatchMode.entries, { it.label }) { draft = draft.copy(titleMatchMode = it) }
-        titlePatEdit = add(createStyledEditText(context, palette, "Title pattern", draft.titlePattern), context.llp(top = 6)) {
-            doAfterTextChanged { draft = draft.copy(titlePattern = it?.toString().orEmpty()); refreshState() }
-        }
-        titleErrTv = text("Invalid regular expression", sp = 11.5f, color = palette.error) { visible = false }
-
-        label("Body match")
-        textModeChips = chips(NotificationTextMatchMode.entries, { it.label }) { draft = draft.copy(textMatchMode = it) }
-        textPatEdit = add(createStyledEditText(context, palette, "Body pattern", draft.textPattern), context.llp(top = 6)) {
-            doAfterTextChanged { draft = draft.copy(textPattern = it?.toString().orEmpty()); refreshState() }
-        }
-        textErrTv = text("Invalid regular expression", sp = 11.5f, color = palette.error) { visible = false }
-
-        label("Notification type")
-        flagChips = chips(NotificationFlagFilter.entries, { it.label }) { draft = draft.copy(flagFilter = it) }
-
-        label("Category")
-        catChips = chips(NotificationCategoryFilter.entries, { it.label }) { draft = draft.copy(categoryFilter = it) }
-
-        swTime = SwitchRowHolder(context, palette, "Restrict to time window", initialChecked = draft.timeWindowEnabled) {
-            draft = draft.copy(timeWindowEnabled = it); refreshState()
-        }
-        startStepper = StepperRowHolder(context, palette, "Start time", DashboardDefaults.formatMinuteOfDay(draft.startMinuteOfDay),
-            { draft = draft.copy(startMinuteOfDay = (draft.startMinuteOfDay - 30 + 1440) % 1440); refreshState() },
-            { draft = draft.copy(startMinuteOfDay = (draft.startMinuteOfDay + 30) % 1440); refreshState() })
-        endStepper = StepperRowHolder(context, palette, "End time", DashboardDefaults.formatMinuteOfDay(draft.endMinuteOfDay),
-            { draft = draft.copy(endMinuteOfDay = (draft.endMinuteOfDay - 30 + 1440) % 1440); refreshState() },
-            { draft = draft.copy(endMinuteOfDay = (draft.endMinuteOfDay + 30) % 1440); refreshState() })
-        add(swTime.root, context.llp(top = 6))
-        timeBox = vBox { addView(startStepper.root); addView(endStepper.root) }
-
-        divider(palette, 8); label("Actions")
-
-        swHide = SwitchRowHolder(context, palette, "Hide from widget", "Exclude matching apps or alerts from the widget (keeps them in status bar & History)", draft.actionHideFromWidget) { on ->
-            draft = draft.copy(actionHideFromWidget = on, actionIncludeInWidget = if (on) false else draft.actionIncludeInWidget, actionPinToTop = if (on) false else draft.actionPinToTop, actionHighlight = if (on) false else draft.actionHighlight)
-            refreshState()
-        }
-        swForce = SwitchRowHolder(context, palette, "Force show (even if ongoing)", initialChecked = draft.actionIncludeInWidget) { on ->
-            draft = draft.copy(actionIncludeInWidget = on, actionHideFromWidget = if (on) false else draft.actionHideFromWidget); refreshState()
-        }
-        swPin = SwitchRowHolder(context, palette, "Pin to top of widget", initialChecked = draft.actionPinToTop) { on ->
-            draft = draft.copy(actionPinToTop = on, actionHideFromWidget = if (on) false else draft.actionHideFromWidget); refreshState()
-        }
-        swHighlight = SwitchRowHolder(context, palette, "Highlight with accent border", initialChecked = draft.actionHighlight) { on ->
-            draft = draft.copy(actionHighlight = on, actionHideFromWidget = if (on) false else draft.actionHideFromWidget); refreshState()
-        }
-        swOtp = SwitchRowHolder(context, palette, "Auto-copy OTP to clipboard", initialChecked = draft.actionAutoCopyOtp) { draft = draft.copy(actionAutoCopyOtp = it); refreshState() }
-        swTap = SwitchRowHolder(context, palette, "Auto-tap action button", initialChecked = draft.actionAutoTap) { draft = draft.copy(actionAutoTap = it); refreshState() }
-        swSnooze = SwitchRowHolder(context, palette, "Auto-snooze", initialChecked = draft.actionSnooze) { on ->
-            draft = draft.copy(actionSnooze = on, actionAutoDismiss = if (on) false else draft.actionAutoDismiss); refreshState()
-        }
-        snoozeStepper = StepperRowHolder(context, palette, "Snooze duration", DashboardDefaults.formatSnoozeLabel(draft.snoozeDurationMinutes),
-            { draft = draft.copy(snoozeDurationMinutes = (draft.snoozeDurationMinutes - 5).coerceAtLeast(DashboardDefaults.MIN_SNOOZE_MINUTES)); refreshState() },
-            { draft = draft.copy(snoozeDurationMinutes = (draft.snoozeDurationMinutes + 5).coerceAtMost(DashboardDefaults.MAX_SNOOZE_MINUTES)); refreshState() })
-        swDismiss = SwitchRowHolder(context, palette, "Auto-dismiss", initialChecked = draft.actionAutoDismiss) { on ->
-            draft = draft.copy(actionAutoDismiss = on, actionSnooze = if (on) false else draft.actionSnooze); refreshState()
-        }
-        swSkipHist = SwitchRowHolder(context, palette, "Exclude from History", initialChecked = draft.actionSkipHistory) { draft = draft.copy(actionSkipHistory = it); refreshState() }
-
-        addView(swHide.root); addView(swForce.root); addView(swPin.root); addView(swHighlight.root)
-        highlightRow = hBox {
-            pad(0, 4)
-            DashboardDefaults.HIGHLIGHT_PRESET_COLORS.forEach { c ->
-                highlightDots[c] = add(View(context), context.llp(context.dp(28), context.dp(28), end = 10)) {
-                    setOnClickListener { draft = draft.copy(highlightColorArgb = c); refreshState() }
-                }
-            }
-        }
-        addView(swOtp.root); addView(swTap.root)
-        tapQueryEdit = add(createStyledEditText(context, palette, "Button label contains (e.g. Mark as read)", draft.autoTapActionQuery), context.llp(top = 4, bottom = 4)) {
-            doAfterTextChanged { draft = draft.copy(autoTapActionQuery = it?.toString().orEmpty()); refreshState() }
-        }
-        addView(swSnooze.root); addView(snoozeStepper.root); addView(swDismiss.root); addView(swSkipHist.root)
-        liveMatchTv = text("", sp = 12f, color = palette.primary, tf = mediumTypeface(), lp = context.llp(top = 8))
-    }
-
-    refreshState = {
-        val labels = draft.effectiveAppLabels
-        appsSummaryTv.text = if (labels.isEmpty()) "Apps: Any app" else "Apps: ${labels.take(2).joinToString(", ")}${if (labels.size > 2) " +${labels.size - 2}" else ""}"
-        titleModeChips.forEach { (m, tv) -> applyFilterChipStyle(tv, palette, draft.titleMatchMode == m) }
-        textModeChips.forEach { (m, tv) -> applyFilterChipStyle(tv, palette, draft.textMatchMode == m) }
-        flagChips.forEach { (f, tv) -> applyFilterChipStyle(tv, palette, draft.flagFilter == f) }
-        catChips.forEach { (c, tv) -> applyFilterChipStyle(tv, palette, draft.categoryFilter == c) }
-
-        val titleValid = isValidRegexOrNotNeeded(draft.titleMatchMode, draft.titlePattern)
-        val textValid = isValidRegexOrNotNeeded(draft.textMatchMode, draft.textPattern)
-        titlePatEdit.visible = draft.titleMatchMode != NotificationTextMatchMode.IGNORE; titleErrTv.visible = !titleValid
-        textPatEdit.visible = draft.textMatchMode != NotificationTextMatchMode.IGNORE; textErrTv.visible = !textValid
-
-        swTime.bind(draft.timeWindowEnabled); timeBox.visible = draft.timeWindowEnabled
-        startStepper.bind(DashboardDefaults.formatMinuteOfDay(draft.startMinuteOfDay))
-        endStepper.bind(DashboardDefaults.formatMinuteOfDay(draft.endMinuteOfDay))
-
-        swHide.bind(draft.actionHideFromWidget); swForce.bind(draft.actionIncludeInWidget)
-        swPin.bind(draft.actionPinToTop); swHighlight.bind(draft.actionHighlight)
-        highlightRow.visible = draft.actionHighlight
-        highlightDots.forEach { (col, dot) ->
-            val sel = draft.highlightColorArgb == col
-            val sz = context.dp(if (sel) 30 else 24)
-            dot.layoutParams = context.llp(sz, sz, end = 10)
-            dot.background = circleDrawable(context, col, palette.onSurface, if (sel) 2f else 1f)
-        }
-        swOtp.bind(draft.actionAutoCopyOtp); swTap.bind(draft.actionAutoTap)
-        tapQueryEdit.visible = draft.actionAutoTap
-        swSnooze.bind(draft.actionSnooze); snoozeStepper.root.visible = draft.actionSnooze
-        snoozeStepper.bind(DashboardDefaults.formatSnoozeLabel(draft.snoozeDurationMinutes), draft.snoozeDurationMinutes > DashboardDefaults.MIN_SNOOZE_MINUTES, draft.snoozeDurationMinutes < DashboardDefaults.MAX_SNOOZE_MINUTES)
-        swDismiss.bind(draft.actionAutoDismiss); swSkipHist.bind(draft.actionSkipHistory)
-
+    val liveMatches = remember(draft, activeNotifications) {
         val probe = draft.copy(enabled = true)
-        val matches = activeNotifications.count {
-            NotificationRuleEngine.matches(probe, it.packageName, it.title, it.text, it.isOngoing, it.isMedia, it.category)
+        activeNotifications.count {
+            NotificationRuleEngine.matches(
+                rule = probe,
+                packageName = it.packageName,
+                title = it.title,
+                text = it.text,
+                isOngoing = it.isOngoing,
+                isMedia = it.isMedia,
+                category = it.category
+            )
         }
-        liveMatchTv.text = "Live test: matches $matches of ${activeNotifications.size} active notification${if (activeNotifications.size == 1) "" else "s"}"
-        val canSave = draft.hasAnyAction && titleValid && textValid
-        saveBtnRef?.isEnabled = canSave; saveBtnRef?.alpha = if (canSave) 1f else 0.4f
     }
 
-    val handle = showThemedDialog(context, palette, if (initial.name.isBlank()) "Create Notification Rule" else "Edit Rule", bodyView = body, scrollable = true, positiveText = "Save", onPositive = { dlg ->
-        if (draft.hasAnyAction && isValidRegexOrNotNeeded(draft.titleMatchMode, draft.titlePattern) && isValidRegexOrNotNeeded(draft.textMatchMode, draft.textPattern)) {
-            onSave(draft.copy(name = draft.name.trim().ifBlank { "Notification Rule" }))
-            dlg.dismiss()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(if (initial.name.isBlank()) "Create Notification Rule" else "Edit Rule") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = draft.name,
+                    onValueChange = { draft = draft.copy(name = it) },
+                    label = { Text("Rule name") },
+                    placeholder = { Text("e.g. Auto-copy Bank OTPs") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (draft.effectiveAppLabels.isEmpty()) "Apps: Any app"
+                        else "Apps: ${draft.effectiveAppLabels.take(2).joinToString(", ")}${if (draft.effectiveAppLabels.size > 2) " +${draft.effectiveAppLabels.size - 2}" else ""}",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(
+                        onClick = { showAppPicker = true },
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        modifier = Modifier.heightIn(min = 36.dp)
+                    ) {
+                        Text("Pick Apps")
+                    }
+                }
+
+                Text("Title match", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    NotificationTextMatchMode.entries.forEach { m ->
+                        FilterChip(
+                            selected = draft.titleMatchMode == m,
+                            onClick = { draft = draft.copy(titleMatchMode = m) },
+                            label = { Text(m.label) }
+                        )
+                    }
+                }
+                if (draft.titleMatchMode != NotificationTextMatchMode.IGNORE) {
+                    OutlinedTextField(
+                        value = draft.titlePattern,
+                        onValueChange = { draft = draft.copy(titlePattern = it) },
+                        label = { Text("Title pattern") },
+                        isError = !titleRegexValid,
+                        supportingText = if (!titleRegexValid) ({ Text("Invalid regular expression") }) else null,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Text("Body match", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    NotificationTextMatchMode.entries.forEach { m ->
+                        FilterChip(
+                            selected = draft.textMatchMode == m,
+                            onClick = { draft = draft.copy(textMatchMode = m) },
+                            label = { Text(m.label) }
+                        )
+                    }
+                }
+                if (draft.textMatchMode != NotificationTextMatchMode.IGNORE) {
+                    OutlinedTextField(
+                        value = draft.textPattern,
+                        onValueChange = { draft = draft.copy(textPattern = it) },
+                        label = { Text("Body pattern") },
+                        isError = !textRegexValid,
+                        supportingText = if (!textRegexValid) ({ Text("Invalid regular expression") }) else null,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Text("Notification type", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    NotificationFlagFilter.entries.forEach { f ->
+                        FilterChip(
+                            selected = draft.flagFilter == f,
+                            onClick = { draft = draft.copy(flagFilter = f) },
+                            label = { Text(f.label) }
+                        )
+                    }
+                }
+
+                Text("Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    NotificationCategoryFilter.entries.forEach { cat ->
+                        FilterChip(
+                            selected = draft.categoryFilter == cat,
+                            onClick = { draft = draft.copy(categoryFilter = cat) },
+                            label = { Text(cat.label) }
+                        )
+                    }
+                }
+
+                ToggleSettingRow("Restrict to time window", draft.timeWindowEnabled) {
+                    draft = draft.copy(timeWindowEnabled = it)
+                }
+                if (draft.timeWindowEnabled) {
+                    StepperSettingRow(
+                        title = "Start time",
+                        valueLabel = DashboardDefaults.formatMinuteOfDay(draft.startMinuteOfDay),
+                        onDecrement = { draft = draft.copy(startMinuteOfDay = (draft.startMinuteOfDay - 30 + 1440) % 1440) },
+                        onIncrement = { draft = draft.copy(startMinuteOfDay = (draft.startMinuteOfDay + 30) % 1440) }
+                    )
+                    StepperSettingRow(
+                        title = "End time",
+                        valueLabel = DashboardDefaults.formatMinuteOfDay(draft.endMinuteOfDay),
+                        onDecrement = { draft = draft.copy(endMinuteOfDay = (draft.endMinuteOfDay - 30 + 1440) % 1440) },
+                        onIncrement = { draft = draft.copy(endMinuteOfDay = (draft.endMinuteOfDay + 30) % 1440) }
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                Text("Actions", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+
+                ToggleSettingRow(
+                    title = "Hide from widget",
+                    checked = draft.actionHideFromWidget,
+                    subtitle = "Exclude matching apps or alerts from the widget (keeps them in status bar & History)"
+                ) { on ->
+                    draft = draft.copy(
+                        actionHideFromWidget = on,
+                        actionIncludeInWidget = if (on) false else draft.actionIncludeInWidget,
+                        actionPinToTop = if (on) false else draft.actionPinToTop,
+                        actionHighlight = if (on) false else draft.actionHighlight
+                    )
+                }
+                ToggleSettingRow(
+                    title = "Force show (even if ongoing)",
+                    checked = draft.actionIncludeInWidget
+                ) { on ->
+                    draft = draft.copy(
+                        actionIncludeInWidget = on,
+                        actionHideFromWidget = if (on) false else draft.actionHideFromWidget
+                    )
+                }
+                ToggleSettingRow("Pin to top of widget", draft.actionPinToTop) { on ->
+                    draft = draft.copy(
+                        actionPinToTop = on,
+                        actionHideFromWidget = if (on) false else draft.actionHideFromWidget
+                    )
+                }
+                ToggleSettingRow("Highlight with accent border", draft.actionHighlight) { on ->
+                    draft = draft.copy(
+                        actionHighlight = on,
+                        actionHideFromWidget = if (on) false else draft.actionHideFromWidget
+                    )
+                }
+                if (draft.actionHighlight) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(34.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DashboardDefaults.HIGHLIGHT_PRESET_COLORS.forEach { c ->
+                            val sel = draft.highlightColorArgb == c
+                            Box(
+                                modifier = Modifier
+                                    .size(if (sel) 30.dp else 24.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(c))
+                                    .border(if (sel) 2.dp else 1.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                    .clickable { draft = draft.copy(highlightColorArgb = c) }
+                            )
+                        }
+                    }
+                }
+                ToggleSettingRow("Auto-copy OTP to clipboard", draft.actionAutoCopyOtp) {
+                    draft = draft.copy(actionAutoCopyOtp = it)
+                }
+                ToggleSettingRow("Auto-tap action button", draft.actionAutoTap) {
+                    draft = draft.copy(actionAutoTap = it)
+                }
+                if (draft.actionAutoTap) {
+                    OutlinedTextField(
+                        value = draft.autoTapActionQuery,
+                        onValueChange = { draft = draft.copy(autoTapActionQuery = it) },
+                        label = { Text("Button label contains (e.g. Mark as read)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                ToggleSettingRow("Auto-snooze", draft.actionSnooze) {
+                    draft = draft.copy(actionSnooze = it, actionAutoDismiss = if (it) false else draft.actionAutoDismiss)
+                }
+                if (draft.actionSnooze) {
+                    StepperSettingRow(
+                        title = "Snooze duration",
+                        valueLabel = DashboardDefaults.formatSnoozeLabel(draft.snoozeDurationMinutes),
+                        onDecrement = { draft = draft.copy(snoozeDurationMinutes = (draft.snoozeDurationMinutes - 5).coerceAtLeast(DashboardDefaults.MIN_SNOOZE_MINUTES)) },
+                        onIncrement = { draft = draft.copy(snoozeDurationMinutes = (draft.snoozeDurationMinutes + 5).coerceAtMost(DashboardDefaults.MAX_SNOOZE_MINUTES)) }
+                    )
+                }
+                ToggleSettingRow("Auto-dismiss", draft.actionAutoDismiss) {
+                    draft = draft.copy(actionAutoDismiss = it, actionSnooze = if (it) false else draft.actionSnooze)
+                }
+                ToggleSettingRow("Exclude from History", draft.actionSkipHistory) {
+                    draft = draft.copy(actionSkipHistory = it)
+                }
+
+                Text(
+                    text = "Live test: matches $liveMatches of ${activeNotifications.size} active notification${if (activeNotifications.size == 1) "" else "s"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(draft.copy(name = draft.name.trim().ifBlank { "Notification Rule" })) },
+                enabled = draft.hasAnyAction && titleRegexValid && textRegexValid
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
-    })
-    saveBtnRef = handle.positiveButton
-    refreshState()
-}
+    )
 
-private fun showMultiAppPickerDialog(
-    context: Context,
-    palette: AppPalette,
-    draft: NotificationRule,
-    installedApps: List<InstalledAppEntry>,
-    activeNotifications: List<ActiveNotificationItem>,
-    onApply: (List<String>, List<String>) -> Unit
-) {
-    val byPkg = LinkedHashMap<String, String>(installedApps.size + 16).apply {
-        installedApps.forEach { put(it.packageName, it.label) }
-        activeNotifications.forEach { n -> if (n.packageName.isNotBlank()) putIfAbsent(n.packageName, n.appName.ifBlank { n.packageName }) }
-        draft.effectivePackageNames.forEachIndexed { i, pkg -> putIfAbsent(pkg, draft.appLabels.getOrNull(i)?.takeIf { it.isNotBlank() } ?: pkg) }
-    }
-    val initialSel = draft.effectivePackageNames.toSet()
-    val selectedPkgs = LinkedHashSet(initialSel)
-    val merged = byPkg.entries.map { InstalledAppEntry(it.key, it.value) }
-        .sortedWith(compareByDescending<InstalledAppEntry> { it.packageName in initialSel }.thenBy { it.label.lowercase() })
-    var filtered = merged
-    var applyBtnRef: LinearLayout? = null
-    lateinit var emptyTv: TextView
-
-    val adapter = object : BaseAdapter() {
-        override fun getCount() = filtered.size
-        override fun getItem(pos: Int) = filtered[pos]
-        override fun getItemId(pos: Int) = pos.toLong()
-        override fun getView(pos: Int, convertView: View?, parent: ViewGroup): View {
-            val app = filtered[pos]
-            val row = (convertView as? LinearLayout) ?: context.hBox {
-                pad(4, 5)
-                add(CheckBox(context)) { isClickable = false; isFocusable = false; themeCheckBox(this, palette) }
-                vBox(context.llp(0, WRAP, 1f, start = 8)) {
-                    text("", sp = 14f, color = palette.onSurface, maxLines = 1)
-                    text("", sp = 11.5f, color = palette.onSurfaceVariant, maxLines = 1)
+    if (showAppPicker) {
+        var search by remember { mutableStateOf("") }
+        var selectedPkgs by remember(draft.packageNames) { mutableStateOf(draft.effectivePackageNames.toSet()) }
+        val mergedApps = remember(installedApps, activeNotifications, draft.packageNames) {
+            val byPkg = LinkedHashMap<String, String>(installedApps.size + 16)
+            installedApps.forEach { byPkg[it.packageName] = it.label }
+            activeNotifications.forEach { n ->
+                if (n.packageName.isNotBlank() && !byPkg.containsKey(n.packageName)) {
+                    byPkg[n.packageName] = n.appName.ifBlank { n.packageName }
                 }
             }
-            val cb = row.getChildAt(0) as CheckBox
-            val col = row.getChildAt(1) as LinearLayout
-            cb.isChecked = app.packageName in selectedPkgs
-            (col.getChildAt(0) as TextView).text = app.label
-            val pkgTv = col.getChildAt(1) as TextView
-            pkgTv.visible = !app.label.equals(app.packageName, ignoreCase = true)
-            pkgTv.text = app.packageName
-            row.setOnClickListener {
-                if (!selectedPkgs.remove(app.packageName)) selectedPkgs.add(app.packageName)
-                cb.isChecked = app.packageName in selectedPkgs
-                (applyBtnRef?.getChildAt(0) as? TextView)?.text = "Apply (${selectedPkgs.size})"
+            draft.effectivePackageNames.forEachIndexed { idx, pkg ->
+                if (!byPkg.containsKey(pkg)) {
+                    byPkg[pkg] = draft.appLabels.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: pkg
+                }
             }
-            return row
+            val initialSelected = draft.effectivePackageNames.toSet()
+            byPkg.entries
+                .map { InstalledAppEntry(it.key, it.value) }
+                .sortedWith(
+                    compareByDescending<InstalledAppEntry> { it.packageName in initialSelected }
+                        .thenBy { it.label.lowercase() }
+                )
         }
+        val filtered = remember(mergedApps, search) {
+            val q = search.trim()
+            if (q.isEmpty()) mergedApps
+            else mergedApps.filter { it.label.contains(q, true) || it.packageName.contains(q, true) }
+        }
+        AlertDialog(
+            onDismissRequest = { showAppPicker = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Select Apps") },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp)) {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        label = { Text("Search apps or packages") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (filtered.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (installedApps.isEmpty()) "Loading installed apps…" else "No matching apps",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        LazyColumn(modifier = Modifier.weight(1f)) {
+                            items(filtered, key = { it.packageName }) { app ->
+                                val checked = app.packageName in selectedPkgs
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            selectedPkgs = if (checked) selectedPkgs - app.packageName else selectedPkgs + app.packageName
+                                        }
+                                        .padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = { on ->
+                                            selectedPkgs = if (on) selectedPkgs + app.packageName else selectedPkgs - app.packageName
+                                        }
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = app.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (!app.label.equals(app.packageName, ignoreCase = true)) {
+                                            Text(
+                                                text = app.packageName,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val labelByPkg = mergedApps.associate { it.packageName to it.label }
+                    val sortedPkgs = selectedPkgs.sorted()
+                    draft = draft.copy(
+                        packageNames = sortedPkgs,
+                        appLabels = sortedPkgs.map { labelByPkg[it] ?: it }
+                    )
+                    showAppPicker = false
+                }) { Text("Apply (${selectedPkgs.size})") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    draft = draft.copy(packageNames = emptyList(), appLabels = emptyList())
+                    showAppPicker = false
+                }) { Text("Any App") }
+            }
+        )
     }
-
-    val body = context.vBox(context.llp(MATCH, context.dp(390))) {
-        val search = add(createStyledEditText(context, palette, "Search apps or packages"))
-        emptyTv = text(if (installedApps.isEmpty()) "Loading installed apps…" else "No matching apps", sp = 13f, color = palette.onSurfaceVariant, gravity = Gravity.CENTER) {
-            pad(0, 24); visible = filtered.isEmpty()
-        }
-        add(ListView(context), context.llp(MATCH, 0, 1f, top = 8)) {
-            divider = null; dividerHeight = 0; this.adapter = adapter
-        }
-        search.doAfterTextChanged { ed ->
-            val q = ed?.toString()?.trim().orEmpty()
-            filtered = if (q.isEmpty()) merged else merged.filter { it.label.contains(q, true) || it.packageName.contains(q, true) }
-            emptyTv.visible = filtered.isEmpty()
-            adapter.notifyDataSetChanged()
-        }
-    }
-
-    applyBtnRef = showThemedDialog(
-        context, palette, "Select Apps", bodyView = body, scrollable = false,
-        positiveText = "Apply (${selectedPkgs.size})",
-        onPositive = { dlg ->
-            val sorted = selectedPkgs.sorted()
-            onApply(sorted, sorted.map { byPkg[it] ?: it }); dlg.dismiss()
-        },
-        negativeText = "Any App",
-        onNegative = { dlg -> onApply(emptyList(), emptyList()); dlg.dismiss() }
-    ).positiveButton
 }

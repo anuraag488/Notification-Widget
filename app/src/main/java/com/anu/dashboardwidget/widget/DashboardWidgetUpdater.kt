@@ -266,6 +266,10 @@ object DashboardWidgetUpdater {
             )
         }
 
+        widgetUpdateQueue.execute {
+            DashboardWidgetPreviewBuilder.updateDynamicPreview(appCtx)
+        }
+
         if (!hasWidgets) return
         if (debounceWidgetRedraw) {
             requestNotificationsRefresh(appCtx)

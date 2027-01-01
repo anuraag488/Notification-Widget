@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="preview_widget_bg">#D9F4F7FC</color>
+    <color name="preview_card_bg">#E6FFFFFF</color>
+    <color name="preview_border">#330F172A</color>
+    <color name="preview_divider">#220F172A</color>
+    <color name="preview_text_primary">#FF0F172A</color>
+    <color name="preview_text_muted">#FF475569</color>
+    <color name="preview_accent">#FF2563EB</color>
+    <color name="preview_green">#FF16A34A</color>
+    <color name="preview_red">#FFDC2626</color>
+    <color name="preview_bar_icon">#FF475569</color>
+</resources>

@@ -572,6 +572,30 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Optional Per-App Stack Expand / Collapse Bar -->
+        <LinearLayout
+            android:id="@+id/row_stack_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:gravity="start|center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/row_stack_chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_chat_chip_bg_sys"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="3dp"
+                android:textColor="#FF5B9BFF"
+                android:textSize="11sp" />
+        </LinearLayout>
+
         <!-- Subtle Divider Line before Notification Action Buttons -->
         <ImageView
             android:id="@+id/row_actions_divider"

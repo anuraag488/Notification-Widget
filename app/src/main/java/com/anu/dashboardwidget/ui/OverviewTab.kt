@@ -1,91 +1,152 @@
 package com.anu.dashboardwidget.ui
 
-import android.content.Context
-import android.view.Gravity
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.model.DashboardSettings
 
-internal class OverviewTabController(
-    context: Context,
-    palette: AppPalette,
+@Composable
+fun OverviewTabContent(
+    settings: DashboardSettings,
+    hasNotificationAccess: Boolean,
+    hasCalendarPermission: Boolean,
+    hasLocationPermission: Boolean,
+    widgetCount: Int,
     onPinWidget: () -> Unit,
     onRefreshAll: () -> Unit,
     onRequestNotificationAccess: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
     onRequestLocationPermission: () -> Unit
 ) {
-    private lateinit var widgetCountTv: TextView
-    private lateinit var notifPermRow: PermissionRowHolder
-    private lateinit var calPermRow: PermissionRowHolder
-    private lateinit var locPermRow: PermissionRowHolder
-    private val previewController = NotificationPreviewController(context, palette)
-
-    val root: ScrollView = context.vScroll {
-        pad(16, 16, 16, 24)
-
-        card(palette) {
-            hBox {
-                vBox(context.llp(0, WRAP, 1f, end = 8)) {
-                    widgetCountTv = text("Add to Home Screen", sp = 16f, color = palette.onSurface, tf = mediumTypeface())
-                    text("Resizable Weather + Calendar + Notifications widget", sp = 12f, color = palette.onSurfaceVariant)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        SectionCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (widgetCount > 0) "$widgetCount widget${if (widgetCount == 1) "" else "s"} active" else "Add to Home Screen",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Resizable Weather + Calendar + Notifications widget",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                add(createIconButton(context, palette, R.drawable.ic_refresh, "Refresh widget", 36, 19, palette.onSurfaceVariant, onClick = onRefreshAll), context.llp(context.dp(36), context.dp(36), end = 6))
-                add(createPrimaryButton(context, palette, "Pin Widget", R.drawable.ic_widgets, onClick = onPinWidget))
+                IconButton(onClick = onRefreshAll, modifier = Modifier.size(36.dp)) {
+                    Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh widget", modifier = Modifier.size(19.dp))
+                }
+                Button(
+                    onClick = onPinWidget,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Icon(painterResource(R.drawable.ic_widgets), contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Pin Widget", maxLines = 1, softWrap = false)
+                }
             }
         }
 
-        card(palette, top = 14) {
-            sectionTitle(palette, "Permissions")
-            notifPermRow = PermissionRowHolder(context, palette, "Notification Access", "Show, dismiss, snooze, reply & run rules", onRequestNotificationAccess)
-            calPermRow = PermissionRowHolder(context, palette, "Calendar Access", "Display upcoming agenda events", onRequestCalendarPermission)
-            locPermRow = PermissionRowHolder(context, palette, "Location Access (Optional)", "Auto-detect city (or set manual city in Weather tab)", onRequestLocationPermission)
-            addView(notifPermRow.root)
-            addView(calPermRow.root)
-            addView(locPermRow.root)
+        SectionCard {
+            Text(
+                text = "Permissions",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            PermissionRow(
+                title = "Notification Access",
+                subtitle = "Show, dismiss, snooze, reply & run rules",
+                granted = hasNotificationAccess,
+                onRequest = onRequestNotificationAccess
+            )
+            PermissionRow(
+                title = "Calendar Access",
+                subtitle = "Display upcoming agenda events",
+                granted = hasCalendarPermission,
+                onRequest = onRequestCalendarPermission
+            )
+            PermissionRow(
+                title = "Location Access (Optional)",
+                subtitle = "Auto-detect city (or set manual city in Weather tab)",
+                granted = hasLocationPermission,
+                onRequest = onRequestLocationPermission
+            )
         }
 
-        add(previewController.root, context.llp(top = 14))
+        NotificationCardPreviewSection(settings = settings)
+        Spacer(modifier = Modifier.height(8.dp))
     }
+}
 
-    fun bind(
-        settings: DashboardSettings,
-        hasNotificationAccess: Boolean,
-        hasCalendarPermission: Boolean,
-        hasLocationPermission: Boolean,
-        widgetCount: Int
+@Composable
+private fun PermissionRow(
+    title: String,
+    subtitle: String,
+    granted: Boolean,
+    onRequest: () -> Unit
+) {
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        widgetCountTv.text = if (widgetCount > 0) "$widgetCount widget${if (widgetCount == 1) "" else "s"} active" else "Add to Home Screen"
-        notifPermRow.bind(hasNotificationAccess)
-        calPermRow.bind(hasCalendarPermission)
-        locPermRow.bind(hasLocationPermission)
-        previewController.bind(settings)
-    }
-
-    private class PermissionRowHolder(
-        context: Context,
-        palette: AppPalette,
-        title: String,
-        subtitle: String,
-        onRequest: () -> Unit
-    ) {
-        private lateinit var checkIcon: ImageView
-        private lateinit var allowBtn: LinearLayout
-        val root: LinearLayout = context.hBox(Gravity.CENTER_VERTICAL, context.llp(top = 10)) {
-            vBox(context.llp(0, WRAP, 1f, end = 12)) {
-                text(title, sp = 14f, color = palette.onSurface, tf = mediumTypeface())
-                text(subtitle, sp = 12f, color = palette.onSurfaceVariant)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (granted) {
+            Icon(
+                painterResource(R.drawable.ic_check),
+                contentDescription = "Granted",
+                tint = if (isDarkTheme) Color(0xFF34D399) else Color(0xFF059669),
+                modifier = Modifier.size(22.dp)
+            )
+        } else {
+            OutlinedButton(
+                onClick = onRequest,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                modifier = Modifier.heightIn(min = 36.dp)
+            ) {
+                Text("Allow")
             }
-            checkIcon = icon(R.drawable.ic_check, 22, palette.success, "Granted")
-            allowBtn = add(createOutlinedButton(context, palette, "Allow", onClick = onRequest))
-        }
-
-        fun bind(granted: Boolean) {
-            checkIcon.visible = granted
-            allowBtn.visible = !granted
         }
     }
 }

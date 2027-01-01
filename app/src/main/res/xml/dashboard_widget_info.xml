@@ -3,6 +3,7 @@
     android:configure="com.anu.dashboardwidget.WidgetConfigActivity"
     android:description="@string/widget_description"
     android:initialLayout="@layout/widget_dashboard"
+    android:previewLayout="@layout/widget_dashboard_preview"
     android:minHeight="180dp"
     android:minResizeHeight="110dp"
     android:minResizeWidth="180dp"

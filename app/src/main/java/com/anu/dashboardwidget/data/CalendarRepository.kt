@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
+import androidx.core.content.ContextCompat
 import com.anu.dashboardwidget.core.AppLogger
 import com.anu.dashboardwidget.model.UpcomingCalendarEvent
 import kotlinx.coroutines.CancellationException
@@ -61,7 +62,7 @@ object CalendarRepository {
         date.format(currentFormatters().dayMonthDay)
 
     fun hasCalendarPermission(context: Context): Boolean =
-        context.checkSelfPermission(Manifest.permission.READ_CALENDAR) ==
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) ==
             PackageManager.PERMISSION_GRANTED
 
     suspend fun loadUpcomingEvents(

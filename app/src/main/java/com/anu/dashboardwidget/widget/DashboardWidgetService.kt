@@ -12,7 +12,7 @@ import android.text.format.DateFormat
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
-import android.annotation.TargetApi
+import androidx.annotation.RequiresApi
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
@@ -51,7 +51,11 @@ internal sealed interface WidgetRowItem {
     data object WeatherCalendar : WidgetRowItem {
         override val stableId: Long = -1001L
     }
-    data class NotificationCard(val item: ActiveNotificationItem) : WidgetRowItem {
+    data class NotificationCard(
+        val item: ActiveNotificationItem,
+        val stackCount: Int = 1,
+        val stackExpanded: Boolean = false
+    ) : WidgetRowItem {
         override val stableId: Long = stablePositiveHash64(item.key)
     }
     data class MoreNotifications(val hiddenCount: Int) : WidgetRowItem {
@@ -130,7 +134,52 @@ internal object WidgetRowBuilder {
                     built.add(WidgetRowItem.NotificationsEmpty)
                 }
             } else {
-                batch.visible.forEach { built.add(WidgetRowItem.NotificationCard(it)) }
+                if (settings.stackNotificationsByApp) {
+                    val stackBuckets = LinkedHashMap<String, MutableList<ActiveNotificationItem>>()
+                    val orderedEntries = ArrayList<Any>(batch.visible.size)
+                    for (notif in batch.visible) {
+                        val keepUnstacked = notif.callInfo != null || notif.isMedia || notif.isRulePinned
+                        if (keepUnstacked) {
+                            orderedEntries.add(notif)
+                        } else {
+                            val bucket = stackBuckets[notif.packageName]
+                            if (bucket == null) {
+                                val created = mutableListOf(notif)
+                                stackBuckets[notif.packageName] = created
+                                orderedEntries.add(notif.packageName)
+                            } else {
+                                bucket.add(notif)
+                            }
+                        }
+                    }
+                    for (entry in orderedEntries) {
+                        when (entry) {
+                            is ActiveNotificationItem -> built.add(WidgetRowItem.NotificationCard(entry))
+                            is String -> {
+                                val group = stackBuckets[entry] ?: continue
+                                if (group.size <= 1) {
+                                    built.add(WidgetRowItem.NotificationCard(group.first()))
+                                } else {
+                                    val expanded = NotificationHub.isAppStackExpanded(entry)
+                                    built.add(
+                                        WidgetRowItem.NotificationCard(
+                                            item = group.first(),
+                                            stackCount = group.size,
+                                            stackExpanded = expanded
+                                        )
+                                    )
+                                    if (expanded) {
+                                        for (idx in 1 until group.size) {
+                                            built.add(WidgetRowItem.NotificationCard(group[idx]))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    batch.visible.forEach { built.add(WidgetRowItem.NotificationCard(it)) }
+                }
                 if (batch.hiddenCount > 0) {
                     built.add(WidgetRowItem.MoreNotifications(batch.hiddenCount))
                 }
@@ -148,7 +197,7 @@ internal object WidgetRowBuilder {
         )
     }
 
-    @TargetApi(Build.VERSION_CODES.S)
+    @RequiresApi(Build.VERSION_CODES.S)
     fun buildCollectionItems(context: Context, isLight: Boolean): RemoteViews.RemoteCollectionItems {
         val snap = loadSnapshot(context)
         val budget = CollectionBitmapBudget(MAX_COLLECTION_BITMAP_BYTES)
@@ -171,7 +220,16 @@ internal object WidgetRowBuilder {
         hasNextRow: Boolean = false
     ): RemoteViews = when (row) {
         WidgetRowItem.WeatherCalendar -> bindWeatherCalendarRow(context, snap, isLight, hasNextRow)
-        is WidgetRowItem.NotificationCard -> bindNotificationCardRow(context, snap, row.item, isLight, bitmapBudget, hasNextRow)
+        is WidgetRowItem.NotificationCard -> bindNotificationCardRow(
+            context = context,
+            snap = snap,
+            item = row.item,
+            isLight = isLight,
+            budget = bitmapBudget,
+            hasNextRow = hasNextRow,
+            stackCount = row.stackCount,
+            stackExpanded = row.stackExpanded
+        )
         is WidgetRowItem.MoreNotifications -> bindMoreNotificationsRow(context, snap.settings, row.hiddenCount, isLight)
         WidgetRowItem.NotificationsEmpty -> bindNotificationsEmptyRow(context, snap.settings, snap.hasNotifPerm, isLight)
     }
@@ -256,7 +314,9 @@ internal object WidgetRowBuilder {
         item: ActiveNotificationItem,
         isLight: Boolean,
         budget: CollectionBitmapBudget?,
-        hasNextRow: Boolean
+        hasNextRow: Boolean,
+        stackCount: Int = 1,
+        stackExpanded: Boolean = false
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_notification_row)
         val settings = snap.settings
@@ -744,6 +804,29 @@ internal object WidgetRowBuilder {
         }
         rv.setOnClickFillInIntent(R.id.row_outer_wrapper, openFillIn)
         rv.setOnClickFillInIntent(R.id.row_root, openFillIn)
+
+        if (stackCount > 1) {
+            val extraCount = stackCount - 1
+            val stackLabel = if (stackExpanded) {
+                "Collapse $stackCount from ${item.appName} ▴"
+            } else {
+                "+$extraCount more from ${item.appName} ▾"
+            }
+            rv.setViewVisibility(R.id.row_stack_bar, View.VISIBLE)
+            rv.setInt(R.id.row_stack_chip, "setBackgroundResource", resolveChatChipBgRes(mode))
+            WidgetTextStyler.setText(rv, R.id.row_stack_chip, stackLabel, font, settings.notifMetaStyle)
+            WidgetThemeColor.setTextColor(rv, R.id.row_stack_chip, mode, isLight, lBorder, dBorder)
+            WidgetScaleHelper.setTextSp(rv, R.id.row_stack_chip, (metaSp - 0.5f).coerceAtLeast(9f))
+            rv.setOnClickFillInIntent(
+                R.id.row_stack_chip,
+                Intent().apply {
+                    action = DashboardWidgetProvider.ACTION_TOGGLE_APP_STACK
+                    putExtra(DashboardWidgetProvider.EXTRA_PACKAGE_NAME, item.packageName)
+                }
+            )
+        } else {
+            rv.setViewVisibility(R.id.row_stack_bar, View.GONE)
+        }
 
         // Bottom standard action buttons: Divider Line + Equal-Width Icon + Label Buttons Separated by Dots
         // Only keep the separate action row on custom layouts that opt into DecoratedCustomViewStyle.
