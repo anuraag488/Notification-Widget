@@ -744,7 +744,7 @@ private fun PreviewChatBubblesSection(
             val next = visible.getOrNull(idx + 1)
             val isCont = prev != null && prev.isSelf == msg.isSelf && prev.sender.equals(msg.sender, ignoreCase = true)
             val isLast = next == null || next.isSelf != msg.isSelf || !next.sender.equals(msg.sender, ignoreCase = true)
-            val showTime = settings.showMessageTimestamps && (isLast || msg.time != next?.time)
+            val showTime = settings.showMessageTimestamps && (isLast || msg.time != next.time)
             val senderColor = if (msg.isSelf) accentColor else Color(WidgetTextStyler.senderColorForName(msg.sender, isLight))
             val shape = if (msg.isSelf) {
                 RoundedCornerShape(14.dp, if (isCont) 7.dp else 14.dp, 4.dp, 14.dp)

@@ -33,9 +33,8 @@ DashboardWidgetUpdater (SerializedIoQueue + ScreenStateMonitor + JobScheduler)
 * **Location (`ACCESS_COARSE_LOCATION`)**: Optional; auto-detects city for weather (manual city works without location permission).
 * **Internet / Network / Boot (`INTERNET`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`)**: Weather updates and post-reboot widget/job rescheduling.
 
-## Building & Testing
+## Building
 
-* **Unit tests:** `gradle testDebugUnitTest`
 * **Debug APK:** `gradle assembleDebug`
 * **Release APK:** `gradle assembleRelease`
 

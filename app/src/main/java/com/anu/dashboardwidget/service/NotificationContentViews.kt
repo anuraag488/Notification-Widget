@@ -251,11 +251,11 @@ internal object NotificationContentViews {
         val out = ArrayList<RemoteViews>(4)
         runCatching { landscapeField?.get(views) as? RemoteViews }.getOrNull()?.let(out::add)
         runCatching { portraitField?.get(views) as? RemoteViews }.getOrNull()?.let(out::add)
-        runCatching {
+        runQuietly {
             val sized = sizedRemoteViewsField?.get(views) as? List<*>
             sized?.forEach { if (it is RemoteViews) out.add(it) }
         }
-        runCatching {
+        runQuietly {
             val map = sizeMapField?.get(views) as? Map<*, *>
             map?.values?.forEach { if (it is RemoteViews) out.add(it) }
         }
