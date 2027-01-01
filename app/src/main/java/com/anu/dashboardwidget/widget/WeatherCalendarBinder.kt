@@ -25,6 +25,7 @@ import com.anu.dashboardwidget.model.WidgetFontFamily
 import com.anu.dashboardwidget.model.WidgetTextStyle
 import com.anu.dashboardwidget.model.WidgetThemeMode
 import java.time.LocalDate
+import java.util.Locale
 import kotlin.math.roundToInt
 
 internal object WidgetThemeColor {
@@ -221,7 +222,7 @@ internal object WidgetTextStyler {
 
     fun senderColorForName(sender: String, isLight: Boolean): Int {
         val palette = if (isLight) SENDER_PALETTE_LIGHT else SENDER_PALETTE_DARK
-        val idx = (sender.lowercase().hashCode() and 0x7FFFFFFF) % palette.size
+        val idx = (sender.lowercase(Locale.ROOT).hashCode() and 0x7FFFFFFF) % palette.size
         return palette[idx]
     }
 

@@ -2,7 +2,7 @@ package com.anu.dashboardwidget.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -52,7 +55,11 @@ internal fun ToggleSettingRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .clickable { onCheckedChange(!checked) }
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -63,7 +70,7 @@ internal fun ToggleSettingRow(
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -72,7 +79,9 @@ internal fun StepperSettingRow(
     title: String,
     valueLabel: String,
     onDecrement: () -> Unit,
-    onIncrement: () -> Unit
+    onIncrement: () -> Unit,
+    decrementEnabled: Boolean = true,
+    incrementEnabled: Boolean = true
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -82,8 +91,12 @@ internal fun StepperSettingRow(
         Text(title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         OutlinedButton(
             onClick = onDecrement,
+            enabled = decrementEnabled,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-            modifier = Modifier.heightIn(min = 36.dp).widthIn(min = 40.dp)
+            modifier = Modifier
+                .heightIn(min = 36.dp)
+                .widthIn(min = 40.dp)
+                .semantics { contentDescription = "Decrease $title" }
         ) {
             Text("−")
         }
@@ -96,8 +109,12 @@ internal fun StepperSettingRow(
         )
         OutlinedButton(
             onClick = onIncrement,
+            enabled = incrementEnabled,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-            modifier = Modifier.heightIn(min = 36.dp).widthIn(min = 40.dp)
+            modifier = Modifier
+                .heightIn(min = 36.dp)
+                .widthIn(min = 40.dp)
+                .semantics { contentDescription = "Increase $title" }
         ) {
             Text("+")
         }

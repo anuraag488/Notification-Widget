@@ -35,11 +35,11 @@ internal fun DualThemeColorDialog(
     onSave: (darkColor: Int?, lightColor: Int?) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val cs = MaterialTheme.colorScheme
+    val defaultToLight = cs.background.luminance() > 0.5f
     var draftDark by remember(title, darkColorArgb) { mutableStateOf(darkColorArgb) }
     var draftLight by remember(title, lightColorArgb) { mutableStateOf(lightColorArgb) }
-    var editingLight by remember(title) { mutableStateOf(false) }
-
-    val cs = MaterialTheme.colorScheme
+    var editingLight by remember(title) { mutableStateOf(defaultToLight) }
     val activeColor = if (editingLight) draftLight else draftDark
     val activeFallback = if (editingLight) lightFallbackArgb else darkFallbackArgb
     val setActive: (Int?) -> Unit = { c -> if (editingLight) draftLight = c else draftDark = c }
@@ -176,6 +176,9 @@ private fun HsvColorPicker(
 
     val cs = MaterialTheme.colorScheme
     val hueBrush = remember { Brush.horizontalGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)) }
+    val blackFadeBrush = remember { Brush.verticalGradient(listOf(Color.Transparent, Color.Black)) }
+    val hueColor = remember(hue) { Color(AndroidColor.HSVToColor(0xFF, floatArrayOf(hue, 1f, 1f))) }
+    val satBrush = remember(hueColor) { Brush.horizontalGradient(listOf(Color.White, hueColor)) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Canvas(
@@ -183,8 +186,8 @@ private fun HsvColorPicker(
                 .pointerInput(slotKey) { detectTapGestures { o -> emit(hue, (o.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f), 1f - (o.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)) } }
                 .pointerInput(slotKey) { detectDragGestures { ch, _ -> ch.consume(); emit(hue, (ch.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f), 1f - (ch.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)) } }
         ) {
-            drawRect(Brush.horizontalGradient(listOf(Color.White, Color(AndroidColor.HSVToColor(0xFF, floatArrayOf(hue, 1f, 1f))))))
-            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+            drawRect(satBrush)
+            drawRect(blackFadeBrush)
             val c = Offset((sat * size.width).coerceIn(0f, size.width), ((1f - value) * size.height).coerceIn(0f, size.height))
             drawCircle(Color.Black.copy(alpha = 0.65f), 10.dp.toPx(), c, style = Stroke(3.dp.toPx()))
             drawCircle(Color.White, 8.dp.toPx(), c, style = Stroke(2.dp.toPx()))
@@ -260,15 +263,21 @@ private fun HsvColorPicker(
                     )
                 }
             }
+            val hexInvalid = hexText.isNotEmpty() && parseHex(hexText) == null
             OutlinedTextField(
                 value = hexText,
                 onValueChange = { input ->
-                    val cleaned = input.uppercase(Locale.US).filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }.take(7)
+                    val cleaned = input.uppercase(Locale.US).filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }.take(9)
                     hexText = cleaned
-                    parseHex(cleaned)?.let(::applyExternal)
+                    if (cleaned.isEmpty()) {
+                        applyExternal(null)
+                    } else {
+                        parseHex(cleaned)?.let(::applyExternal)
+                    }
                 },
                 label = { Text("Hex (#RRGGBB)") },
                 placeholder = { Text("Auto (${formatHex(fallbackArgb)})") },
+                isError = hexInvalid,
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.weight(1f)
@@ -278,4 +287,12 @@ private fun HsvColorPicker(
 }
 
 private fun formatHex(argb: Int): String = String.format(Locale.US, "#%06X", argb and 0x00FFFFFF)
-private fun parseHex(raw: String): Int? = raw.removePrefix("#").takeIf { it.length == 6 }?.toIntOrNull(16)?.let { (0xFF shl 24) or it }
+private fun parseHex(raw: String): Int? {
+    val digits = raw.removePrefix("#")
+    val rgb = when (digits.length) {
+        6 -> digits
+        8 -> digits.substring(2)
+        else -> return null
+    }
+    return rgb.toIntOrNull(16)?.let { (0xFF shl 24) or it }
+}

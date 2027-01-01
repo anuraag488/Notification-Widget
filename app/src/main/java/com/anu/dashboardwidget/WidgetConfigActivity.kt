@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +45,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anu.dashboardwidget.core.AppJson
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.InstalledAppEntry
 import com.anu.dashboardwidget.model.WidgetProfile
@@ -54,6 +56,8 @@ import com.anu.dashboardwidget.ui.WidgetSettingsTabContent
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 
 class WidgetConfigActivity : ComponentActivity() {
 
@@ -77,14 +81,16 @@ class WidgetConfigActivity : ComponentActivity() {
             return
         }
 
-        draftProfileState.value = SettingsStore.profileFor(this, appWidgetId)
+        val restoredProfile = savedInstanceState?.getString(STATE_DRAFT_PROFILE_JSON)
+            ?.let { raw -> runCatching { AppJson.decodeFromString<WidgetProfile>(raw) }.getOrNull() }
+        draftProfileState.value = restoredProfile ?: SettingsStore.profileFor(this, appWidgetId)
 
         setContent {
             val persisted by SettingsStore.stateFlow.collectAsStateWithLifecycle()
             val settings = persisted.settings
             val activeNotifications by NotificationHub.notifications.collectAsStateWithLifecycle()
             var draftProfile by draftProfileState
-            var selectedTab by remember { mutableIntStateOf(0) }
+            var selectedTab by rememberSaveable { mutableIntStateOf(0) }
             var installedApps by remember { mutableStateOf<List<InstalledAppEntry>>(emptyList()) }
             var installedAppsLoaded by remember { mutableStateOf(false) }
 
@@ -188,6 +194,13 @@ class WidgetConfigActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        runCatching { AppJson.encodeToString(draftProfileState.value) }
+            .getOrNull()
+            ?.let { outState.putString(STATE_DRAFT_PROFILE_JSON, it) }
+    }
+
     private fun confirmAndFinish() {
         val appCtx = applicationContext
         val committedDraft = draftProfileState.value
@@ -209,6 +222,8 @@ class WidgetConfigActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val STATE_DRAFT_PROFILE_JSON = "state_draft_profile_json"
+
         fun createIntent(context: Context, appWidgetId: Int): Intent =
             Intent(context, WidgetConfigActivity::class.java).apply {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)

@@ -8,7 +8,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
@@ -36,24 +37,24 @@ fun DashboardAppTheme(
         WidgetThemeMode.SYSTEM -> systemDark
     }
     val isAmoled = isDark && themeMode == WidgetThemeMode.AMOLED
-    val primary = if (!isDark && accent == WidgetAccentOption.MONO) {
-        Color(0xFF334155)
-    } else {
-        Color(accent.colorArgb)
-    }
-    val onPrimary = if (primary.luminance() > 0.30f) Color(0xFF0A0F1A) else Color.White
-
     val view = LocalView.current
     if (!view.isInEditMode && applySystemBarAppearance) {
-        SideEffect {
-            val window = view.context.findActivity()?.window ?: return@SideEffect
+        LaunchedEffect(view, isDark) {
+            val window = view.context.findActivity()?.window ?: return@LaunchedEffect
             val insets = WindowCompat.getInsetsController(window, view)
             insets.isAppearanceLightStatusBars = !isDark
             insets.isAppearanceLightNavigationBars = !isDark
         }
     }
 
-    val scheme = if (isDark) {
+    val scheme = remember(isDark, isAmoled, accent) {
+        val primary = if (!isDark && accent == WidgetAccentOption.MONO) {
+            Color(0xFF334155)
+        } else {
+            Color(accent.colorArgb)
+        }
+        val onPrimary = if (primary.luminance() > 0.30f) Color(0xFF0A0F1A) else Color.White
+        if (isDark) {
         val bg = if (isAmoled) Color.Black else Color(0xFF0E121B)
         val surf = if (isAmoled) Color(0xFF090B10) else Color(0xFF141925)
         val surfLow = if (isAmoled) Color(0xFF07090D) else Color(0xFF121722)
@@ -121,6 +122,7 @@ fun DashboardAppTheme(
             errorContainer = Color(0xFFFEE2E2),
             onErrorContainer = Color(0xFF7F1D1D)
         )
+        }
     }
 
     MaterialTheme(

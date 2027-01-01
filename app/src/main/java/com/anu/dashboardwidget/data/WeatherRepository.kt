@@ -48,6 +48,8 @@ private data class ResolvedCoords(
     val label: String
 )
 
+private class WeatherHttpException(val statusCode: Int, message: String) : Exception(message)
+
 @Serializable
 private data class OpenMeteoGeoResp(
     val results: List<OpenMeteoGeoItem>? = null
@@ -221,22 +223,27 @@ object WeatherRepository {
             ) {
                 return@withLock WeatherUiState.Loaded(previous)
             }
+            fun publishError(message: String): WeatherUiState.Error {
+                val state = WeatherUiState.Error(message, previous)
+                DashboardSnapshotStore.setWeatherState(appCtx, state)
+                return state
+            }
             if (!isNetworkAvailable(appCtx)) {
-                return@withLock WeatherUiState.Error("Offline — showing cached weather", previous)
+                return@withLock publishError("Offline — showing cached weather")
             }
             val provider = settings.weatherProvider
             val apiKey = settings.activeApiKey
             if (provider.requiresApiKey && apiKey.isBlank()) {
-                return@withLock WeatherUiState.Error("Add ${provider.label} API key in settings", previous)
+                return@withLock publishError("Add ${provider.label} API key in settings")
             }
-            val coords = resolveCoordinates(appCtx, settings.manualLocation)
-                ?: return@withLock WeatherUiState.Error(
-                    if (settings.manualLocation.isBlank() && !hasLocationPermission(appCtx)) {
-                        "Allow Location or enter a city in Weather settings"
-                    } else {
-                        "Could not resolve location"
-                    },
-                    previous
+            val manualQuery = settings.manualLocation.trim()
+            val coords = resolveCoordinates(appCtx, manualQuery)
+                ?: return@withLock publishError(
+                    when {
+                        manualQuery.isNotEmpty() -> "Could not find \"$manualQuery\""
+                        !hasLocationPermission(appCtx) -> "Allow Location or enter a city in Weather settings"
+                        else -> "Could not resolve location"
+                    }
                 )
 
             val is24h = DateFormat.is24HourFormat(appCtx)
@@ -255,11 +262,9 @@ object WeatherRepository {
                 },
                 onFailure = { err ->
                     if (err is CancellationException) throw err
-                    AppLogger.w(TAG, "Weather fetch failed", err)
-                    val msg = err.message?.takeIf { it.isNotBlank() } ?: "Unable to fetch weather"
-                    val state = WeatherUiState.Error(msg, previous)
-                    DashboardSnapshotStore.setWeatherState(appCtx, state)
-                    state
+                    val safeMsg = sanitizeWeatherErrorMessage(err)
+                    AppLogger.w(TAG, "Weather fetch failed: $safeMsg (${err.javaClass.simpleName})")
+                    publishError(safeMsg)
                 }
             )
         }
@@ -402,6 +407,7 @@ object WeatherRepository {
                 saveCachedCoords(context, it, query)
                 return it
             }
+            return null
         }
         if (hasLocationPermission(context)) {
             getLastKnownDeviceLocation(context)?.let { loc ->
@@ -512,7 +518,7 @@ object WeatherRepository {
             .putString(KEY_LON, coords.longitude.toString())
             .putString(KEY_NAME, coords.label)
             .putString(KEY_QUERY, query.lowercase(Locale.ROOT))
-            .apply()
+            .commit()
     }
 
     private fun loadCachedCoordsForQuery(context: Context, query: String): ResolvedCoords? {
@@ -530,15 +536,35 @@ object WeatherRepository {
         return ResolvedCoords(lat, lon, name)
     }
 
+    private fun sanitizeWeatherErrorMessage(err: Throwable): String {
+        if (err is WeatherHttpException) return err.message ?: "Weather service error"
+        val raw = err.message?.trim().orEmpty()
+        if (raw.isEmpty() || raw.contains("http://", ignoreCase = true) || raw.contains("https://", ignoreCase = true) ||
+            raw.contains("key=", ignoreCase = true) || raw.contains("appid=", ignoreCase = true)
+        ) {
+            return "Unable to fetch weather"
+        }
+        return raw.take(120)
+    }
+
     private fun httpGet(urlString: String): String? {
-        val conn = (URL(urlString).openConnection() as? HttpURLConnection) ?: return null
+        val parsedUrl = URL(urlString)
+        val conn = (parsedUrl.openConnection() as? HttpURLConnection) ?: return null
         return try {
             conn.requestMethod = "GET"
             conn.connectTimeout = 10_000
             conn.readTimeout = 12_000
             conn.setRequestProperty("Accept", "application/json")
             conn.setRequestProperty("User-Agent", "AnuDashboardWidget/1.0")
-            if (conn.responseCode !in 200..299) return null
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                AppLogger.w(TAG, "HTTP $code from ${parsedUrl.host}")
+                when (code) {
+                    401, 403 -> throw WeatherHttpException(code, "Invalid weather API key (HTTP $code)")
+                    429 -> throw WeatherHttpException(code, "Weather API rate limit reached")
+                }
+                return null
+            }
             readBounded(conn.inputStream, MAX_HTTP_BYTES)?.toString(Charsets.UTF_8)
         } finally {
             conn.disconnect()

@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import com.anu.dashboardwidget.core.AppCoroutineScopes
+import com.anu.dashboardwidget.core.AppLogger
+import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.data.AppIconCacheStore
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
 import com.anu.dashboardwidget.data.NotificationHistoryStore
@@ -27,12 +29,25 @@ class DashboardWidgetApp : Application() {
         lastLocaleTag = cfg.locales.toLanguageTags()
         DashboardWidgetProvider.updateObservedSystemNightMode(lastNightMode)
         AppCoroutineScopes.io.launch {
-            SettingsStore.ensureLoaded(this@DashboardWidgetApp)
-            DashboardSnapshotStore.ensureLoaded(this@DashboardWidgetApp)
-            NotificationHistoryStore.ensureLoaded(this@DashboardWidgetApp)
-            NotificationSnoozeStore.ensureLoaded(this@DashboardWidgetApp)
-            DashboardWidgetUpdater.syncScreenStateMonitoring(this@DashboardWidgetApp)
-            DashboardWidgetPreviewBuilder.updateDynamicPreview(this@DashboardWidgetApp)
+            val appCtx = this@DashboardWidgetApp
+            runQuietly({ AppLogger.e(TAG, "Failed to load SettingsStore", it) }) {
+                SettingsStore.ensureLoaded(appCtx)
+            }
+            runQuietly({ AppLogger.e(TAG, "Failed to load DashboardSnapshotStore", it) }) {
+                DashboardSnapshotStore.ensureLoaded(appCtx)
+            }
+            runQuietly({ AppLogger.e(TAG, "Failed to load NotificationHistoryStore", it) }) {
+                NotificationHistoryStore.ensureLoaded(appCtx)
+            }
+            runQuietly({ AppLogger.e(TAG, "Failed to load NotificationSnoozeStore", it) }) {
+                NotificationSnoozeStore.ensureLoaded(appCtx)
+            }
+            runQuietly({ AppLogger.e(TAG, "Failed to sync screen state monitor", it) }) {
+                DashboardWidgetUpdater.syncScreenStateMonitoring(appCtx)
+            }
+            runQuietly({ AppLogger.e(TAG, "Failed to update dynamic widget preview", it) }) {
+                DashboardWidgetPreviewBuilder.updateDynamicPreview(appCtx)
+            }
         }
     }
 
@@ -57,6 +72,10 @@ class DashboardWidgetApp : Application() {
         if (shouldRedraw && DashboardWidgetUpdater.hasActiveWidgets(this)) {
             DashboardWidgetUpdater.updateAllWidgets(this, notifyListDataChanged = true)
         }
+    }
+
+    companion object {
+        private const val TAG = "DashboardWidgetApp"
     }
 
     override fun onTrimMemory(level: Int) {

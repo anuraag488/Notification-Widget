@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,7 +98,7 @@ class DirectReplyActivity : ComponentActivity() {
                 accent = settings.accentOption,
                 applySystemBarAppearance = false
             ) {
-                var draft by remember(targetKey, targetActionIndex) { mutableStateOf("") }
+                var draft by rememberSaveable(targetKey, targetActionIndex) { mutableStateOf("") }
                 val focusRequester = remember { FocusRequester() }
                 val canSend = draft.isNotBlank()
 
@@ -108,8 +109,8 @@ class DirectReplyActivity : ComponentActivity() {
                 val sendText: (String) -> Unit = { raw ->
                     val text = raw.trim()
                     if (text.isNotEmpty()) {
-                        NotificationHub.sendDirectReply(this@DirectReplyActivity, item, action, text)
-                        finish()
+                        val sent = NotificationHub.sendDirectReply(this@DirectReplyActivity, item, action, text)
+                        if (sent) finish()
                     }
                 }
 

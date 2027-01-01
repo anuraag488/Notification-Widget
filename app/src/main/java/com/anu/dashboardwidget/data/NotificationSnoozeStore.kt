@@ -2,6 +2,7 @@ package com.anu.dashboardwidget.data
 
 import android.content.Context
 import com.anu.dashboardwidget.core.AppJson
+import com.anu.dashboardwidget.core.AppLogger
 import com.anu.dashboardwidget.core.CoalescingDiskWriter
 import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.SnoozedNotificationEntry
@@ -12,6 +13,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 
 object NotificationSnoozeStore {
+    private const val TAG = "NotificationSnoozeStore"
     private const val PREFS_NAME = "dashboard_snoozed_notifs"
     private const val KEY_JSON = "entries_json"
 
@@ -27,8 +29,9 @@ object NotificationSnoozeStore {
             appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_JSON, AppJson.encodeToString(list))
-                .apply()
-        }
+                .commit()
+        },
+        onError = { err -> AppLogger.e(TAG, "Failed to persist snoozed notifications", err) }
     )
 
     fun ensureLoaded(context: Context) {
@@ -38,16 +41,21 @@ object NotificationSnoozeStore {
             if (loaded) return
             val raw = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_JSON, null)
             val now = System.currentTimeMillis()
-            val parsed = if (raw != null) {
+            val decoded = if (raw != null) {
                 runCatching {
                     AppJson.decodeFromString<List<SnoozedNotificationEntry>>(raw)
-                        .filter { it.key.isNotBlank() && it.wakeAtMillis > now }
+                }.onFailure { err ->
+                    AppLogger.w(TAG, "Failed to decode snoozed notifications", err)
                 }.getOrDefault(emptyList())
             } else {
                 emptyList()
             }
+            val parsed = decoded.filter { it.key.isNotBlank() && it.wakeAtMillis > now }
             _entries.value = parsed
             loaded = true
+            if (parsed.size != decoded.size) {
+                writer.enqueue(appCtx to parsed)
+            }
         }
     }
 

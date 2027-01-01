@@ -6,6 +6,7 @@ import com.anu.dashboardwidget.core.AppJson
 import com.anu.dashboardwidget.core.AppLogger
 import com.anu.dashboardwidget.core.AtomicJsonFileStore
 import com.anu.dashboardwidget.core.CoalescingDiskWriter
+import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.NotificationHistoryEntry
@@ -28,6 +29,8 @@ object NotificationHistoryStore {
     private const val TAG = "NotificationHistory"
     private const val FILE_NAME = "notification_history.json"
     private const val TEMP_NAME = "notification_history.json.tmp"
+    private const val BACKUP_NAME = "notification_history.json.bak"
+    private const val MAX_HISTORY_FILE_BYTES = 8L * 1024L * 1024L
     private const val DAY_MILLIS = 24L * 60L * 60L * 1000L
 
     private val lock = Any()
@@ -39,11 +42,18 @@ object NotificationHistoryStore {
 
     private val diskWriter = CoalescingDiskWriter<Pair<Context, List<NotificationHistoryEntry>>>(
         onWrite = { (appCtx, list) ->
+            val target = File(appCtx.filesDir, FILE_NAME)
+            val temp = File(appCtx.filesDir, TEMP_NAME)
+            val backup = File(appCtx.filesDir, BACKUP_NAME)
             AtomicJsonFileStore.writeAtomicUtf8(
-                targetFile = File(appCtx.filesDir, FILE_NAME),
-                tempFile = File(appCtx.filesDir, TEMP_NAME),
-                payload = AppJson.encodeToString(list)
+                targetFile = target,
+                tempFile = temp,
+                payload = AppJson.encodeToString(list),
+                backupFile = if (list.isEmpty()) null else backup
             )
+            if (list.isEmpty() && backup.exists()) {
+                runQuietly { backup.delete() }
+            }
         },
         onError = { err -> AppLogger.e(TAG, "Failed to save notification history", err) }
     )
@@ -54,17 +64,31 @@ object NotificationHistoryStore {
         synchronized(lock) {
             if (loaded) return
             val file = File(appCtx.filesDir, FILE_NAME)
+            val backupFile = File(appCtx.filesDir, BACKUP_NAME)
             val retentionDays = SettingsStore.ensureLoaded(appCtx).settings.notificationHistoryRetentionDays
                 .coerceIn(DashboardDefaults.MIN_HISTORY_RETENTION_DAYS, DashboardDefaults.MAX_HISTORY_RETENTION_DAYS)
             val cutoffMs = System.currentTimeMillis() - retentionDays.toLong() * DAY_MILLIS
-            val rawParsed = if (file.exists() && file.length() <= 8L * 1024L * 1024L) {
-                runCatching {
-                    AppJson.decodeFromString<List<NotificationHistoryEntry>>(file.readText(Charsets.UTF_8))
+            val primaryCandidate = if (file.exists() && file.length() <= MAX_HISTORY_FILE_BYTES) file else null
+            val backupCandidate = if (backupFile.exists() && backupFile.length() <= MAX_HISTORY_FILE_BYTES) backupFile else null
+            val rawParsed = when {
+                primaryCandidate != null -> AtomicJsonFileStore.readParsedWithBackup(
+                    primaryFile = primaryCandidate,
+                    backupFile = backupCandidate,
+                    onPrimaryError = { err -> AppLogger.w(TAG, "Primary history file unreadable, trying backup", err) },
+                    onBackupError = { err -> AppLogger.w(TAG, "Backup history file unreadable", err) }
+                ) { text ->
+                    AppJson.decodeFromString<List<NotificationHistoryEntry>>(text)
                         .filter { it.packageName.isNotBlank() }
-                }.getOrDefault(emptyList())
-            } else {
-                emptyList()
-            }
+                }
+                backupCandidate != null -> AtomicJsonFileStore.readParsedWithBackup(
+                    primaryFile = backupCandidate,
+                    onPrimaryError = { err -> AppLogger.w(TAG, "Backup history file unreadable", err) }
+                ) { text ->
+                    AppJson.decodeFromString<List<NotificationHistoryEntry>>(text)
+                        .filter { it.packageName.isNotBlank() }
+                }
+                else -> null
+            } ?: emptyList()
             val parsed = rawParsed
                 .filter { it.postTime >= cutoffMs }
                 .sortedByDescending { it.postTime }

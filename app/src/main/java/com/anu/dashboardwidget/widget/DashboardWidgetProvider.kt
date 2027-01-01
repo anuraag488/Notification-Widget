@@ -18,7 +18,9 @@ import com.anu.dashboardwidget.MainActivity
 import com.anu.dashboardwidget.RulesActivity
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.core.AppCoroutineScopes
+import com.anu.dashboardwidget.core.AppLogger
 import com.anu.dashboardwidget.core.runQuietly
+import kotlinx.coroutines.CancellationException
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
 import com.anu.dashboardwidget.data.SettingsStore
@@ -42,7 +44,11 @@ class DashboardWidgetProvider : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
-        DashboardWidgetUpdater.onWidgetsDeleted(context, appWidgetIds)
+        val appCtx = context.applicationContext
+        val idsCopy = appWidgetIds.copyOf()
+        runAsyncBroadcast {
+            DashboardWidgetUpdater.onWidgetsDeleted(appCtx, idsCopy)
+        }
     }
 
     override fun onDisabled(context: Context) {
@@ -52,21 +58,21 @@ class DashboardWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        DashboardWidgetUpdater.onWidgetPresenceChanged(context, hasWidgets = appWidgetIds.isNotEmpty())
-        SettingsStore.ensureLoaded(context)
-        DashboardSnapshotStore.ensureLoaded(context)
-        appWidgetIds.forEach { id -> updateSingleWidget(context, appWidgetManager, id) }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            @Suppress("DEPRECATION")
-            appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_notifications_list)
+        val appCtx = context.applicationContext
+        val idsCopy = appWidgetIds.copyOf()
+        DashboardWidgetUpdater.onWidgetPresenceChanged(appCtx, hasWidgets = idsCopy.isNotEmpty())
+        runAsyncBroadcast {
+            SettingsStore.ensureLoaded(appCtx)
+            DashboardSnapshotStore.ensureLoaded(appCtx)
+            DashboardWidgetUpdater.updateWidgetsSuspended(appCtx, idsCopy, notifyListDataChanged = true)
+            DashboardWidgetUpdater.schedulePeriodicRefresh(appCtx)
+            DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(
+                appCtx,
+                forceWeather = false,
+                forceWidgetRedraw = false,
+                requireActiveWidgets = true
+            )
         }
-        DashboardWidgetUpdater.schedulePeriodicRefresh(context)
-        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(
-            context,
-            forceWeather = false,
-            forceWidgetRedraw = false,
-            requireActiveWidgets = true
-        )
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -76,20 +82,23 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         newOptions: Bundle
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-        updateSingleWidget(context, appWidgetManager, appWidgetId)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            @Suppress("DEPRECATION")
-            appWidgetManager.notifyAppWidgetViewDataChanged(intArrayOf(appWidgetId), R.id.widget_notifications_list)
+        val appCtx = context.applicationContext
+        runAsyncBroadcast {
+            DashboardWidgetUpdater.updateWidgetsSuspended(
+                appCtx,
+                intArrayOf(appWidgetId),
+                notifyListDataChanged = true
+            )
         }
     }
 
     private fun runAsyncBroadcast(timeoutMs: Long = 12_000L, block: suspend () -> Unit) {
-        val pendingResult = goAsync()
+        val pendingResult = runCatching { goAsync() }.getOrNull()
         AppCoroutineScopes.io.launch {
             try {
                 withTimeoutOrNull(timeoutMs) { block() }
             } finally {
-                runQuietly { pendingResult.finish() }
+                if (pendingResult != null) runQuietly { pendingResult.finish() }
             }
         }
     }
@@ -229,6 +238,8 @@ class DashboardWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        private const val TAG = "DashboardWidgetProvider"
+        private const val FALLBACK_COLLECTION_BITMAP_BYTES = 160_000
         private const val GOOGLE_WEATHER_DYNACT_URI = "dynact://velour/weather/ProxyActivity"
         private const val FALLBACK_WEATHER_WEB_URL = "https://weather.com"
 
@@ -394,11 +405,44 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        private fun widgetRequestCode(appWidgetId: Int, slot: Int): Int =
+            ((appWidgetId.coerceAtLeast(0) and 0x00FFFFFF) shl 5) + (slot and 0x1F)
+
         fun updateSingleWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int
         ) {
+            val primaryViews = buildWidgetRemoteViews(
+                context = context,
+                appWidgetId = appWidgetId,
+                maxCollectionBitmapBytes = WidgetRowBuilder.MAX_COLLECTION_BITMAP_BYTES,
+                allowCustomContentViews = true
+            )
+            try {
+                appWidgetManager.updateAppWidget(appWidgetId, primaryViews)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                AppLogger.w(TAG, "updateAppWidget failed for widget $appWidgetId; retrying with lean payload", t)
+                val fallbackViews = buildWidgetRemoteViews(
+                    context = context,
+                    appWidgetId = appWidgetId,
+                    maxCollectionBitmapBytes = FALLBACK_COLLECTION_BITMAP_BYTES,
+                    allowCustomContentViews = false
+                )
+                runQuietly({ err -> AppLogger.e(TAG, "Fallback updateAppWidget failed for widget $appWidgetId", err) }) {
+                    appWidgetManager.updateAppWidget(appWidgetId, fallbackViews)
+                }
+            }
+        }
+
+        private fun buildWidgetRemoteViews(
+            context: Context,
+            appWidgetId: Int,
+            maxCollectionBitmapBytes: Int,
+            allowCustomContentViews: Boolean
+        ): RemoteViews {
             val persisted = SettingsStore.ensureLoaded(context)
             val settings = persisted.effectiveSettings(appWidgetId)
             DashboardSnapshotStore.ensureLoaded(context)
@@ -471,7 +515,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                     hasCalendarPerm = hasCalendarPerm,
                     isLight = isLight
                 ) { viewId, intent, reqOffset, isActivity ->
-                    val reqCode = 10_000 + appWidgetId * 20 + reqOffset
+                    val reqCode = widgetRequestCode(appWidgetId, 10 + (reqOffset and 0x0F))
                     val pi = if (isActivity) {
                         resolveDirectActivityPendingIntent(context, intent, reqCode)
                     } else {
@@ -498,7 +542,13 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 views.setRemoteAdapter(
                     R.id.widget_notifications_list,
-                    WidgetRowBuilder.buildCollectionItems(context, isLight, appWidgetId)
+                    WidgetRowBuilder.buildCollectionItems(
+                        context = context,
+                        isLight = isLight,
+                        appWidgetId = appWidgetId,
+                        maxBitmapBytes = maxCollectionBitmapBytes,
+                        allowCustomContentViews = allowCustomContentViews
+                    )
                 )
             } else {
                 val svcIntent = Intent(context, DashboardWidgetService::class.java).apply {
@@ -512,14 +562,14 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val templateIntent = Intent(context, DashboardWidgetProvider::class.java)
             val templateFlags = PendingIntent.FLAG_UPDATE_CURRENT or
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-            val templatePi = PendingIntent.getBroadcast(context, 900 + appWidgetId, templateIntent, templateFlags)
+            val templatePi = PendingIntent.getBroadcast(context, widgetRequestCode(appWidgetId, 0), templateIntent, templateFlags)
             views.setPendingIntentTemplate(R.id.widget_notifications_list, templatePi)
 
             // Centered Non-Full-Width Bottom Bar (configurable order, visibility, corner radius, spacing & Light/Dark colors)
             val orderedVisibleItems = if (!settings.showBottomBar) {
                 emptyList()
             } else {
-                settings.sanitized().bottomBarItemOrder.filter { item ->
+                settings.bottomBarItemOrder.filter { item ->
                     when (item) {
                         BottomBarItem.COUNT, BottomBarItem.CLEAR_ALL ->
                             settings.showNotificationsSection && settings.isBottomBarItemEnabled(item)
@@ -590,7 +640,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                                 countId,
                                 PendingIntent.getActivity(
                                     context,
-                                    1050 + appWidgetId,
+                                    widgetRequestCode(appWidgetId, 1),
                                     MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW),
                                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                                 )
@@ -608,7 +658,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                                 iconId,
                                 PendingIntent.getBroadcast(
                                     context,
-                                    1100 + appWidgetId,
+                                    widgetRequestCode(appWidgetId, 2),
                                     Intent(context, DashboardWidgetProvider::class.java).apply {
                                         action = ACTION_CLEAR_ALL
                                         putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
@@ -629,7 +679,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                                 iconId,
                                 PendingIntent.getActivity(
                                     context,
-                                    1150 + appWidgetId,
+                                    widgetRequestCode(appWidgetId, 3),
                                     RulesActivity.createIntent(context),
                                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                                 )
@@ -647,7 +697,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                                 iconId,
                                 PendingIntent.getActivity(
                                     context,
-                                    1200 + appWidgetId,
+                                    widgetRequestCode(appWidgetId, 4),
                                     HistoryActivity.createIntent(context),
                                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                                 )
@@ -665,7 +715,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                                 iconId,
                                 PendingIntent.getActivity(
                                     context,
-                                    1300 + appWidgetId,
+                                    widgetRequestCode(appWidgetId, 5),
                                     MainActivity.createTabIntent(context, MainActivity.TAB_WIDGET),
                                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                                 )
@@ -683,7 +733,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                                 iconId,
                                 PendingIntent.getBroadcast(
                                     context,
-                                    1400 + appWidgetId,
+                                    widgetRequestCode(appWidgetId, 6),
                                     Intent(context, DashboardWidgetProvider::class.java).apply { action = ACTION_REFRESH },
                                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                                 )
@@ -699,7 +749,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            appWidgetManager.updateAppWidget(appWidgetId, views)
+            return views
         }
 
         private fun resolveDirectActivityPendingIntent(

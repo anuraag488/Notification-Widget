@@ -52,10 +52,14 @@ object CalendarRepository {
         ).also { cachedFormatters = it }
     }
 
-    fun formatLocalTime(epochMillis: Long, is24Hour: Boolean): String {
+    fun formatLocalTime(
+        epochMillis: Long,
+        is24Hour: Boolean,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): String {
         val fmts = currentFormatters()
         val fmt = if (is24Hour) fmts.time24h else fmts.time12h
-        return Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(fmt)
+        return Instant.ofEpochMilli(epochMillis).atZone(zone).format(fmt)
     }
 
     fun formatDayMonthDay(date: LocalDate): String =
@@ -122,8 +126,10 @@ object CalendarRepository {
                     val allDay = if (idxAllDay >= 0) cursor.getInt(idxAllDay) != 0 else false
 
                     if (allDay) {
-                        val endUtcDate = Instant.ofEpochMilli(end).atZone(ZoneOffset.UTC).toLocalDate()
-                        if (!endUtcDate.isAfter(todayLocal)) continue
+                        val startUtcDate = Instant.ofEpochMilli(begin).atZone(ZoneOffset.UTC).toLocalDate()
+                        val rawEndUtcDate = Instant.ofEpochMilli(end).atZone(ZoneOffset.UTC).toLocalDate()
+                        val effectiveEndUtcDate = if (rawEndUtcDate.isAfter(startUtcDate)) rawEndUtcDate else startUtcDate.plusDays(1)
+                        if (!effectiveEndUtcDate.isAfter(todayLocal)) continue
                     } else if (end <= nowMillis) {
                         continue
                     }
@@ -176,10 +182,10 @@ object CalendarRepository {
     fun formatEventSchedule(
         event: UpcomingCalendarEvent,
         is24Hour: Boolean,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault()
     ): String {
         val fmts = currentFormatters()
-        val zone = ZoneId.systemDefault()
         val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
         val tomorrow = today.plusDays(1)
         val timeFmt = if (is24Hour) fmts.time24h else fmts.time12h
@@ -208,10 +214,10 @@ object CalendarRepository {
     fun formatCompactEventSchedule(
         event: UpcomingCalendarEvent,
         is24Hour: Boolean,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault()
     ): String {
         val fmts = currentFormatters()
-        val zone = ZoneId.systemDefault()
         val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
         val tomorrow = today.plusDays(1)
         val timeFmt = if (is24Hour) fmts.time24h else fmts.time12h
@@ -262,9 +268,9 @@ object CalendarRepository {
 
     fun computeNextBoundaryMillis(
         events: List<UpcomingCalendarEvent>,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault()
     ): Long {
-        val zone = ZoneId.systemDefault()
         val nextMidnight = Instant.ofEpochMilli(nowMillis)
             .atZone(zone)
             .toLocalDate()

@@ -7,10 +7,12 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
 import com.anu.dashboardwidget.core.AppLogger
 import com.anu.dashboardwidget.core.PendingIntentCompat
+import com.anu.dashboardwidget.core.SharedMainHandler
 import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.data.NotificationRuleEngine
 import com.anu.dashboardwidget.data.NotificationSnoozeStore
@@ -58,6 +60,7 @@ object NotificationHub {
     private val _isConnected = MutableStateFlow(false)
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
+    private val stateLock = Any()
     private val _notifications = MutableStateFlow<List<ActiveNotificationItem>>(emptyList())
     val notifications: StateFlow<List<ActiveNotificationItem>> = _notifications.asStateFlow()
 
@@ -98,32 +101,36 @@ object NotificationHub {
     }
 
     internal fun publish(items: List<ActiveNotificationItem>) {
-        _notifications.value = items
-        if (expandedConversationKeys.isNotEmpty()) {
-            val activeKeys = items.mapTo(HashSet(items.size)) { it.key }
-            expandedConversationKeys.retainAll(activeKeys)
+        synchronized(stateLock) {
+            _notifications.value = items
+            if (expandedConversationKeys.isNotEmpty()) {
+                val activeKeys = items.mapTo(HashSet(items.size)) { it.key }
+                expandedConversationKeys.retainAll(activeKeys)
+            }
+            if (expandedAppStackPackages.isNotEmpty()) {
+                val pkgCounts = HashMap<String, Int>()
+                items.forEach { pkgCounts[it.packageName] = (pkgCounts[it.packageName] ?: 0) + 1 }
+                expandedAppStackPackages.retainAll { (pkgCounts[it] ?: 0) > 1 }
+            }
+            clearBatchCache()
         }
-        if (expandedAppStackPackages.isNotEmpty()) {
-            val pkgCounts = HashMap<String, Int>()
-            items.forEach { pkgCounts[it.packageName] = (pkgCounts[it.packageName] ?: 0) + 1 }
-            expandedAppStackPackages.retainAll { (pkgCounts[it] ?: 0) > 1 }
-        }
-        clearBatchCache()
     }
 
     internal fun removeKeys(keys: Set<String>) {
         if (keys.isEmpty()) return
-        expandedConversationKeys.removeAll(keys)
-        val current = _notifications.value
-        val next = current.filterNot { it.key in keys }
-        if (next.size != current.size) {
-            _notifications.value = next
-            if (expandedAppStackPackages.isNotEmpty()) {
-                val pkgCounts = HashMap<String, Int>()
-                next.forEach { pkgCounts[it.packageName] = (pkgCounts[it.packageName] ?: 0) + 1 }
-                expandedAppStackPackages.retainAll { (pkgCounts[it] ?: 0) > 1 }
+        synchronized(stateLock) {
+            expandedConversationKeys.removeAll(keys)
+            val current = _notifications.value
+            val next = current.filterNot { it.key in keys }
+            if (next.size != current.size) {
+                _notifications.value = next
+                if (expandedAppStackPackages.isNotEmpty()) {
+                    val pkgCounts = HashMap<String, Int>()
+                    next.forEach { pkgCounts[it.packageName] = (pkgCounts[it.packageName] ?: 0) + 1 }
+                    expandedAppStackPackages.retainAll { (pkgCounts[it] ?: 0) > 1 }
+                }
+                clearBatchCache()
             }
-            clearBatchCache()
         }
     }
 
@@ -205,6 +212,7 @@ object NotificationHub {
             }
         }
 
+        val filterPkgs = profile.effectivePackages
         val allMatching = raw
             .asSequence()
             .map { notif ->
@@ -238,7 +246,6 @@ object NotificationHub {
                 }
             }
             .filter { notif ->
-                val filterPkgs = profile.effectivePackages
                 val allowedByProfile = when (profile.packageFilterMode) {
                     WidgetPackageFilterMode.ALL -> !notif.isRuleHiddenFromWidget
                     // INCLUDE_ONLY explicitly overrides global hideFromWidget rules for included packages.
@@ -300,10 +307,13 @@ object NotificationHub {
     fun snooze(context: Context, key: String, minutes: Int): Boolean {
         val svc = activeService ?: return false
         val target = findNotificationByKey(key)
-        svc.snoozeWithCleanup(key, minutes.coerceAtLeast(1).toLong() * 60_000L)
-        if (target != null) {
-            NotificationSnoozeStore.recordSnooze(target, minutes, context)
-        }
+        val safeMinutes = minutes.coerceAtLeast(1)
+        svc.snoozeWithCleanup(
+            key = key,
+            durationMs = safeMinutes.toLong() * 60_000L,
+            itemForStore = target,
+            minutesForStore = safeMinutes
+        )
         return true
     }
 
@@ -453,12 +463,23 @@ object NotificationHub {
         }
         return try {
             PendingIntentCompat.send(action.actionIntent, context, fillIn)
-            Toast.makeText(context.applicationContext, "Reply sent", Toast.LENGTH_SHORT).show()
+            showToastSafe(context, "Reply sent")
             true
         } catch (err: Throwable) {
             AppLogger.e(TAG, "Direct reply failed for ${item.packageName}", err)
-            Toast.makeText(context.applicationContext, "Unable to send reply", Toast.LENGTH_SHORT).show()
+            showToastSafe(context, "Unable to send reply")
             false
+        }
+    }
+
+    private fun showToastSafe(context: Context, message: String) {
+        val appCtx = context.applicationContext
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runQuietly { Toast.makeText(appCtx, message, Toast.LENGTH_SHORT).show() }
+        } else {
+            SharedMainHandler.post {
+                runQuietly { Toast.makeText(appCtx, message, Toast.LENGTH_SHORT).show() }
+            }
         }
     }
 }

@@ -11,6 +11,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.dp
@@ -55,6 +60,11 @@ internal fun WidgetFrameSection(
                     Modifier.size(38.dp).clip(CircleShape)
                         .border(if (sel) 2.dp else 0.dp, if (sel) cs.onSurface else Color.Transparent, CircleShape).padding(3.dp)
                         .clip(CircleShape).background(c).border(1.dp, cs.outline.copy(alpha = 0.5f), CircleShape)
+                        .semantics {
+                            contentDescription = "Accent ${opt.label}"
+                            selected = sel
+                            role = Role.RadioButton
+                        }
                         .clickable { onUpdate { copy(accentOption = opt) } },
                     contentAlignment = Alignment.Center
                 ) {
@@ -338,14 +348,12 @@ internal fun BottomBarSection(
     onEditColor: (ColorTarget) -> Unit,
     onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit
 ) {
-    val activeItems = listOf(
-        settings.showNotificationsSection && settings.showBottomBarCount,
-        settings.showNotificationsSection && settings.showBottomBarClearAll,
-        settings.showBottomBarRules,
-        settings.showBottomBarHistory,
-        settings.showBottomBarSettings,
-        settings.showBottomBarRefresh
-    ).count { it }
+    val activeItems = (if (settings.showNotificationsSection && settings.showBottomBarCount) 1 else 0) +
+        (if (settings.showNotificationsSection && settings.showBottomBarClearAll) 1 else 0) +
+        (if (settings.showBottomBarRules) 1 else 0) +
+        (if (settings.showBottomBarHistory) 1 else 0) +
+        (if (settings.showBottomBarSettings) 1 else 0) +
+        (if (settings.showBottomBarRefresh) 1 else 0)
     val radiusLabel = if (settings.bottomBarCornerRadiusDp >= Def.MAX_CARD_CORNER_DP) "Pill" else "${settings.bottomBarCornerRadiusDp}dp"
 
     SettingsCard(
@@ -368,7 +376,11 @@ internal fun BottomBarSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 val orderedBarItems = remember(settings.bottomBarItemOrder) {
-                    settings.sanitized().bottomBarItemOrder
+                    if (settings.bottomBarItemOrder.size == BottomBarItem.entries.size) {
+                        settings.bottomBarItemOrder
+                    } else {
+                        settings.sanitized().bottomBarItemOrder
+                    }
                 }
                 Column(Modifier.fillMaxWidth()) {
                     orderedBarItems.forEachIndexed { idx, item ->

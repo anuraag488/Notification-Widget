@@ -58,7 +58,10 @@ object SettingsStore {
                 val decoded = AppJson.decodeFromString<DashboardPersistedState>(raw)
                 decoded.copy(
                     settings = decoded.settings.sanitized(),
-                    notificationRules = decoded.notificationRules.take(200),
+                    notificationRules = decoded.notificationRules
+                        .map { it.sanitized() }
+                        .distinctBy { it.id }
+                        .take(200),
                     widgetProfiles = sanitizeProfiles(decoded.widgetProfiles)
                 )
             } ?: DashboardPersistedState()
@@ -77,6 +80,7 @@ object SettingsStore {
         synchronized(lock) {
             val prev = _state.value.settings
             val next = prev.transform().sanitized()
+            if (next == prev) return prev to next
             val updated = _state.value.copy(settings = next)
             _state.value = updated
             writer.enqueue(appCtx to updated, debounceMs = 150L)
@@ -104,9 +108,8 @@ object SettingsStore {
         ensureLoaded(appCtx)
         synchronized(lock) {
             val clean = rule.copy(
-                id = rule.id.ifBlank { UUID.randomUUID().toString() },
-                name = rule.name.trim().ifBlank { "Rule" }
-            )
+                id = rule.id.ifBlank { UUID.randomUUID().toString() }
+            ).sanitized()
             val existing = _state.value.notificationRules.toMutableList()
             val idx = existing.indexOfFirst { it.id == clean.id }
             if (idx >= 0) existing[idx] = clean else existing.add(0, clean)
@@ -120,9 +123,16 @@ object SettingsStore {
         val appCtx = context.applicationContext
         ensureLoaded(appCtx)
         synchronized(lock) {
+            var changed = false
             val nextRules = _state.value.notificationRules.map {
-                if (it.id == ruleId) it.copy(enabled = enabled) else it
+                if (it.id == ruleId && it.enabled != enabled) {
+                    changed = true
+                    it.copy(enabled = enabled)
+                } else {
+                    it
+                }
             }
+            if (!changed) return
             val next = _state.value.copy(notificationRules = nextRules)
             _state.value = next
             writer.enqueue(appCtx to next, debounceMs = 100L)
@@ -133,7 +143,9 @@ object SettingsStore {
         val appCtx = context.applicationContext
         ensureLoaded(appCtx)
         synchronized(lock) {
-            val nextRules = _state.value.notificationRules.filterNot { it.id == ruleId }
+            val currentRules = _state.value.notificationRules
+            val nextRules = currentRules.filterNot { it.id == ruleId }
+            if (nextRules.size == currentRules.size) return
             val next = _state.value.copy(notificationRules = nextRules)
             _state.value = next
             writer.enqueue(appCtx to next, debounceMs = 100L)
@@ -146,10 +158,7 @@ object SettingsStore {
             settings = state.settings.sanitized(),
             notificationRules = state.notificationRules
                 .map { r ->
-                    r.copy(
-                        id = r.id.ifBlank { UUID.randomUUID().toString() },
-                        name = r.name.trim().ifBlank { "Rule" }
-                    )
+                    r.copy(id = r.id.ifBlank { UUID.randomUUID().toString() }).sanitized()
                 }
                 .distinctBy { it.id }
                 .take(200),

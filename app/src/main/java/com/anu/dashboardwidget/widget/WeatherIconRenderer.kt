@@ -3,6 +3,7 @@ package com.anu.dashboardwidget.widget
 import androidx.annotation.DrawableRes
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.model.WidgetThemeMode
+import java.util.Locale
 
 object WeatherIconRenderer {
 
@@ -19,7 +20,7 @@ object WeatherIconRenderer {
         themeMode: WidgetThemeMode,
         isLightSurface: Boolean
     ): Int {
-        val type = conditionType?.uppercase().orEmpty()
+        val type = conditionType?.uppercase(Locale.ROOT).orEmpty()
         if (themeMode == WidgetThemeMode.SYSTEM) {
             return when {
                 type.contains("THUNDER") -> R.drawable.ic_weather_thunderstorm
@@ -42,7 +43,7 @@ object WeatherIconRenderer {
         isDaytime: Boolean,
         isLightSurface: Boolean
     ): Int {
-        val type = conditionType?.uppercase().orEmpty()
+        val type = conditionType?.uppercase(Locale.ROOT).orEmpty()
         return if (isLightSurface) {
             when {
                 type.contains("THUNDER") -> R.drawable.ic_weather_thunderstorm_light

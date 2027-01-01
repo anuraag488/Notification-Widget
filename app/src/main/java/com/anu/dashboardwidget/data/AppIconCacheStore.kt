@@ -10,6 +10,7 @@ import android.util.LruCache
 import com.anu.dashboardwidget.core.AppLogger
 import com.anu.dashboardwidget.core.SerializedIoQueue
 import com.anu.dashboardwidget.core.runQuietly
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -42,15 +43,22 @@ object AppIconCacheStore {
             if (!exists()) runQuietly { mkdirs() }
         }
 
+    private val HEX_CHARS = "0123456789abcdef".toCharArray()
+
     private fun fileNameFor(packageName: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(packageName.toByteArray(Charsets.UTF_8))
-        val sb = StringBuilder(digest.size * 2 + 4)
-        for (b in digest) {
-            sb.append(String.format("%02x", b))
+        val chars = CharArray(digest.size * 2 + 4)
+        for (i in digest.indices) {
+            val v = digest[i].toInt() and 0xFF
+            chars[i * 2] = HEX_CHARS[v ushr 4]
+            chars[i * 2 + 1] = HEX_CHARS[v and 0x0F]
         }
-        sb.append(".png")
-        return sb.toString()
+        chars[digest.size * 2] = '.'
+        chars[digest.size * 2 + 1] = 'p'
+        chars[digest.size * 2 + 2] = 'n'
+        chars[digest.size * 2 + 3] = 'g'
+        return String(chars)
     }
 
     private fun iconFile(context: Context, packageName: String): File =
@@ -89,6 +97,8 @@ object AppIconCacheStore {
         } catch (_: PackageManager.NameNotFoundException) {
             val diskBmp = readCachedBitmap(appCtx, pkg)
             HistoryAppIconState(bitmap = diskBmp, isInstalled = false)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (err: Throwable) {
             AppLogger.w(TAG, "Failed to load icon for $pkg", err)
             val diskBmp = readCachedBitmap(appCtx, pkg)
@@ -137,6 +147,8 @@ object AppIconCacheStore {
                     }
                 } catch (_: PackageManager.NameNotFoundException) {
                     // Already uninstalled; preserve any existing cached icon on disk.
+                } catch (ce: CancellationException) {
+                    throw ce
                 } catch (err: Throwable) {
                     AppLogger.w(TAG, "Failed to cache icon for $pkg", err)
                 }
@@ -149,17 +161,18 @@ object AppIconCacheStore {
         ioQueue.execute {
             val dir = File(appCtx.filesDir, DIR_NAME)
             if (!dir.isDirectory) return@execute
-            val keepFiles = keepPackages
+            val cleanKeep = keepPackages
                 .asSequence()
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
-                .mapTo(HashSet()) { fileNameFor(it) }
+                .toHashSet()
+            val keepFiles = cleanKeep.mapTo(HashSet()) { fileNameFor(it) }
             dir.listFiles()?.forEach { file ->
                 if (file.isFile && file.name !in keepFiles) {
                     runQuietly { file.delete() }
                 }
             }
-            lastCheckedAtMs.keys.retainAll(keepPackages)
+            lastCheckedAtMs.keys.retainAll(cleanKeep)
         }
     }
 
@@ -171,11 +184,13 @@ object AppIconCacheStore {
 
     private fun writeBitmapAtomic(target: File, bitmap: Bitmap) {
         if (bitmap.isRecycled) return
+        target.parentFile?.mkdirs()
         val tmp = File(target.parentFile, "${target.name}.tmp")
         runQuietly(onFailure = { err -> AppLogger.w(TAG, "Failed to write cached icon ${target.name}", err) }) {
             FileOutputStream(tmp).use { fos ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
                 fos.flush()
+                runQuietly { fos.fd.sync() }
             }
             if (!tmp.renameTo(target)) {
                 tmp.copyTo(target, overwrite = true)
@@ -187,8 +202,13 @@ object AppIconCacheStore {
     private fun drawableToSquareBitmap(drawable: Drawable, sizePx: Int): Bitmap {
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        drawable.setBounds(0, 0, sizePx, sizePx)
-        drawable.draw(canvas)
+        val prevBounds = drawable.copyBounds()
+        try {
+            drawable.setBounds(0, 0, sizePx, sizePx)
+            drawable.draw(canvas)
+        } finally {
+            drawable.bounds = prevBounds
+        }
         return bmp
     }
 }

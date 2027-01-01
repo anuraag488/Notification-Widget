@@ -1,6 +1,5 @@
 package com.anu.dashboardwidget.ui
 
-import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,7 +30,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +51,9 @@ import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.QuickPillPosition
 import com.anu.dashboardwidget.model.WidgetThemeMode
+import com.anu.dashboardwidget.widget.NotificationRowBinder
 import com.anu.dashboardwidget.widget.WidgetTextStyler
+import java.util.Locale
 
 private enum class NotificationPreviewStyle(val label: String) {
     STANDARD("Standard"),
@@ -64,23 +67,33 @@ private enum class NotificationPreviewStyle(val label: String) {
     EMPTY("No Notifications")
 }
 
-private fun adjustPreviewBorderColor(colorArgb: Int, isLight: Boolean): Color {
-    val hsv = FloatArray(3)
-    AndroidColor.colorToHSV(colorArgb or (0xFF shl 24), hsv)
-    if (isLight) {
-        hsv[2] = hsv[2].coerceAtMost(0.76f)
-        if (hsv[1] > 0.15f) hsv[1] = hsv[1].coerceAtLeast(0.45f)
-    } else {
-        hsv[2] = hsv[2].coerceAtLeast(0.56f)
-        if (hsv[1] > 0.15f) hsv[1] = hsv[1].coerceAtLeast(0.38f)
-    }
-    return Color(AndroidColor.HSVToColor(0xFF, hsv))
-}
+@Immutable
+private data class SamplePreviewBubble(
+    val sender: String,
+    val text: String,
+    val time: String,
+    val isSelf: Boolean,
+    val attachmentLabel: String? = null
+)
+
+private val SAMPLE_PREVIEW_BUBBLES: List<SamplePreviewBubble> = listOf(
+    SamplePreviewBubble("Riya", "Are we still leaving at 7 AM?", "11:41", false),
+    SamplePreviewBubble("Riya", "I'll bring coffee for everyone", "11:42", false),
+    SamplePreviewBubble("Dev", "Packed the tent and snacks", "11:44", false, attachmentLabel = "Photo"),
+    SamplePreviewBubble("You", "Yep, see you both at the gate!", "11:45", true)
+)
+
+private val PREVIEW_SKY_BRUSH: Brush = Brush.verticalGradient(
+    listOf(Color(0xFF1D4ED8), Color(0xFF7C3AED), Color(0xFFF97316))
+)
+
+private fun adjustPreviewBorderColor(colorArgb: Int, isLight: Boolean): Color =
+    Color(NotificationRowBinder.adjustBorderColorForContrast(colorArgb, isLight))
 
 @Composable
 internal fun NotificationCardPreviewSection(settings: DashboardSettings) {
     val systemDark = isSystemInDarkTheme()
-    var selectedStyle by remember { mutableStateOf(NotificationPreviewStyle.STANDARD) }
+    var selectedStyle by rememberSaveable { mutableStateOf(NotificationPreviewStyle.STANDARD) }
     var previewLightInSystem by remember(systemDark) { mutableStateOf(!systemDark) }
 
     val isLight = when (settings.themeMode) {
@@ -684,23 +697,12 @@ private fun PreviewChatBubblesSection(
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
-    data class SampleBubble(
-        val sender: String,
-        val text: String,
-        val time: String,
-        val isSelf: Boolean,
-        val attachmentLabel: String? = null
-    )
-    val sample = remember {
-        listOf(
-            SampleBubble("Riya", "Are we still leaving at 7 AM?", "11:41", false),
-            SampleBubble("Riya", "I'll bring coffee for everyone", "11:42", false),
-            SampleBubble("Dev", "Packed the tent and snacks", "11:44", false, attachmentLabel = "Photo"),
-            SampleBubble("You", "Yep, see you both at the gate!", "11:45", true)
-        )
-    }
-    val filtered = remember(sample, settings.hideSelfMessages) {
-        if (settings.hideSelfMessages) sample.filterNot { it.isSelf }.ifEmpty { sample } else sample
+    val filtered = remember(settings.hideSelfMessages) {
+        if (settings.hideSelfMessages) {
+            SAMPLE_PREVIEW_BUBBLES.filterNot { it.isSelf }.ifEmpty { SAMPLE_PREVIEW_BUBBLES }
+        } else {
+            SAMPLE_PREVIEW_BUBBLES
+        }
     }
     val hiddenCount = (filtered.size - 3).coerceAtLeast(0)
     val visible = if (expanded || hiddenCount == 0) filtered else filtered.takeLast(3)
@@ -779,7 +781,7 @@ private fun PreviewChatBubblesSection(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = msg.sender.take(1).uppercase(),
+                                text = msg.sender.take(1).uppercase(Locale.ROOT),
                                 fontSize = (avatarDp.value * 0.48f).coerceIn(8.5f, 13f).sp,
                                 fontWeight = FontWeight.Bold,
                                 color = senderColor
@@ -896,61 +898,54 @@ private fun PreviewBigPictureBox(
         val availW = if (maxWidth.value.isFinite()) maxWidth else 280.dp
         val fitH = (availW / sampleAspect).coerceAtMost(heightDp.dp)
         val fitW = (fitH * sampleAspect).coerceAtMost(availW)
+        val backHill = remember { Path() }
+        val frontHill = remember { Path() }
+        val playTri = remember { Path() }
         Canvas(
             modifier = Modifier
                 .width(fitW)
                 .height(fitH)
                 .clip(RoundedCornerShape(8.dp))
         ) {
-        // Scenic sunset sky gradient
-        drawRect(
-            brush = Brush.verticalGradient(
-                listOf(Color(0xFF1D4ED8), Color(0xFF7C3AED), Color(0xFFF97316))
+            drawRect(brush = PREVIEW_SKY_BRUSH)
+            drawCircle(
+                color = Color(0xFFFDE047),
+                radius = size.minDimension * 0.16f,
+                center = Offset(size.width * 0.72f, size.height * 0.34f)
             )
-        )
-        // Sun
-        drawCircle(
-            color = Color(0xFFFDE047),
-            radius = size.minDimension * 0.16f,
-            center = Offset(size.width * 0.72f, size.height * 0.34f)
-        )
-        // Back ridge
-        val backHill = Path().apply {
-            moveTo(0f, size.height * 0.74f)
-            lineTo(size.width * 0.28f, size.height * 0.48f)
-            lineTo(size.width * 0.58f, size.height * 0.68f)
-            lineTo(size.width * 0.85f, size.height * 0.52f)
-            lineTo(size.width, size.height * 0.66f)
-            lineTo(size.width, size.height)
-            lineTo(0f, size.height)
-            close()
-        }
-        drawPath(backHill, color = Color(0xFF312E81))
-        // Front ridge
-        val frontHill = Path().apply {
-            moveTo(0f, size.height * 0.84f)
-            lineTo(size.width * 0.38f, size.height * 0.66f)
-            lineTo(size.width * 0.76f, size.height * 0.82f)
-            lineTo(size.width, size.height * 0.72f)
-            lineTo(size.width, size.height)
-            lineTo(0f, size.height)
-            close()
-        }
-        drawPath(frontHill, color = Color(0xFF0F172A))
+            backHill.reset()
+            backHill.moveTo(0f, size.height * 0.74f)
+            backHill.lineTo(size.width * 0.28f, size.height * 0.48f)
+            backHill.lineTo(size.width * 0.58f, size.height * 0.68f)
+            backHill.lineTo(size.width * 0.85f, size.height * 0.52f)
+            backHill.lineTo(size.width, size.height * 0.66f)
+            backHill.lineTo(size.width, size.height)
+            backHill.lineTo(0f, size.height)
+            backHill.close()
+            drawPath(backHill, color = Color(0xFF312E81))
 
-        if (showPlayBadge) {
-            val cx = size.width * 0.5f
-            val cy = size.height * 0.5f
-            val r = (size.minDimension * 0.20f).coerceIn(14.dp.toPx(), 26.dp.toPx())
-            drawCircle(color = Color(0xAA000000), radius = r, center = Offset(cx, cy))
-            val tri = Path().apply {
-                moveTo(cx - r * 0.28f, cy - r * 0.42f)
-                lineTo(cx + r * 0.48f, cy)
-                lineTo(cx - r * 0.28f, cy + r * 0.42f)
-                close()
+            frontHill.reset()
+            frontHill.moveTo(0f, size.height * 0.84f)
+            frontHill.lineTo(size.width * 0.38f, size.height * 0.66f)
+            frontHill.lineTo(size.width * 0.76f, size.height * 0.82f)
+            frontHill.lineTo(size.width, size.height * 0.72f)
+            frontHill.lineTo(size.width, size.height)
+            frontHill.lineTo(0f, size.height)
+            frontHill.close()
+            drawPath(frontHill, color = Color(0xFF0F172A))
+
+            if (showPlayBadge) {
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.5f
+                val r = (size.minDimension * 0.20f).coerceIn(14.dp.toPx(), 26.dp.toPx())
+                drawCircle(color = Color(0xAA000000), radius = r, center = Offset(cx, cy))
+                playTri.reset()
+                playTri.moveTo(cx - r * 0.28f, cy - r * 0.42f)
+                playTri.lineTo(cx + r * 0.48f, cy)
+                playTri.lineTo(cx - r * 0.28f, cy + r * 0.42f)
+                playTri.close()
+                drawPath(playTri, color = Color.White)
             }
-            drawPath(tri, color = Color.White)
-        }
         }
     }
 }

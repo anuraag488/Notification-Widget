@@ -25,7 +25,9 @@ private data class CachedDashboardSnapshot(
 object DashboardSnapshotStore {
     private const val TAG = "DashboardSnapshotStore"
     private const val FILE_NAME = "dashboard_snapshot.json"
+    private const val BACKUP_NAME = "dashboard_snapshot.json.bak"
     private const val TEMP_NAME = "dashboard_snapshot.json.tmp"
+    private const val MAX_SNAPSHOT_FILE_BYTES = 4L * 1024L * 1024L
 
     @Volatile
     private var loaded = false
@@ -42,7 +44,8 @@ object DashboardSnapshotStore {
             AtomicJsonFileStore.writeAtomicUtf8(
                 targetFile = File(appCtx.filesDir, FILE_NAME),
                 tempFile = File(appCtx.filesDir, TEMP_NAME),
-                payload = AppJson.encodeToString(snap)
+                payload = AppJson.encodeToString(snap),
+                backupFile = File(appCtx.filesDir, BACKUP_NAME)
             )
         },
         onError = { err -> AppLogger.w(TAG, "Failed to persist dashboard snapshot", err) }
@@ -60,11 +63,22 @@ object DashboardSnapshotStore {
         val appCtx = context.applicationContext
         synchronized(lock) {
             if (loaded) return
-            val file = File(appCtx.filesDir, FILE_NAME)
-            val parsed = if (file.exists()) {
-                runCatching { AppJson.decodeFromString<CachedDashboardSnapshot>(file.readText()) }.getOrNull()
-            } else {
-                null
+            val primary = File(appCtx.filesDir, FILE_NAME)
+            val backup = File(appCtx.filesDir, BACKUP_NAME)
+            val primaryCandidate = if (primary.exists() && primary.length() <= MAX_SNAPSHOT_FILE_BYTES) primary else null
+            val backupCandidate = if (backup.exists() && backup.length() <= MAX_SNAPSHOT_FILE_BYTES) backup else null
+            val parsed = when {
+                primaryCandidate != null -> AtomicJsonFileStore.readParsedWithBackup(
+                    primaryFile = primaryCandidate,
+                    backupFile = backupCandidate,
+                    onPrimaryError = { AppLogger.w(TAG, "Primary snapshot unreadable, trying backup", it) },
+                    onBackupError = { AppLogger.w(TAG, "Backup snapshot unreadable", it) }
+                ) { raw -> AppJson.decodeFromString<CachedDashboardSnapshot>(raw) }
+                backupCandidate != null -> AtomicJsonFileStore.readParsedWithBackup(
+                    primaryFile = backupCandidate,
+                    onPrimaryError = { AppLogger.w(TAG, "Backup snapshot unreadable", it) }
+                ) { raw -> AppJson.decodeFromString<CachedDashboardSnapshot>(raw) }
+                else -> null
             }
             if (parsed != null) {
                 if (parsed.weather != null && _weatherState.value is WeatherUiState.Idle) {
@@ -79,20 +93,26 @@ object DashboardSnapshotStore {
     }
 
     fun setWeatherState(context: Context, state: WeatherUiState) {
-        _weatherState.value = state
-        if (state is WeatherUiState.Loaded) {
-            diskWriter.enqueue(
-                context.applicationContext to CachedDashboardSnapshot(weather = state.snapshot, events = _events.value),
-                debounceMs = 200L
-            )
+        val appCtx = context.applicationContext
+        synchronized(lock) {
+            _weatherState.value = state
+            if (state is WeatherUiState.Loaded) {
+                diskWriter.enqueue(
+                    appCtx to CachedDashboardSnapshot(weather = state.snapshot, events = _events.value),
+                    debounceMs = 200L
+                )
+            }
         }
     }
 
     fun setEvents(context: Context, events: List<UpcomingCalendarEvent>) {
-        _events.value = events
-        diskWriter.enqueue(
-            context.applicationContext to CachedDashboardSnapshot(weather = currentWeatherSnapshot(), events = events),
-            debounceMs = 200L
-        )
+        val appCtx = context.applicationContext
+        synchronized(lock) {
+            _events.value = events
+            diskWriter.enqueue(
+                appCtx to CachedDashboardSnapshot(weather = currentWeatherSnapshot(), events = events),
+                debounceMs = 200L
+            )
+        }
     }
 }

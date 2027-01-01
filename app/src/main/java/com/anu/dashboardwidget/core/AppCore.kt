@@ -4,6 +4,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,10 +20,15 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-val SharedMainHandler: Handler = Handler(Looper.getMainLooper())
+val SharedMainHandler: Handler by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    Handler(Looper.getMainLooper())
+}
 
 object AppCoroutineScopes {
-    val io: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val uncaughtHandler = CoroutineExceptionHandler { _, throwable ->
+        AppLogger.e("AppCoroutineScopes", "Uncaught coroutine exception", throwable)
+    }
+    val io: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + uncaughtHandler)
 }
 
 inline fun runQuietly(
@@ -74,6 +81,20 @@ class SerializedIoQueue(
         scheduleDrain()
     }
 
+    suspend fun executeAndAwait(task: () -> Unit) {
+        val done = CompletableDeferred<Unit>()
+        execute {
+            try {
+                task()
+                done.complete(Unit)
+            } catch (t: Throwable) {
+                done.completeExceptionally(t)
+                if (t is CancellationException) throw t
+            }
+        }
+        done.await()
+    }
+
     private fun scheduleDrain() {
         if (draining.compareAndSet(false, true)) {
             scope.launch { drain() }
@@ -104,6 +125,8 @@ object AtomicJsonFileStore {
         payload: String,
         backupFile: File? = null
     ): Long {
+        targetFile.parentFile?.mkdirs()
+        tempFile.parentFile?.mkdirs()
         val bytes = payload.toByteArray(Charsets.UTF_8)
         FileOutputStream(tempFile).use { fos ->
             fos.write(bytes)
@@ -111,7 +134,14 @@ object AtomicJsonFileStore {
             runQuietly { fos.fd.sync() }
         }
         if (backupFile != null && targetFile.exists() && targetFile.length() > 0L) {
-            runQuietly { targetFile.copyTo(backupFile, overwrite = true) }
+            runQuietly {
+                val backupTmp = File("${backupFile.path}.tmp")
+                targetFile.copyTo(backupTmp, overwrite = true)
+                if (!backupTmp.renameTo(backupFile)) {
+                    backupTmp.copyTo(backupFile, overwrite = true)
+                    runQuietly { backupTmp.delete() }
+                }
+            }
         }
         if (!tempFile.renameTo(targetFile)) {
             tempFile.copyTo(targetFile, overwrite = true)
@@ -150,21 +180,26 @@ internal class CoalescingDiskWriter<T : Any>(
 ) {
     private val pendingValue = AtomicReference<T?>(null)
     private val drainScheduled = AtomicBoolean(false)
-    private val debounceJob = AtomicReference<Job?>(null)
+    private val debounceLock = Any()
+    private var debounceJob: Job? = null
     private val writeLock = Any()
 
     fun enqueue(value: T, debounceMs: Long = 0L) {
         pendingValue.set(value)
         if (debounceMs > 0L) {
-            debounceJob.getAndSet(null)?.cancel()
-            val job = scope.launch {
-                delay(debounceMs)
-                triggerDrain()
+            synchronized(debounceLock) {
+                debounceJob?.cancel()
+                debounceJob = scope.launch {
+                    delay(debounceMs)
+                    triggerDrain()
+                }
             }
-            debounceJob.getAndSet(job)?.cancel()
             return
         }
-        debounceJob.getAndSet(null)?.cancel()
+        synchronized(debounceLock) {
+            debounceJob?.cancel()
+            debounceJob = null
+        }
         triggerDrain()
     }
 

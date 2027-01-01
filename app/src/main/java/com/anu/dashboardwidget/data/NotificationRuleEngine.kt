@@ -1,6 +1,5 @@
 package com.anu.dashboardwidget.data
 
-import android.util.LruCache
 import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.NotificationFlagFilter
 import com.anu.dashboardwidget.model.NotificationRule
@@ -18,8 +17,10 @@ data class NotificationRuleDisplayResult(
 
 object NotificationRuleEngine {
 
+    private class CachedRegex(val regex: Regex?)
+
     private const val OTP_KEYWORD_PATTERN =
-        "(?:otp|code|passcode|pin|verification|verify|security|login|sign[ -]?in|2fa|auth|one[- ]?time|token)"
+        "\\b(?:otp|code|passcode|pin|verification|verify|security|login|sign[ -]?in|2fa|auth|one[- ]?time|token)\\b"
     private val OTP_KEYWORD_REGEX = Regex("(?i)$OTP_KEYWORD_PATTERN")
     private val OTP_AFTER_KEYWORD_REGEX = Regex("(?i)$OTP_KEYWORD_PATTERN[^\\d\\n]{0,24}\\b(\\d{4,8})\\b")
     private val OTP_BEFORE_KEYWORD_REGEX = Regex("(?i)\\b(\\d{4,8})\\b[^\\d\\n]{0,24}$OTP_KEYWORD_PATTERN")
@@ -27,8 +28,12 @@ object NotificationRuleEngine {
     private const val MAX_CACHED_REGEX = 64
     private const val MAX_REGEX_PATTERN_LENGTH = 256
     private const val MAX_REGEX_INPUT_LENGTH = 2_000
+
     private val regexCacheLock = Any()
-    private val regexCache = LruCache<String, Regex>(MAX_CACHED_REGEX)
+    private val regexCache = object : LinkedHashMap<String, CachedRegex>(MAX_CACHED_REGEX, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedRegex>?): Boolean =
+            size > MAX_CACHED_REGEX
+    }
 
     fun matches(
         rule: NotificationRule,
@@ -38,7 +43,8 @@ object NotificationRuleEngine {
         isOngoing: Boolean,
         isMedia: Boolean,
         category: String? = null,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault()
     ): Boolean {
         if (!rule.enabled) return false
         val allowedPackages = rule.effectivePackageNames
@@ -54,7 +60,7 @@ object NotificationRuleEngine {
         }
         if (!flagMatches) return false
         if (!rule.categoryFilter.matchesCategory(category)) return false
-        if (rule.timeWindowEnabled && !isWithinTimeWindow(rule.startMinuteOfDay, rule.endMinuteOfDay, nowMillis)) {
+        if (rule.timeWindowEnabled && !isWithinTimeWindow(rule.startMinuteOfDay, rule.endMinuteOfDay, nowMillis, zone)) {
             return false
         }
         if (!matchesText(rule.titleMatchMode, rule.titlePattern, title)) return false
@@ -70,14 +76,16 @@ object NotificationRuleEngine {
         isOngoing: Boolean,
         isMedia: Boolean,
         category: String? = null,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault()
     ): List<NotificationRule> =
-        rules.filter { matches(it, packageName, title, text, isOngoing, isMedia, category, nowMillis) }
+        rules.filter { matches(it, packageName, title, text, isOngoing, isMedia, category, nowMillis, zone) }
 
     fun evaluateDisplay(
         notification: ActiveNotificationItem,
         rules: List<NotificationRule>,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault()
     ): NotificationRuleDisplayResult {
         if (rules.isEmpty()) return NotificationRuleDisplayResult()
         var forceInclude = false
@@ -93,7 +101,8 @@ object NotificationRuleEngine {
                     isOngoing = notification.isOngoing,
                     isMedia = notification.isMedia,
                     category = notification.category,
-                    nowMillis = nowMillis
+                    nowMillis = nowMillis,
+                    zone = zone
                 )
             ) continue
             if (rule.actionIncludeInWidget) forceInclude = true
@@ -111,9 +120,9 @@ object NotificationRuleEngine {
 
     fun computeNextTimeWindowBoundaryMillis(
         rules: List<NotificationRule>,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault()
     ): Long? {
-        val zone = ZoneId.systemDefault()
         val nowZdt = Instant.ofEpochMilli(nowMillis).atZone(zone)
         val today = nowZdt.toLocalDate()
         var earliest: Long? = null
@@ -154,12 +163,22 @@ object NotificationRuleEngine {
         return null
     }
 
-    private fun isWithinTimeWindow(startMin: Int, endMin: Int, nowMillis: Long): Boolean {
-        val localTime = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).toLocalTime()
+    private fun isWithinTimeWindow(startMin: Int, endMin: Int, nowMillis: Long, zone: ZoneId): Boolean {
+        val localTime = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalTime()
         val currentMin = localTime.hour * 60 + localTime.minute
         val s = startMin.coerceIn(0, 1439)
         val e = endMin.coerceIn(0, 1439)
         return if (s <= e) currentMin in s..e else (currentMin >= s || currentMin <= e)
+    }
+
+    private fun getCompiledRegex(pattern: String): Regex? {
+        val existing = synchronized(regexCacheLock) { regexCache[pattern] }
+        if (existing != null) return existing.regex
+        val compiled = runCatching { Regex(pattern, RegexOption.IGNORE_CASE) }.getOrNull()
+        synchronized(regexCacheLock) {
+            regexCache[pattern] = CachedRegex(compiled)
+        }
+        return compiled
     }
 
     private fun matchesText(mode: NotificationTextMatchMode, pattern: String, target: String): Boolean {
@@ -172,17 +191,9 @@ object NotificationRuleEngine {
             NotificationTextMatchMode.STARTS_WITH -> target.trimStart().startsWith(trimmed, ignoreCase = true)
             NotificationTextMatchMode.REGEX -> {
                 if (trimmed.length > MAX_REGEX_PATTERN_LENGTH) return false
+                val compiled = getCompiledRegex(trimmed) ?: return false
                 val bounded = if (target.length > MAX_REGEX_INPUT_LENGTH) target.substring(0, MAX_REGEX_INPUT_LENGTH) else target
-                runCatching {
-                    val compiled = synchronized(regexCacheLock) {
-                        regexCache.get(trimmed)
-                    } ?: Regex(trimmed, RegexOption.IGNORE_CASE).also { created ->
-                        synchronized(regexCacheLock) {
-                            regexCache.put(trimmed, created)
-                        }
-                    }
-                    compiled.containsMatchIn(bounded)
-                }.getOrDefault(false)
+                runCatching { compiled.containsMatchIn(bounded) }.getOrDefault(false)
             }
         }
     }

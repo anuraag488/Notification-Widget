@@ -3,16 +3,14 @@ package com.anu.dashboardwidget.service
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaMetadata
-import android.media.session.MediaController
-import android.media.session.MediaSession
-import android.media.session.PlaybackState
 import android.os.Build
-import android.os.Bundle
+import android.os.PersistableBundle
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -29,7 +27,6 @@ import com.anu.dashboardwidget.data.NotificationRuleEngine
 import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.ActiveNotificationItem
-import com.anu.dashboardwidget.model.MediaProgressInfo
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import java.lang.ref.WeakReference
@@ -37,7 +34,6 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.abs
 
 private sealed interface PendingDelta {
     data class Posted(val sbn: StatusBarNotification) : PendingDelta
@@ -71,12 +67,6 @@ private data class RuleActionFingerprint(
     val payload: String
 )
 
-private data class ActiveMediaSessionHandle(
-    val token: MediaSession.Token,
-    val controller: MediaController,
-    val callback: MediaController.Callback
-)
-
 private class CachedColorBox(val colorArgb: Int?)
 
 class DashboardNotificationListenerService : NotificationListenerService() {
@@ -96,9 +86,20 @@ class DashboardNotificationListenerService : NotificationListenerService() {
     private val pendingMediaKeys: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     private val pendingCancelKeys = ConcurrentHashMap<String, Long>()
     private val processedFingerprints = ConcurrentHashMap<RuleActionFingerprint, Long>()
-    private val mediaSessions = ConcurrentHashMap<String, ActiveMediaSessionHandle>()
 
     private val connectionEpoch = AtomicLong(0L)
+    private val mediaSessionManager: NotificationMediaSessionManager by lazy {
+        val serviceRef = WeakReference(this)
+        NotificationMediaSessionManager(
+            appContext = applicationContext,
+            isActive = {
+                val svc = serviceRef.get()
+                svc != null && !svc.isDestroyed && NotificationHub.activeService === svc
+            },
+            currentEpoch = { serviceRef.get()?.connectionEpoch?.get() ?: -1L },
+            onSessionUpdate = { key, delayMs -> serviceRef.get()?.scheduleMediaKeyUpdate(key, delayMs) }
+        )
+    }
     private val syncPending = AtomicBoolean(false)
     private val flushPending = AtomicBoolean(false)
     private val visualsDeferred = AtomicBoolean(false)
@@ -454,7 +455,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
     }
 
     internal fun findLiveContentIntent(key: String): PendingIntent? {
-        mediaSessions[key]?.controller?.sessionActivity?.let { return it }
+        mediaSessionManager.sessionActivity(key)?.let { return it }
         val active = runCatching { activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
         val match = active.firstOrNull { it.key == key }
         match?.notification?.contentIntent?.let { return it }
@@ -469,26 +470,8 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         return null
     }
 
-    internal fun performMediaTransport(key: String, command: MediaTransportCommand): Boolean {
-        val handle = mediaSessions[key] ?: return false
-        return runCatching {
-            val controls = handle.controller.transportControls
-            when (command) {
-                MediaTransportCommand.PREVIOUS -> controls.skipToPrevious()
-                MediaTransportCommand.NEXT -> controls.skipToNext()
-                MediaTransportCommand.PLAY_PAUSE -> {
-                    val state = handle.controller.playbackState?.state
-                    if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) {
-                        controls.pause()
-                    } else {
-                        controls.play()
-                    }
-                }
-            }
-            scheduleMediaKeyUpdate(key, 150L)
-            true
-        }.getOrDefault(false)
-    }
+    internal fun performMediaTransport(key: String, command: MediaTransportCommand): Boolean =
+        mediaSessionManager.performTransport(key, command)
 
     private fun purgeLocalKey(key: String) {
         activeMetaByKey.remove(key)
@@ -556,7 +539,12 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         }
     }
 
-    internal fun snoozeWithCleanup(key: String, durationMs: Long) {
+    internal fun snoozeWithCleanup(
+        key: String,
+        durationMs: Long,
+        itemForStore: ActiveNotificationItem? = null,
+        minutesForStore: Int = (durationMs / 60_000L).toInt().coerceAtLeast(1)
+    ) {
         val safeMs = durationMs.coerceIn(60_000L, 24L * 60L * 60L * 1000L)
         pendingCancelKeys[key] = System.currentTimeMillis()
         NotificationHub.removeKeys(setOf(key))
@@ -573,6 +561,9 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 scheduleSync(150L)
             }.getOrDefault(false)
             if (ok) {
+                if (itemForStore != null) {
+                    NotificationSnoozeStore.recordSnooze(itemForStore, minutesForStore, applicationContext)
+                }
                 purgeLocalKey(key)
                 val affected = linkedSetOf<Pair<String, String>>()
                 if (target != null && !NotificationContentExtractor.isGroupSummary(target)) {
@@ -725,9 +716,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         if (!hasNotifWidget) {
             clearAllMediaSessions()
         } else {
-            mediaSessions.keys.toList().forEach { key ->
-                if (key !in activeMediaKeys) unregisterMediaSession(key)
-            }
+            mediaSessionManager.retainOnly(activeMediaKeys)
         }
 
         if (!isConnected || isDestroyed || connectionEpoch.get() != epoch) return
@@ -911,14 +900,14 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             val existing = parsedByKey[key] ?: return@forEach
             val rawSbn = retainedSbnByKey[key] ?: return@forEach
             if (!existing.item.isMedia) return@forEach
-            val updatedProgress = extractMediaProgress(key, rawSbn.notification?.extras)
-            val controllerMeta = mediaSessions[key]?.controller?.metadata
+            val updatedProgress = mediaSessionManager.extractMediaProgress(key, rawSbn.notification?.extras)
+            val controllerMeta = mediaSessionManager.metadata(key)
             val metaTitle = controllerMeta?.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
             val metaArtist = controllerMeta?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.trim().orEmpty()
             val nextTitle = metaTitle.ifEmpty { existing.item.title }
             val nextText = metaArtist.ifEmpty { existing.item.text }
             val metadataChanged = nextTitle != existing.item.title || nextText != existing.item.text
-            if (metadataChanged || hasSignificantMediaChange(existing.item.mediaProgress, updatedProgress)) {
+            if (metadataChanged || mediaSessionManager.hasSignificantChange(existing.item.mediaProgress, updatedProgress)) {
                 parsedByKey[key] = existing.copy(
                     item = existing.item.copy(
                         title = nextTitle,
@@ -951,20 +940,6 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         if (changed && hasNotifWidget) {
             DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
         }
-    }
-
-    private fun hasSignificantMediaChange(old: MediaProgressInfo?, new: MediaProgressInfo?): Boolean {
-        if (old == null || new == null) return old != new
-        if (old.isPlaying != new.isPlaying ||
-            old.durationMs != new.durationMs ||
-            old.isTimeBased != new.isTimeBased ||
-            old.hasMediaController != new.hasMediaController ||
-            old.supportedActions != new.supportedActions
-        ) {
-            return true
-        }
-        if (!new.isTimeBased) return old.positionMs != new.positionMs
-        return abs(new.positionMs - old.positionMs) >= MEDIA_POSITION_REDRAW_THRESHOLD_MS
     }
 
     private fun parseSingle(
@@ -1147,7 +1122,14 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                     SharedMainHandler.post {
                         runQuietly {
                             val cm = applicationContext.getSystemService(ClipboardManager::class.java)
-                            cm?.setPrimaryClip(ClipData.newPlainText("OTP Code", otp))
+                            val clip = ClipData.newPlainText("OTP Code", otp).apply {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    description.extras = PersistableBundle().apply {
+                                        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                                    }
+                                }
+                            }
+                            cm?.setPrimaryClip(clip)
                             Toast.makeText(applicationContext, "Copied OTP: $otp", Toast.LENGTH_SHORT).show()
                         }
                     }
@@ -1174,38 +1156,54 @@ class DashboardNotificationListenerService : NotificationListenerService() {
 
         val effectiveHidden = hideFromWidget && !forceInclude
 
-        if (snoozeMins != null || autoDismiss) {
-            val lightItem = ActiveNotificationItem(
-                key = sbn.key,
-                packageName = sbn.packageName,
-                appName = appName,
-                subText = subText,
-                title = safeTitle,
-                text = lightBody,
-                postTime = sbn.postTime,
-                isClearable = sbn.isClearable,
-                isOngoing = isOngoing,
-                isMedia = isMedia,
-                category = notif.category,
-                messages = lightConversation.messages,
-                isGroupConversation = lightConversation.isGroup,
-                callInfo = callInfo,
-                actions = lightActions
-            )
-            if (snoozeMins != null) {
-                val mins = snoozeMins
-                val fp = matched.firstOrNull { it.actionSnooze }?.id ?: "snooze"
-                if (markFingerprintOnce(lightItem.key, lightItem.postTime, fp, "snooze:$mins")) {
+        fun buildLightItem(): ActiveNotificationItem = ActiveNotificationItem(
+            key = sbn.key,
+            packageName = sbn.packageName,
+            appName = appName,
+            subText = subText,
+            title = safeTitle,
+            text = lightBody,
+            postTime = sbn.postTime,
+            isClearable = sbn.isClearable,
+            isOngoing = isOngoing,
+            isMedia = isMedia,
+            category = notif.category,
+            messages = lightConversation.messages,
+            isGroupConversation = lightConversation.isGroup,
+            callInfo = callInfo,
+            actions = lightActions
+        )
+
+        if (snoozeMins != null) {
+            val mins = snoozeMins.coerceAtLeast(1)
+            val fp = matched.firstOrNull { it.actionSnooze }?.id ?: "snooze"
+            val fpPayload = "snooze:$mins"
+            val snoozeDurationMs = mins.toLong() * 60_000L
+            val ttlMs = maxOf(DEFAULT_FINGERPRINT_TTL_MS, snoozeDurationMs + 10 * 60_000L)
+            if (markFingerprintOnce(sbn.key, sbn.postTime, fp, fpPayload, ttlMs)) {
+                val snoozedOk = runCatching {
+                    snoozeNotification(sbn.key, snoozeDurationMs)
+                    true
+                }.onFailure { err ->
+                    AppLogger.w(TAG, "Rule snooze failed for ${sbn.key}", err)
+                }.getOrDefault(false)
+                if (snoozedOk) {
+                    val lightItem = buildLightItem()
                     pendingCancelKeys[lightItem.key] = nowMs
-                    runQuietly { snoozeNotification(lightItem.key, mins.toLong() * 60_000L) }
                     NotificationSnoozeStore.recordSnooze(lightItem, mins, applicationContext)
+                    return ParseOutcome.RuleHandled(
+                        historyItem = if (!skipHistory && !hideOngoingForHistory) lightItem
+                        else lightItem.takeIf { !skipHistory && lightItem.isClearable && !lightItem.isOngoing },
+                        ruleMatch = ruleSummary
+                    )
+                } else {
+                    unmarkFingerprint(sbn.key, sbn.postTime, fp, fpPayload)
                 }
-                return ParseOutcome.RuleHandled(
-                    historyItem = if (!skipHistory && !hideOngoingForHistory) lightItem
-                    else lightItem.takeIf { !skipHistory && lightItem.isClearable && !lightItem.isOngoing },
-                    ruleMatch = ruleSummary
-                )
             }
+            // If already snoozed once (e.g. woke up after snooze expired) or OS rejected snooze,
+            // fall through so the notification displays normally instead of being hidden forever.
+        } else if (autoDismiss) {
+            val lightItem = buildLightItem()
             pendingCancelKeys[lightItem.key] = nowMs
             runQuietly { cancelNotification(lightItem.key) }
             return ParseOutcome.RuleHandled(
@@ -1259,11 +1257,11 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             null
         }
         val mediaProgress = if (willRenderOnWidget && isMedia) {
-            extractMediaProgress(sbn.key, extras)
+            mediaSessionManager.extractMediaProgress(sbn.key, extras)
         } else {
             null
         }
-        val mediaMeta = if (isMedia) mediaSessions[sbn.key]?.controller?.metadata else null
+        val mediaMeta = if (isMedia) mediaSessionManager.metadata(sbn.key) else null
         val finalTitle = if (isMedia && rawTitle.isBlank()) {
             mediaMeta?.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty().ifBlank { safeTitle }
         } else {
@@ -1357,7 +1355,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             isInboxStyle = isInboxStyle,
             category = notif.category,
             contentIntent = notif.contentIntent
-                ?: (if (isMedia) runCatching { mediaSessions[sbn.key]?.controller?.sessionActivity }.getOrNull() else null)
+                ?: (if (isMedia) mediaSessionManager.sessionActivity(sbn.key) else null)
                 ?: NotificationContentExtractor.groupIdOf(sbn)?.let { gid ->
                     retainedSbnByKey.values.firstOrNull {
                         NotificationContentExtractor.isGroupSummary(it) &&
@@ -1396,128 +1394,12 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         )
     }
 
-    private fun extractMediaProgress(sbnKey: String, extras: Bundle?): MediaProgressInfo? {
-        val token = NotificationContentExtractor.getMediaTokenFromBundle(extras)
-        if (token != null) {
-            val handle = ensureMediaSessionHandle(sbnKey, token)
-            if (handle != null) {
-                val duration = runCatching {
-                    handle.controller.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-                }.getOrDefault(0L).coerceAtLeast(0L)
-                val pb = runCatching { handle.controller.playbackState }.getOrNull()
-                if (pb != null) {
-                    val isPlaying = pb.state == PlaybackState.STATE_PLAYING || pb.state == PlaybackState.STATE_BUFFERING
-                    val hasDuration = duration > 0L && pb.position >= 0L
-                    val speed = if (hasDuration && pb.state == PlaybackState.STATE_PLAYING) {
-                        pb.playbackSpeed.takeIf { it > 0f } ?: 1f
-                    } else {
-                        0f
-                    }
-                    val updateTime = pb.lastPositionUpdateTime.takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
-                    return MediaProgressInfo(
-                        positionMs = if (hasDuration) pb.position.coerceIn(0L, duration) else 0L,
-                        durationMs = if (hasDuration) duration else 0L,
-                        playbackSpeed = speed,
-                        updateTimeElapsedMs = updateTime,
-                        isPlaying = isPlaying,
-                        isTimeBased = hasDuration,
-                        hasMediaController = true,
-                        supportedActions = pb.actions
-                    )
-                }
-                return MediaProgressInfo(
-                    positionMs = 0L,
-                    durationMs = duration,
-                    isPlaying = false,
-                    isTimeBased = duration > 0L,
-                    hasMediaController = true
-                )
-            }
-        }
-        if (extras != null) {
-            val indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
-            val maxVal = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
-            val progVal = extras.getInt(Notification.EXTRA_PROGRESS, -1)
-            if (!indeterminate && maxVal > 0 && progVal in 0..maxVal) {
-                return MediaProgressInfo(
-                    positionMs = progVal.toLong(),
-                    durationMs = maxVal.toLong(),
-                    isPlaying = false,
-                    isTimeBased = false,
-                    hasMediaController = false
-                )
-            }
-        }
-        return null
-    }
-
-    private fun ensureMediaSessionHandle(sbnKey: String, token: MediaSession.Token): ActiveMediaSessionHandle? {
-        val epochAtStart = connectionEpoch.get()
-        if (isDestroyed || NotificationHub.activeService !== this) return null
-        val existing = mediaSessions[sbnKey]
-        if (existing != null && existing.token == token) return existing
-        if (existing != null) {
-            mediaSessions.remove(sbnKey, existing)
-            runQuietly { existing.controller.unregisterCallback(existing.callback) }
-        }
-        val serviceRef = WeakReference(this)
-        return runCatching {
-            val controller = MediaController(applicationContext, token)
-            val callback = object : MediaController.Callback() {
-                private var lastState: Int = PlaybackState.STATE_NONE
-                private var lastPosMs: Long = Long.MIN_VALUE
-                private var lastDispatchedElapsedMs: Long = 0L
-
-                override fun onPlaybackStateChanged(state: PlaybackState?) {
-                    val svc = serviceRef.get() ?: return
-                    val now = SystemClock.elapsedRealtime()
-                    val newState = state?.state ?: PlaybackState.STATE_NONE
-                    val newPos = state?.position ?: 0L
-                    val stateChanged = newState != lastState
-                    val posJumped = lastPosMs != Long.MIN_VALUE && abs(newPos - lastPosMs) >= MEDIA_POSITION_REDRAW_THRESHOLD_MS
-                    val intervalElapsed = (now - lastDispatchedElapsedMs) >= MEDIA_POSITION_REDRAW_THRESHOLD_MS
-                    if (stateChanged || posJumped || intervalElapsed) {
-                        lastState = newState
-                        lastPosMs = newPos
-                        lastDispatchedElapsedMs = now
-                        svc.scheduleMediaKeyUpdate(sbnKey, MEDIA_UPDATE_DEBOUNCE_MS)
-                    }
-                }
-
-                override fun onMetadataChanged(metadata: MediaMetadata?) {
-                    serviceRef.get()?.scheduleMediaKeyUpdate(sbnKey, 150L)
-                }
-
-                override fun onSessionDestroyed() {
-                    val svc = serviceRef.get() ?: return
-                    svc.unregisterMediaSession(sbnKey)
-                    svc.scheduleMediaKeyUpdate(sbnKey, 150L)
-                }
-            }
-            controller.registerCallback(callback, SharedMainHandler)
-            val created = ActiveMediaSessionHandle(token, controller, callback)
-            val prev = mediaSessions.put(sbnKey, created)
-            if (prev != null && prev !== created) {
-                runQuietly { prev.controller.unregisterCallback(prev.callback) }
-            }
-            if (isDestroyed || NotificationHub.activeService !== this || connectionEpoch.get() != epochAtStart) {
-                if (mediaSessions.remove(sbnKey, created)) {
-                    runQuietly { controller.unregisterCallback(callback) }
-                }
-                return@runCatching null
-            }
-            created
-        }.getOrNull()
-    }
-
     private fun unregisterMediaSession(key: String) {
-        mediaSessions.remove(key)?.let { handle ->
-            runQuietly { handle.controller.unregisterCallback(handle.callback) }
-        }
+        mediaSessionManager.unregister(key)
     }
 
     private fun clearAllMediaSessions() {
-        mediaSessions.keys.toList().forEach { unregisterMediaSession(it) }
+        mediaSessionManager.clearAll()
     }
 
     private fun publishSnapshot(): List<ActiveNotificationItem> {
@@ -1531,13 +1413,29 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         return sorted
     }
 
-    private fun markFingerprintOnce(key: String, postTime: Long, ruleId: String, payload: String): Boolean {
+    private fun markFingerprintOnce(
+        key: String,
+        postTime: Long,
+        ruleId: String,
+        payload: String,
+        ttlMs: Long = DEFAULT_FINGERPRINT_TTL_MS
+    ): Boolean {
         val now = System.currentTimeMillis()
         if (processedFingerprints.size > 128) {
-            processedFingerprints.entries.removeIf { now - it.value > 15 * 60_000L }
+            processedFingerprints.entries.removeIf { now >= it.value }
         }
         val fp = RuleActionFingerprint(key, postTime, ruleId, payload)
-        return processedFingerprints.putIfAbsent(fp, now) == null
+        val expiresAt = now + ttlMs
+        val existingExpiry = processedFingerprints[fp]
+        if (existingExpiry != null) {
+            if (now < existingExpiry) return false
+            processedFingerprints.remove(fp, existingExpiry)
+        }
+        return processedFingerprints.putIfAbsent(fp, expiresAt) == null
+    }
+
+    private fun unmarkFingerprint(key: String, postTime: Long, ruleId: String, payload: String) {
+        processedFingerprints.remove(RuleActionFingerprint(key, postTime, ruleId, payload))
     }
 
     private fun pruneExpiredPendingCancels() {
@@ -1578,7 +1476,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
     companion object {
         private const val TAG = "DashboardNotifService"
         private const val MIN_SYNC_INTERVAL_MS = 120L
-        private const val MEDIA_UPDATE_DEBOUNCE_MS = 400L
-        private const val MEDIA_POSITION_REDRAW_THRESHOLD_MS = 10_000L
+        private const val MEDIA_UPDATE_DEBOUNCE_MS = NotificationMediaSessionManager.MEDIA_UPDATE_DEBOUNCE_MS
+        private const val DEFAULT_FINGERPRINT_TTL_MS = 15 * 60_000L
     }
 }

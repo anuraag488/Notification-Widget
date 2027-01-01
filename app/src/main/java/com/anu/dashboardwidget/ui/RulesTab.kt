@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -62,6 +63,7 @@ import com.anu.dashboardwidget.model.NotificationCategoryFilter
 import com.anu.dashboardwidget.model.NotificationFlagFilter
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.model.NotificationTextMatchMode
+import java.util.Locale
 import java.util.UUID
 
 @Composable
@@ -77,6 +79,7 @@ fun RulesTabContent(
     onDeleteRule: (String) -> Unit
 ) {
     var editingRule by remember { mutableStateOf<NotificationRule?>(null) }
+    var pendingDeleteRule by remember { mutableStateOf<NotificationRule?>(null) }
 
     LaunchedEffect(seedRule) {
         if (seedRule != null) {
@@ -215,7 +218,7 @@ fun RulesTabContent(
                             )
                         }
                         Switch(checked = rule.enabled, onCheckedChange = { onToggleRule(rule.id, it) })
-                        IconButton(onClick = { onDeleteRule(rule.id) }, modifier = Modifier.size(36.dp)) {
+                        IconButton(onClick = { pendingDeleteRule = rule }, modifier = Modifier.size(36.dp)) {
                             Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(19.dp))
                         }
                     }
@@ -250,13 +253,42 @@ fun RulesTabContent(
             }
         )
     }
+
+    pendingDeleteRule?.let { toDelete ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteRule = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Delete rule?") },
+            text = { Text("Remove \"${toDelete.name}\"? This action cannot be undone.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingDeleteRule = null
+                        onDeleteRule(toDelete.id)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteRule = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
-private fun isValidRegexOrNotNeeded(mode: NotificationTextMatchMode, pattern: String): Boolean {
-    if (mode != NotificationTextMatchMode.REGEX) return true
+private const val MAX_RULE_REGEX_LENGTH = 256
+
+private fun regexValidationError(mode: NotificationTextMatchMode, pattern: String): String? {
+    if (mode != NotificationTextMatchMode.REGEX) return null
     val trimmed = pattern.trim()
-    if (trimmed.isEmpty()) return true
-    return runCatching { Regex(trimmed, RegexOption.IGNORE_CASE) }.isSuccess
+    if (trimmed.isEmpty()) return null
+    if (trimmed.length > MAX_RULE_REGEX_LENGTH) return "Pattern too long (max $MAX_RULE_REGEX_LENGTH chars)"
+    return if (runCatching { Regex(trimmed, RegexOption.IGNORE_CASE) }.isSuccess) null else "Invalid regular expression"
 }
 
 @Composable
@@ -270,12 +302,14 @@ private fun RuleEditorDialog(
     var draft by remember(initial.id) { mutableStateOf(initial) }
     var showAppPicker by remember { mutableStateOf(false) }
 
-    val titleRegexValid = remember(draft.titleMatchMode, draft.titlePattern) {
-        isValidRegexOrNotNeeded(draft.titleMatchMode, draft.titlePattern)
+    val titleRegexError = remember(draft.titleMatchMode, draft.titlePattern) {
+        regexValidationError(draft.titleMatchMode, draft.titlePattern)
     }
-    val textRegexValid = remember(draft.textMatchMode, draft.textPattern) {
-        isValidRegexOrNotNeeded(draft.textMatchMode, draft.textPattern)
+    val textRegexError = remember(draft.textMatchMode, draft.textPattern) {
+        regexValidationError(draft.textMatchMode, draft.textPattern)
     }
+    val titleRegexValid = titleRegexError == null
+    val textRegexValid = textRegexError == null
 
     val liveMatches = remember(draft, activeNotifications) {
         val probe = draft.copy(enabled = true)
@@ -354,7 +388,7 @@ private fun RuleEditorDialog(
                         onValueChange = { draft = draft.copy(titlePattern = it) },
                         label = { Text("Title pattern") },
                         isError = !titleRegexValid,
-                        supportingText = if (!titleRegexValid) ({ Text("Invalid regular expression") }) else null,
+                        supportingText = titleRegexError?.let { err -> { Text(err) } },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -379,7 +413,7 @@ private fun RuleEditorDialog(
                         onValueChange = { draft = draft.copy(textPattern = it) },
                         label = { Text("Body pattern") },
                         isError = !textRegexValid,
-                        supportingText = if (!textRegexValid) ({ Text("Invalid regular expression") }) else null,
+                        supportingText = textRegexError?.let { err -> { Text(err) } },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -531,7 +565,7 @@ private fun RuleEditorDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(draft.copy(name = draft.name.trim().ifBlank { "Notification Rule" })) },
+                onClick = { onSave(draft.copy(name = draft.name.trim().ifBlank { "Notification Rule" }).sanitized()) },
                 enabled = draft.hasAnyAction && titleRegexValid && textRegexValid
             ) { Text("Save") }
         },
@@ -561,7 +595,7 @@ private fun RuleEditorDialog(
                 .map { InstalledAppEntry(it.key, it.value) }
                 .sortedWith(
                     compareByDescending<InstalledAppEntry> { it.packageName in initialSelected }
-                        .thenBy { it.label.lowercase() }
+                        .thenBy { it.label.lowercase(Locale.ROOT) }
                 )
         }
         val filtered = remember(mergedApps, search) {

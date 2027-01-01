@@ -1,5 +1,6 @@
 package com.anu.dashboardwidget
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -176,7 +177,10 @@ class RulesActivity : ComponentActivity() {
                 if (seedRule != null) {
                     putExtra(EXTRA_SEED_RULE_JSON, AppJson.encodeToString(seedRule))
                 }
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                if (context !is Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             }
     }
 }

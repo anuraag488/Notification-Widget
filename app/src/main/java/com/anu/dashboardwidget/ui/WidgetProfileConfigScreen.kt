@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -39,12 +40,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +65,7 @@ import com.anu.dashboardwidget.model.InstalledAppEntry
 import com.anu.dashboardwidget.model.WidgetPackageFilterMode
 import com.anu.dashboardwidget.model.WidgetProfile
 import com.anu.dashboardwidget.model.WidgetThemeMode
+import java.util.Locale
 
 @Composable
 fun WidgetProfileConfigScreen(
@@ -256,7 +264,10 @@ fun WidgetProfileConfigScreen(
                     },
                     enabled = currentMax > DashboardDefaults.MIN_NOTIF_COUNT,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.heightIn(min = 34.dp).widthIn(min = 36.dp)
+                    modifier = Modifier
+                        .heightIn(min = 34.dp)
+                        .widthIn(min = 36.dp)
+                        .semantics { contentDescription = "Decrease max visible notifications" }
                 ) { Text("−") }
                 Text(
                     text = "$currentMax",
@@ -272,7 +283,10 @@ fun WidgetProfileConfigScreen(
                     },
                     enabled = currentMax < DashboardDefaults.MAX_NOTIF_COUNT,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier.heightIn(min = 34.dp).widthIn(min = 36.dp)
+                    modifier = Modifier
+                        .heightIn(min = 34.dp)
+                        .widthIn(min = 36.dp)
+                        .semantics { contentDescription = "Increase max visible notifications" }
                 ) { Text("+") }
             }
         }
@@ -567,33 +581,59 @@ private fun TriStateOverrideRow(
                 .padding(2.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            val options = listOf(
-                Triple(null, "Auto", overrideValue == null),
-                Triple(true, onLabel, overrideValue == true),
-                Triple(false, offLabel, overrideValue == false)
+            TriStateOptionPill(
+                description = "$title: Auto",
+                label = "Auto",
+                isSelected = overrideValue == null,
+                onClick = { onSelect(null) }
             )
-            options.forEach { (value, lbl, selected) ->
-                Box(
-                    modifier = Modifier
-                        .widthIn(min = 44.dp)
-                        .height(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (selected) cs.primary else Color.Transparent)
-                        .clickable { onSelect(value) }
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = lbl,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
+            TriStateOptionPill(
+                description = "$title: $onLabel",
+                label = onLabel,
+                isSelected = overrideValue == true,
+                onClick = { onSelect(true) }
+            )
+            TriStateOptionPill(
+                description = "$title: $offLabel",
+                label = offLabel,
+                isSelected = overrideValue == false,
+                onClick = { onSelect(false) }
+            )
         }
+    }
+}
+
+@Composable
+private fun TriStateOptionPill(
+    description: String,
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .widthIn(min = 44.dp)
+            .height(28.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isSelected) cs.primary else Color.Transparent)
+            .semantics {
+                contentDescription = description
+                selected = isSelected
+                role = Role.RadioButton
+            }
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (isSelected) cs.onPrimary else cs.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -609,7 +649,7 @@ private fun ProfileAppPickerDialog(
     onDismiss: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    var search by remember { mutableStateOf("") }
+    var search by rememberSaveable { mutableStateOf("") }
     var selectedPkgs by remember(initialPackages) { mutableStateOf(initialPackages) }
     val installedPkgSet = remember(installedApps) { installedApps.mapTo(HashSet()) { it.packageName } }
 
@@ -630,7 +670,7 @@ private fun ProfileAppPickerDialog(
             .map { InstalledAppEntry(it.key, it.value) }
             .sortedWith(
                 compareByDescending<InstalledAppEntry> { it.packageName in initialPackages }
-                    .thenBy { it.label.lowercase() }
+                    .thenBy { it.label.lowercase(Locale.ROOT) }
             )
     }
 
@@ -678,18 +718,20 @@ private fun ProfileAppPickerDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        selectedPkgs = if (checked) selectedPkgs - app.packageName else selectedPkgs + app.packageName
-                                    }
+                                    .toggleable(
+                                        value = checked,
+                                        role = Role.Checkbox,
+                                        onValueChange = { on ->
+                                            selectedPkgs = if (on) selectedPkgs + app.packageName else selectedPkgs - app.packageName
+                                        }
+                                    )
                                     .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Checkbox(
                                     checked = checked,
-                                    onCheckedChange = { on ->
-                                        selectedPkgs = if (on) selectedPkgs + app.packageName else selectedPkgs - app.packageName
-                                    }
+                                    onCheckedChange = null
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(

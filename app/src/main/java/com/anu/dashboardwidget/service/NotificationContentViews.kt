@@ -31,6 +31,7 @@ internal object NotificationContentViews {
     private const val MAX_DEPTH = 8
     private const val MAX_PARCEL_BYTES = 250_000
     private const val MAX_FALLBACK_LINES = 6
+    private const val MAX_REWIRED_CLICKS = 64
 
     private class FieldBox(val field: Field?)
 
@@ -212,6 +213,7 @@ internal object NotificationContentViews {
             if (action == null) continue
             when (action.javaClass.name) {
                 CLICK_ACTION -> {
+                    if (clicks.size >= MAX_REWIRED_CLICKS) continue
                     val (viewId, pendingIntent) = runCatching { readClick(action as Parcelable) }.getOrNull() ?: continue
                     val fillIn = Intent(DashboardWidgetProvider.ACTION_CONTENT_VIEW_CLICK)
                         .putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, key)

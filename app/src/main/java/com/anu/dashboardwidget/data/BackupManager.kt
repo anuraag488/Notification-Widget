@@ -18,6 +18,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.intOrNull
 import java.io.ByteArrayOutputStream
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -38,10 +42,35 @@ data class BackupSummary(
 )
 
 object BackupManager {
+    internal const val CURRENT_BACKUP_VERSION = 1
     private const val MAX_BACKUP_BYTES = 4 * 1024 * 1024
 
     private val backupJson = Json(AppJson) {
         prettyPrint = true
+    }
+
+    internal fun parseAndValidateBackupJson(rawText: String): DashboardBackupPayload {
+        val root = backupJson.parseToJsonElement(rawText) as? JsonObject
+            ?: throw IllegalArgumentException("Backup file must contain a JSON object")
+        val hasKnownKey = root.containsKey("version") ||
+            root.containsKey("settings") ||
+            root.containsKey("notificationRules") ||
+            root.containsKey("widgetProfiles")
+        if (!hasKnownKey) {
+            throw IllegalArgumentException("Unrecognized backup file format")
+        }
+        root["version"]?.let { versionElem ->
+            val parsedVersion = (versionElem as? JsonPrimitive)?.intOrNull
+                ?: throw IllegalArgumentException("Invalid backup version field")
+            if (parsedVersion !in 1..CURRENT_BACKUP_VERSION) {
+                throw IllegalArgumentException("Unsupported backup version: $parsedVersion")
+            }
+        }
+        val payload = backupJson.decodeFromJsonElement<DashboardBackupPayload>(root)
+        if (payload.version !in 1..CURRENT_BACKUP_VERSION) {
+            throw IllegalArgumentException("Unsupported backup version: ${payload.version}")
+        }
+        return payload
     }
 
     fun suggestedFileName(): String {
@@ -94,7 +123,7 @@ object BackupManager {
                 out.toByteArray()
             }
             val rawText = rawBytes.toString(Charsets.UTF_8)
-            val payload = backupJson.decodeFromString<DashboardBackupPayload>(rawText)
+            val payload = parseAndValidateBackupJson(rawText)
 
             val restoredState = DashboardPersistedState(
                 settings = payload.settings.sanitized(),

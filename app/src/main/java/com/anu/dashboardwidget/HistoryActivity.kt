@@ -1,5 +1,6 @@
 package com.anu.dashboardwidget
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -120,10 +121,14 @@ class HistoryActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onRestart() {
+        super.onRestart()
         AppIconCacheStore.clearMemoryCache()
         iconRefreshTick++
+    }
+
+    override fun onResume() {
+        super.onResume()
         NotificationSnoozeStore.pruneExpired(applicationContext)
     }
 
@@ -134,7 +139,10 @@ class HistoryActivity : ComponentActivity() {
     companion object {
         fun createIntent(context: Context): Intent =
             Intent(context, HistoryActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                if (context !is Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             }
     }
 }

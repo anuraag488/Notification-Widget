@@ -36,12 +36,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.dashboardwidget.R
@@ -49,6 +52,7 @@ import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.InstalledAppEntry
 import com.anu.dashboardwidget.model.WeatherProviderOption
+import java.util.Locale
 
 private enum class LaunchAppTarget {
     WEATHER,
@@ -62,9 +66,10 @@ fun WeatherAndCalendarTabContent(
     onUpdateSettings: (DashboardSettings.() -> DashboardSettings) -> Unit,
     onRefreshWeatherNow: () -> Unit
 ) {
-    var manualCity by remember(settings.manualLocation) { mutableStateOf(settings.manualLocation) }
-    var googleKey by remember(settings.googleWeatherApiKey) { mutableStateOf(settings.googleWeatherApiKey) }
-    var owmKey by remember(settings.openWeatherApiKey) { mutableStateOf(settings.openWeatherApiKey) }
+    var manualCity by rememberSaveable(settings.manualLocation) { mutableStateOf(settings.manualLocation) }
+    var googleKey by rememberSaveable(settings.googleWeatherApiKey) { mutableStateOf(settings.googleWeatherApiKey) }
+    var owmKey by rememberSaveable(settings.openWeatherApiKey) { mutableStateOf(settings.openWeatherApiKey) }
+    var showApiKey by remember { mutableStateOf(false) }
     val orderedFields = remember(settings.weatherInfoOrder) { settings.sanitized().weatherInfoOrder }
     var activeAppPicker by remember { mutableStateOf<LaunchAppTarget?>(null) }
     val appLabelByPkg = remember(installedApps) { installedApps.associate { it.packageName to it.label } }
@@ -109,6 +114,12 @@ fun WeatherAndCalendarTabContent(
                     onValueChange = { googleKey = it },
                     label = { Text("Google Weather API Key") },
                     singleLine = true,
+                    visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        TextButton(onClick = { showApiKey = !showApiKey }) {
+                            Text(if (showApiKey) "Hide" else "Show")
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
             } else if (settings.weatherProvider == WeatherProviderOption.OPEN_WEATHER_MAP) {
@@ -117,6 +128,12 @@ fun WeatherAndCalendarTabContent(
                     onValueChange = { owmKey = it },
                     label = { Text("OpenWeather API Key") },
                     singleLine = true,
+                    visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        TextButton(onClick = { showApiKey = !showApiKey }) {
+                            Text(if (showApiKey) "Hide" else "Show")
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -358,7 +375,7 @@ private fun SingleAppPickerDialog(
             .map { InstalledAppEntry(it.key, it.value) }
             .sortedWith(
                 compareByDescending<InstalledAppEntry> { it.packageName == cleanSelected }
-                    .thenBy { it.label.lowercase() }
+                    .thenBy { it.label.lowercase(Locale.ROOT) }
             )
     }
 

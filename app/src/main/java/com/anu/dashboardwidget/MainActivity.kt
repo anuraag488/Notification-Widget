@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -58,6 +59,7 @@ import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -126,6 +128,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        SettingsStore.ensureLoaded(this)
         requestedTab = sanitizeTab(intent?.getIntExtra(EXTRA_TAB, TAB_OVERVIEW) ?: TAB_OVERVIEW)
 
         setContent {
@@ -133,9 +136,11 @@ class MainActivity : ComponentActivity() {
             val settings = persisted.settings
             val isNotifConnected by NotificationHub.isConnected.collectAsStateWithLifecycle()
 
-            var selectedTab by remember { mutableIntStateOf(requestedTab) }
-            LaunchedEffect(tabRequestNonce, requestedTab) {
-                selectedTab = requestedTab
+            var selectedTab by rememberSaveable { mutableIntStateOf(requestedTab) }
+            LaunchedEffect(tabRequestNonce) {
+                if (tabRequestNonce > 0) {
+                    selectedTab = requestedTab
+                }
             }
 
             var installedApps by remember { mutableStateOf(cachedInstalledApps.orEmpty()) }
@@ -352,7 +357,7 @@ class MainActivity : ComponentActivity() {
                     InstalledAppEntry(pkg, label)
                 }
                 .distinctBy { it.packageName }
-                .sortedBy { it.label.lowercase() }
+                .sortedBy { it.label.lowercase(Locale.ROOT) }
             cachedInstalledApps = list
             return list
         }

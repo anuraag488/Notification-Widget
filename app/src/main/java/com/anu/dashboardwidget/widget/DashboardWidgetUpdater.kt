@@ -248,12 +248,12 @@ object DashboardWidgetUpdater {
             clearDeferredFlags()
             return
         }
-        val settings = SettingsStore.ensureLoaded(appCtx).settings
+        val persistedState = SettingsStore.ensureLoaded(appCtx)
+        val settings = persistedState.settings
         val todayEpochDay = LocalDate.now().toEpochDay()
         val dateRolledOver = lastRenderedDateEpochDay != -1L && todayEpochDay != lastRenderedDateEpochDay
 
         val activeIds = getWidgetIds(appCtx)
-        val persistedState = SettingsStore.ensureLoaded(appCtx)
         val anyCal = persistedState.anyWidgetShowsCalendar(activeIds)
         val anyWeather = persistedState.anyWidgetShowsWeather(activeIds)
         val anyNotif = persistedState.anyWidgetShowsNotifications(activeIds)
@@ -265,6 +265,7 @@ object DashboardWidgetUpdater {
         val canFetchWeather = wantsWeather && WeatherRepository.isNetworkAvailable(appCtx)
         if (wantsWeather && !canFetchWeather) {
             pendingWeatherRefresh.set(true)
+            scheduleWeatherRetryIfOffline(appCtx)
         }
         val needWeather = canFetchWeather
         val needWeatherForce = if (canFetchWeather) pendingWeatherForce.getAndSet(false) else false
@@ -364,6 +365,7 @@ object DashboardWidgetUpdater {
             prev.notificationRulesEnabled != next.notificationRulesEnabled ||
             prev.notificationHistoryEnabled != next.notificationHistoryEnabled
 
+        NotificationHub.clearBatchCache()
         if (needsJobReschedule) schedulePeriodicRefresh(appCtx)
         if (prev.notificationHistoryRetentionDays != next.notificationHistoryRetentionDays) {
             NotificationHistoryStore.pruneOlderThanDays(appCtx, next.notificationHistoryRetentionDays)
@@ -400,14 +402,27 @@ object DashboardWidgetUpdater {
         val appCtx = context.applicationContext
         val idsCopy = appWidgetIds.distinct().toIntArray()
         widgetUpdateQueue.execute {
-            val mgr = AppWidgetManager.getInstance(appCtx)
-            idsCopy.forEach { id ->
-                DashboardWidgetProvider.updateSingleWidget(appCtx, mgr, id)
-            }
-            if (notifyListDataChanged && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                @Suppress("DEPRECATION")
-                mgr.notifyAppWidgetViewDataChanged(idsCopy, R.id.widget_notifications_list)
-            }
+            updateWidgetsImmediate(appCtx, idsCopy, notifyListDataChanged)
+        }
+    }
+
+    suspend fun updateWidgetsSuspended(context: Context, appWidgetIds: IntArray, notifyListDataChanged: Boolean = true) {
+        if (appWidgetIds.isEmpty()) return
+        val appCtx = context.applicationContext
+        val idsCopy = appWidgetIds.distinct().toIntArray()
+        widgetUpdateQueue.executeAndAwait {
+            updateWidgetsImmediate(appCtx, idsCopy, notifyListDataChanged)
+        }
+    }
+
+    private fun updateWidgetsImmediate(appCtx: Context, ids: IntArray, notifyListDataChanged: Boolean) {
+        val mgr = AppWidgetManager.getInstance(appCtx)
+        ids.forEach { id ->
+            DashboardWidgetProvider.updateSingleWidget(appCtx, mgr, id)
+        }
+        if (notifyListDataChanged && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            @Suppress("DEPRECATION")
+            mgr.notifyAppWidgetViewDataChanged(ids, R.id.widget_notifications_list)
         }
     }
 
@@ -419,6 +434,17 @@ object DashboardWidgetUpdater {
             return
         }
         widgetUpdateQueue.execute {
+            updateAllWidgetsImmediate(appCtx, notifyListDataChanged)
+        }
+    }
+
+    private suspend fun updateAllWidgetsSuspended(appCtx: Context, notifyListDataChanged: Boolean = true) {
+        if (!hasActiveWidgets(appCtx)) return
+        if (!ScreenStateMonitor.isScreenOn(appCtx)) {
+            pendingWidgetRedraw.set(true)
+            return
+        }
+        widgetUpdateQueue.executeAndAwait {
             updateAllWidgetsImmediate(appCtx, notifyListDataChanged)
         }
     }
@@ -479,7 +505,7 @@ object DashboardWidgetUpdater {
         scheduleCalendarBoundaryJob(appCtx, settings, events)
 
         if (needsRedraw) {
-            updateAllWidgetsImmediate(appCtx, notifyListDataChanged = true)
+            updateAllWidgetsSuspended(appCtx, notifyListDataChanged = true)
         }
     }
 
@@ -519,7 +545,7 @@ object DashboardWidgetUpdater {
             handleWeatherRetryScheduling(appCtx, state)
         }
         if (needsRedraw && hasActiveWidgets(appCtx)) {
-            updateAllWidgetsImmediate(appCtx, notifyListDataChanged = true)
+            updateAllWidgetsSuspended(appCtx, notifyListDataChanged = true)
         }
     }
 
@@ -582,7 +608,7 @@ object DashboardWidgetUpdater {
             }
         }
         if (needsRedraw && hasWidgets) {
-            updateAllWidgetsImmediate(appCtx, notifyListDataChanged = true)
+            updateAllWidgetsSuspended(appCtx, notifyListDataChanged = true)
         }
     }
 
@@ -759,6 +785,20 @@ object DashboardWidgetUpdater {
         }
     }
 
+    private fun scheduleWeatherRetryIfOffline(context: Context) {
+        val appCtx = context.applicationContext
+        val scheduler = appCtx.getSystemService(JobScheduler::class.java) ?: return
+        if (scheduler.getPendingJob(WEATHER_RETRY_JOB_ID) != null) return
+        val info = JobInfo.Builder(
+            WEATHER_RETRY_JOB_ID,
+            ComponentName(appCtx, WeatherRefreshJobService::class.java)
+        )
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .setMinimumLatency(WEATHER_RETRY_MIN_DELAY_MS)
+            .build()
+        scheduler.schedule(info)
+    }
+
     private fun handleWeatherRetryScheduling(context: Context, state: WeatherUiState) {
         val scheduler = context.applicationContext.getSystemService(JobScheduler::class.java) ?: return
         if (state is WeatherUiState.Loaded) {
@@ -766,15 +806,7 @@ object DashboardWidgetUpdater {
             return
         }
         if (state is WeatherUiState.Error && !WeatherRepository.isNetworkAvailable(context)) {
-            if (scheduler.getPendingJob(WEATHER_RETRY_JOB_ID) != null) return
-            val info = JobInfo.Builder(
-                WEATHER_RETRY_JOB_ID,
-                ComponentName(context.applicationContext, WeatherRefreshJobService::class.java)
-            )
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setMinimumLatency(WEATHER_RETRY_MIN_DELAY_MS)
-                .build()
-            scheduler.schedule(info)
+            scheduleWeatherRetryIfOffline(context)
         }
     }
 

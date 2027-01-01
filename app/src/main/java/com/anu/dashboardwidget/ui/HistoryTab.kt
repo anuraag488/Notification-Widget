@@ -1,7 +1,10 @@
 package com.anu.dashboardwidget.ui
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.os.Build
+import android.os.PersistableBundle
 import android.text.format.DateFormat
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
@@ -207,9 +210,9 @@ fun HistoryTabContent(
     onShowToast: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val is24h = remember(context) { DateFormat.is24HourFormat(context) }
-    var search by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(HistoryFilter.ALL) }
+    val is24h = remember(context, iconRefreshTick) { DateFormat.is24HourFormat(context) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
     var confirmClearAll by remember { mutableStateOf(false) }
     var compactMode by rememberSaveable { mutableStateOf(false) }
     val expandedIds = remember { mutableStateMapOf<String, Boolean>() }
@@ -509,7 +512,14 @@ fun HistoryTabContent(
                                     onClick = {
                                         runQuietly {
                                             val cm = context.getSystemService(ClipboardManager::class.java)
-                                            cm?.setPrimaryClip(ClipData.newPlainText("OTP", otp))
+                                            val clip = ClipData.newPlainText("OTP", otp).apply {
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                    description.extras = PersistableBundle().apply {
+                                                        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                                                    }
+                                                }
+                                            }
+                                            cm?.setPrimaryClip(clip)
                                             onShowToast("Copied OTP $otp")
                                         }
                                     },
