@@ -29,6 +29,16 @@ enum class WeatherInfoField(val label: String) {
 }
 
 @Serializable
+enum class BottomBarItem(val label: String) {
+    COUNT("Notification Count"),
+    CLEAR_ALL("Clear All Button"),
+    RULES("Rules Button"),
+    HISTORY("History Button"),
+    SETTINGS("Settings Button"),
+    REFRESH("Refresh Button")
+}
+
+@Serializable
 enum class QuickPillPosition(val label: String) {
     LEFT("Left"),
     RIGHT("Right")
@@ -351,6 +361,7 @@ data class DashboardSettings(
     val showBottomBarHistory: Boolean = true,
     val showBottomBarSettings: Boolean = true,
     val showBottomBarRefresh: Boolean = false,
+    val bottomBarItemOrder: List<BottomBarItem> = BottomBarItem.entries.toList(),
     val weatherProvider: WeatherProviderOption = WeatherProviderOption.OPEN_METEO,
     val googleWeatherApiKey: String = "",
     val openWeatherApiKey: String = "",
@@ -501,6 +512,10 @@ data class DashboardSettings(
             weatherInfoOrder.forEach { if (it !in this) add(it) }
             WeatherInfoField.entries.forEach { if (it !in this) add(it) }
         },
+        bottomBarItemOrder = buildList {
+            bottomBarItemOrder.forEach { if (it !in this) add(it) }
+            BottomBarItem.entries.forEach { if (it !in this) add(it) }
+        },
         weatherIconSizeDp = weatherIconSizeDp.coerceIn(18, 52),
         calendarIconSizeDp = calendarIconSizeDp.coerceIn(10, 26),
         notifAppIconSizeDp = notifAppIconSizeDp.coerceIn(14, 40),
@@ -645,6 +660,34 @@ data class DashboardSettings(
         val item = list.removeAt(idx)
         list.add(target, item)
         return copy(weatherInfoOrder = list)
+    }
+
+    fun isBottomBarItemEnabled(item: BottomBarItem): Boolean = when (item) {
+        BottomBarItem.COUNT -> showBottomBarCount
+        BottomBarItem.CLEAR_ALL -> showBottomBarClearAll
+        BottomBarItem.RULES -> showBottomBarRules
+        BottomBarItem.HISTORY -> showBottomBarHistory
+        BottomBarItem.SETTINGS -> showBottomBarSettings
+        BottomBarItem.REFRESH -> showBottomBarRefresh
+    }
+
+    fun withBottomBarItemEnabled(item: BottomBarItem, enabled: Boolean): DashboardSettings = when (item) {
+        BottomBarItem.COUNT -> copy(showBottomBarCount = enabled)
+        BottomBarItem.CLEAR_ALL -> copy(showBottomBarClearAll = enabled)
+        BottomBarItem.RULES -> copy(showBottomBarRules = enabled)
+        BottomBarItem.HISTORY -> copy(showBottomBarHistory = enabled)
+        BottomBarItem.SETTINGS -> copy(showBottomBarSettings = enabled)
+        BottomBarItem.REFRESH -> copy(showBottomBarRefresh = enabled)
+    }
+
+    fun moveBottomBarItem(item: BottomBarItem, delta: Int): DashboardSettings {
+        val list = sanitized().bottomBarItemOrder.toMutableList()
+        val idx = list.indexOf(item)
+        val target = idx + delta
+        if (idx < 0 || target !in list.indices) return this
+        val moved = list.removeAt(idx)
+        list.add(target, moved)
+        return copy(bottomBarItemOrder = list)
     }
 }
 

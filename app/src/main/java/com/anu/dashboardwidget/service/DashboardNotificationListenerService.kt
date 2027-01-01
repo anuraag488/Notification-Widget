@@ -1105,7 +1105,16 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         var hideFromWidget = false
         var pinned = false
         var highlightColor: Int? = null
-        var skipHistory = isProgressNotif
+        val isDownloadProgressNotif = isProgressNotif && NotificationContentExtractor.isDownloadProgressNotification(
+            packageName = sbn.packageName,
+            notif = notif,
+            extras = extras,
+            isMedia = isMedia,
+            title = safeTitle,
+            body = lightBody,
+            subText = subText
+        )
+        var skipHistory = isDownloadProgressNotif
         var snoozeMins: Int? = null
         var autoDismiss = false
         val ruleSummary = matched.firstOrNull()?.let { r -> r.name to r.actionSummary() }

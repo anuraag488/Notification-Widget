@@ -55,7 +55,8 @@ fun WidgetSettingsTabContent(
         listOf(BB_COUNT_SIZE, BB_ICON_SIZE, BB_CORNER_RADIUS, BB_TOP_SPACING, BB_ICON_SPACING).count { it.isModified(settings) } +
             (if (BB_COUNT_STYLE.isModified(settings)) 1 else 0) +
             (if (ColorTarget.BOTTOM_BAR_BG.hasCustom(settings)) 1 else 0) +
-            (if (ColorTarget.BOTTOM_BAR_ICONS.hasCustom(settings)) 1 else 0)
+            (if (ColorTarget.BOTTOM_BAR_ICONS.hasCustom(settings)) 1 else 0) +
+            (if (settings.bottomBarItemOrder != BottomBarItem.entries.toList()) 1 else 0)
     }
 
     val typographyMods = remember(settings) {

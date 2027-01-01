@@ -55,43 +55,13 @@ fun OverviewTabContent(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        SectionCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (widgetCount > 0) "$widgetCount widget${if (widgetCount == 1) "" else "s"} active" else "Add to Home Screen",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Resizable Weather + Calendar + Notifications widget",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = onRefreshAll, modifier = Modifier.size(36.dp)) {
-                    Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh widget", modifier = Modifier.size(19.dp))
-                }
-                Button(
-                    onClick = onPinWidget,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                ) {
-                    Icon(painterResource(R.drawable.ic_widgets), contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Pin Widget", maxLines = 1, softWrap = false)
-                }
-            }
-        }
-
         PlacedWidgetsSection(
             settings = settings,
             widgetIds = widgetIds,
             widgetProfiles = widgetProfiles,
-            onConfigureWidget = onConfigureWidget
+            onConfigureWidget = onConfigureWidget,
+            onPinWidget = onPinWidget,
+            onRefreshAll = onRefreshAll
         )
 
         SectionCard {

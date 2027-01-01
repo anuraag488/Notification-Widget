@@ -361,21 +361,80 @@ internal fun BottomBarSection(
         AnimatedVisibility(settings.showBottomBar) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionDivider()
-                SubHeader("Buttons")
+                SubHeader("Buttons & Order")
+                Text(
+                    text = "Toggle buttons and use arrows to change their order",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val orderedBarItems = remember(settings.bottomBarItemOrder) {
+                    settings.sanitized().bottomBarItemOrder
+                }
                 Column(Modifier.fillMaxWidth()) {
-                    if (settings.showNotificationsSection) {
-                        SwitchRow("Notification Count", settings.showBottomBarCount) { onUpdate { copy(showBottomBarCount = it) } }
-                        RowDivider()
-                        SwitchRow("Clear All Button", settings.showBottomBarClearAll) { onUpdate { copy(showBottomBarClearAll = it) } }
-                        RowDivider()
+                    orderedBarItems.forEachIndexed { idx, item ->
+                        if (idx > 0) RowDivider()
+                        val enabled = settings.isBottomBarItemEnabled(item)
+                        val needsNotifsNote = !settings.showNotificationsSection &&
+                            (item == BottomBarItem.COUNT || item == BottomBarItem.CLEAR_ALL)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 44.dp)
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    text = item.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (needsNotifsNote) {
+                                    Text(
+                                        text = "Shown when Notifications are visible",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { onUpdate { moveBottomBarItem(item, -1) } },
+                                enabled = idx > 0,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_arrow_up),
+                                    contentDescription = "Move up",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onUpdate { moveBottomBarItem(item, +1) } },
+                                enabled = idx < orderedBarItems.lastIndex,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_arrow_down),
+                                    contentDescription = "Move down",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            Switch(
+                                checked = enabled,
+                                onCheckedChange = { on -> onUpdate { withBottomBarItemEnabled(item, on) } }
+                            )
+                        }
                     }
-                    SwitchRow("Rules Button", settings.showBottomBarRules) { onUpdate { copy(showBottomBarRules = it) } }
-                    RowDivider()
-                    SwitchRow("History Button", settings.showBottomBarHistory) { onUpdate { copy(showBottomBarHistory = it) } }
-                    RowDivider()
-                    SwitchRow("Settings Button", settings.showBottomBarSettings) { onUpdate { copy(showBottomBarSettings = it) } }
-                    RowDivider()
-                    SwitchRow("Refresh Button", settings.showBottomBarRefresh) { onUpdate { copy(showBottomBarRefresh = it) } }
                 }
 
                 SectionDivider()

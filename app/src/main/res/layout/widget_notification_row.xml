@@ -326,175 +326,218 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Optional Media Playback Controls Bar (mirrors notification.actions in exact order) -->
+        <!-- Subtle Divider Line before Media Playback Controls -->
+        <ImageView
+            android:id="@+id/row_media_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="3dp"
+            android:background="#26FFFFFF"
+            android:contentDescription="@null"
+            android:visibility="gone" />
+
+        <!-- Optional Media Playback Controls Bar (Equal-Width Backgroundless Icons Separated by Centered Dots) -->
         <LinearLayout
             android:id="@+id/row_media_controls_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:baselineAligned="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:visibility="gone">
 
-            <ImageView
-                android:id="@+id/row_media_icon_0"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/widget_media_pill_bg"
-                android:contentDescription="Media action"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:visibility="gone" />
+            <LinearLayout
+                android:id="@+id/row_media_slot_0"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/row_media_icon_0"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="Media action"
+                    android:padding="4dp"
+                    android:scaleType="fitCenter" />
+            </LinearLayout>
 
             <TextView
-                android:id="@+id/row_media_text_0"
+                android:id="@+id/row_media_dot_0"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/widget_media_pill_bg"
-                android:ellipsize="end"
                 android:fontFamily="sans-serif"
                 android:gravity="center"
-                android:maxLines="1"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="7dp"
+                android:paddingHorizontal="2dp"
+                android:text="•"
                 android:textColor="#FFFFFFFF"
                 android:textSize="12sp"
                 android:visibility="gone" />
 
-            <ImageView
-                android:id="@+id/row_media_icon_1"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/widget_media_pill_bg"
-                android:contentDescription="Media action"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:visibility="gone" />
+            <LinearLayout
+                android:id="@+id/row_media_slot_1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/row_media_icon_1"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="Media action"
+                    android:padding="4dp"
+                    android:scaleType="fitCenter" />
+            </LinearLayout>
 
             <TextView
-                android:id="@+id/row_media_text_1"
+                android:id="@+id/row_media_dot_1"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/widget_media_pill_bg"
-                android:ellipsize="end"
                 android:fontFamily="sans-serif"
                 android:gravity="center"
-                android:maxLines="1"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="7dp"
+                android:paddingHorizontal="2dp"
+                android:text="•"
                 android:textColor="#FFFFFFFF"
                 android:textSize="12sp"
                 android:visibility="gone" />
 
-            <ImageView
-                android:id="@+id/row_media_icon_2"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/widget_media_pill_bg"
-                android:contentDescription="Media action"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:visibility="gone" />
+            <LinearLayout
+                android:id="@+id/row_media_slot_2"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/row_media_icon_2"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="Media action"
+                    android:padding="4dp"
+                    android:scaleType="fitCenter" />
+            </LinearLayout>
 
             <TextView
-                android:id="@+id/row_media_text_2"
+                android:id="@+id/row_media_dot_2"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/widget_media_pill_bg"
-                android:ellipsize="end"
                 android:fontFamily="sans-serif"
                 android:gravity="center"
-                android:maxLines="1"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="7dp"
+                android:paddingHorizontal="2dp"
+                android:text="•"
                 android:textColor="#FFFFFFFF"
                 android:textSize="12sp"
                 android:visibility="gone" />
 
-            <ImageView
-                android:id="@+id/row_media_icon_3"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/widget_media_pill_bg"
-                android:contentDescription="Media action"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:visibility="gone" />
+            <LinearLayout
+                android:id="@+id/row_media_slot_3"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/row_media_icon_3"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="Media action"
+                    android:padding="4dp"
+                    android:scaleType="fitCenter" />
+            </LinearLayout>
 
             <TextView
-                android:id="@+id/row_media_text_3"
+                android:id="@+id/row_media_dot_3"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/widget_media_pill_bg"
-                android:ellipsize="end"
                 android:fontFamily="sans-serif"
                 android:gravity="center"
-                android:maxLines="1"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="7dp"
+                android:paddingHorizontal="2dp"
+                android:text="•"
                 android:textColor="#FFFFFFFF"
                 android:textSize="12sp"
                 android:visibility="gone" />
 
-            <ImageView
-                android:id="@+id/row_media_icon_4"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/widget_media_pill_bg"
-                android:contentDescription="Media action"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:visibility="gone" />
+            <LinearLayout
+                android:id="@+id/row_media_slot_4"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/row_media_icon_4"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="Media action"
+                    android:padding="4dp"
+                    android:scaleType="fitCenter" />
+            </LinearLayout>
 
             <TextView
-                android:id="@+id/row_media_text_4"
+                android:id="@+id/row_media_dot_4"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/widget_media_pill_bg"
-                android:ellipsize="end"
                 android:fontFamily="sans-serif"
                 android:gravity="center"
-                android:maxLines="1"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="7dp"
+                android:paddingHorizontal="2dp"
+                android:text="•"
                 android:textColor="#FFFFFFFF"
                 android:textSize="12sp"
                 android:visibility="gone" />
 
-            <ImageView
-                android:id="@+id/row_media_icon_5"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
-                android:background="@drawable/widget_media_pill_bg"
-                android:contentDescription="Media action"
-                android:padding="6dp"
-                android:scaleType="fitCenter"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/row_media_text_5"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:id="@+id/row_media_slot_5"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:background="@drawable/widget_media_pill_bg"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
                 android:gravity="center"
-                android:maxLines="1"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="7dp"
-                android:textColor="#FFFFFFFF"
-                android:textSize="12sp"
-                android:visibility="gone" />
+                android:orientation="horizontal"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/row_media_icon_5"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="Media action"
+                    android:padding="4dp"
+                    android:scaleType="fitCenter" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Optional CallStyle Actions Bar (Answer / Decline / Hang Up) -->

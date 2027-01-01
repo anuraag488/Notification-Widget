@@ -1,7 +1,7 @@
 package com.anu.dashboardwidget.data
 
-import android.app.Notification
 import android.content.Context
+import com.anu.dashboardwidget.service.NotificationContentExtractor
 import com.anu.dashboardwidget.core.AppJson
 import com.anu.dashboardwidget.core.AppLogger
 import com.anu.dashboardwidget.core.AtomicJsonFileStore
@@ -122,7 +122,7 @@ object NotificationHistoryStore {
 
             fun upsert(item: ActiveNotificationItem, markDismissed: Boolean) {
                 if (item.postTime < cutoffMs) return
-                if (item.isMedia || item.progress != null || item.category == Notification.CATEGORY_PROGRESS) return
+                if (item.isMedia || NotificationContentExtractor.isDownloadProgressItem(item)) return
                 val cleanTitle = item.title.trim()
                 val cleanText = item.text.trim()
                 if (cleanTitle.isEmpty() && cleanText.isEmpty()) return

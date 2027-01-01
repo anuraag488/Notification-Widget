@@ -655,27 +655,36 @@ internal object WidgetRowBuilder {
             }
         }
 
-        // Media Playback Controls Bar: mirrors notification.actions in exact app order (same approach as anu-launcher)
+        // Media Playback Controls Bar: Divider + Equal-Width Backgroundless Icons Separated by Centered Dots
         if (item.isMedia && settings.showNotificationActions) {
             val mediaBtnDp = settings.mediaControlIconSizeDp.toFloat()
             val playBtnDp = (settings.mediaControlIconSizeDp + 4).coerceIn(24, 48).toFloat()
-            val iconSlots = intArrayOf(
+            val slotIds = intArrayOf(
+                R.id.row_media_slot_0, R.id.row_media_slot_1, R.id.row_media_slot_2,
+                R.id.row_media_slot_3, R.id.row_media_slot_4, R.id.row_media_slot_5
+            )
+            val iconIds = intArrayOf(
                 R.id.row_media_icon_0, R.id.row_media_icon_1, R.id.row_media_icon_2,
                 R.id.row_media_icon_3, R.id.row_media_icon_4, R.id.row_media_icon_5
             )
-            val textSlots = intArrayOf(
-                R.id.row_media_text_0, R.id.row_media_text_1, R.id.row_media_text_2,
-                R.id.row_media_text_3, R.id.row_media_text_4, R.id.row_media_text_5
+            val dotIds = intArrayOf(
+                R.id.row_media_dot_0, R.id.row_media_dot_1, R.id.row_media_dot_2,
+                R.id.row_media_dot_3, R.id.row_media_dot_4
             )
-            for (slot in iconSlots.indices) {
-                rv.setViewVisibility(iconSlots[slot], View.GONE)
-                rv.setViewVisibility(textSlots[slot], View.GONE)
+            for (slot in slotIds.indices) {
+                rv.setViewVisibility(slotIds[slot], View.GONE)
             }
+            for (d in dotIds.indices) {
+                rv.setViewVisibility(dotIds[d], View.GONE)
+            }
+
+            val mediaPadHPx = (4f * density).roundToInt()
+            val mediaPadVPx = (settings.notifActionRowPaddingVerticalDp * density).roundToInt()
 
             var renderedCount = 0
             if (item.actions.isNotEmpty()) {
                 val isPlaying = mediaProg?.isPlaying
-                val maxSlots = iconSlots.size
+                val maxSlots = slotIds.size
                 for (actIdx in item.actions.indices) {
                     if (renderedCount >= maxSlots) break
                     val act = item.actions[actIdx]
@@ -693,36 +702,28 @@ internal object WidgetRowBuilder {
                     when {
                         mapped != null -> {
                             val (iconRes, isPrimary) = mapped
-                            val slotId = iconSlots[renderedCount]
+                            val slotId = slotIds[renderedCount]
+                            val iconId = iconIds[renderedCount]
                             rv.setViewVisibility(slotId, View.VISIBLE)
-                            rv.setInt(slotId, "setBackgroundResource", pillBg)
-                            rv.setImageViewResource(slotId, iconRes)
-                            WidgetThemeColor.setColorFilter(rv, slotId, mode, isLight, lAction, dAction)
-                            WidgetScaleHelper.setSquareDp(rv, slotId, if (isPrimary) playBtnDp else mediaBtnDp)
+                            rv.setViewPadding(slotId, mediaPadHPx, mediaPadVPx, mediaPadHPx, mediaPadVPx)
+                            rv.setImageViewResource(iconId, iconRes)
+                            WidgetThemeColor.setColorFilter(rv, iconId, mode, isLight, lAction, dAction)
+                            WidgetScaleHelper.setSquareDp(rv, iconId, if (isPrimary) playBtnDp else mediaBtnDp)
                             rv.setOnClickFillInIntent(slotId, fillIn)
                             renderedCount++
                         }
                         actBmp != null -> {
-                            val slotId = iconSlots[renderedCount]
+                            val slotId = slotIds[renderedCount]
+                            val iconId = iconIds[renderedCount]
                             rv.setViewVisibility(slotId, View.VISIBLE)
-                            rv.setInt(slotId, "setBackgroundResource", pillBg)
-                            rv.setImageViewBitmap(slotId, actBmp)
+                            rv.setViewPadding(slotId, mediaPadHPx, mediaPadVPx, mediaPadHPx, mediaPadVPx)
+                            rv.setImageViewBitmap(iconId, actBmp)
                             if (act.iconIsMonochrome) {
-                                WidgetThemeColor.setColorFilter(rv, slotId, mode, isLight, lAction, dAction)
+                                WidgetThemeColor.setColorFilter(rv, iconId, mode, isLight, lAction, dAction)
                             } else {
-                                WidgetThemeColor.clearColorFilter(rv, slotId)
+                                WidgetThemeColor.clearColorFilter(rv, iconId)
                             }
-                            WidgetScaleHelper.setSquareDp(rv, slotId, mediaBtnDp)
-                            rv.setOnClickFillInIntent(slotId, fillIn)
-                            renderedCount++
-                        }
-                        act.title.isNotEmpty() -> {
-                            val slotId = textSlots[renderedCount]
-                            rv.setViewVisibility(slotId, View.VISIBLE)
-                            rv.setInt(slotId, "setBackgroundResource", pillBg)
-                            WidgetTextStyler.setText(rv, slotId, act.title, font, settings.notifActionStyle)
-                            WidgetThemeColor.setTextColor(rv, slotId, mode, isLight, lAction, dAction)
-                            WidgetScaleHelper.setTextSp(rv, slotId, actionSp)
+                            WidgetScaleHelper.setSquareDp(rv, iconId, mediaBtnDp)
                             rv.setOnClickFillInIntent(slotId, fillIn)
                             renderedCount++
                         }
@@ -744,12 +745,13 @@ internal object WidgetRowBuilder {
                     }
                 }
                 fallbackButtons.forEach { (iconRes, isPrimary, broadcastAction) ->
-                    val slotId = iconSlots[renderedCount]
+                    val slotId = slotIds[renderedCount]
+                    val iconId = iconIds[renderedCount]
                     rv.setViewVisibility(slotId, View.VISIBLE)
-                    rv.setInt(slotId, "setBackgroundResource", pillBg)
-                    rv.setImageViewResource(slotId, iconRes)
-                    WidgetThemeColor.setColorFilter(rv, slotId, mode, isLight, lAction, dAction)
-                    WidgetScaleHelper.setSquareDp(rv, slotId, if (isPrimary) playBtnDp else mediaBtnDp)
+                    rv.setViewPadding(slotId, mediaPadHPx, mediaPadVPx, mediaPadHPx, mediaPadVPx)
+                    rv.setImageViewResource(iconId, iconRes)
+                    WidgetThemeColor.setColorFilter(rv, iconId, mode, isLight, lAction, dAction)
+                    WidgetScaleHelper.setSquareDp(rv, iconId, if (isPrimary) playBtnDp else mediaBtnDp)
                     rv.setOnClickFillInIntent(slotId, Intent().apply {
                         action = broadcastAction
                         putExtra(DashboardWidgetProvider.EXTRA_NOTIF_KEY, item.key)
@@ -758,8 +760,27 @@ internal object WidgetRowBuilder {
                 }
             }
 
-            rv.setViewVisibility(R.id.row_media_controls_bar, if (renderedCount > 0) View.VISIBLE else View.GONE)
+            if (renderedCount > 0) {
+                rv.setViewVisibility(R.id.row_media_divider, View.VISIBLE)
+                WidgetThemeColor.setBackgroundColor(rv, R.id.row_media_divider, mode, isLight, 0x220F172A, 0x26FFFFFF)
+                rv.setViewVisibility(R.id.row_media_controls_bar, View.VISIBLE)
+                val lDot = (lMeta and 0x00FFFFFF) or (0x99 shl 24)
+                val dDot = (dMeta and 0x00FFFFFF) or (0x99 shl 24)
+                for (d in dotIds.indices) {
+                    if (d + 1 < renderedCount) {
+                        rv.setViewVisibility(dotIds[d], View.VISIBLE)
+                        WidgetThemeColor.setTextColor(rv, dotIds[d], mode, isLight, lDot, dDot)
+                        WidgetScaleHelper.setTextSp(rv, dotIds[d], actionSp)
+                    } else {
+                        rv.setViewVisibility(dotIds[d], View.GONE)
+                    }
+                }
+            } else {
+                rv.setViewVisibility(R.id.row_media_divider, View.GONE)
+                rv.setViewVisibility(R.id.row_media_controls_bar, View.GONE)
+            }
         } else {
+            rv.setViewVisibility(R.id.row_media_divider, View.GONE)
             rv.setViewVisibility(R.id.row_media_controls_bar, View.GONE)
         }
 

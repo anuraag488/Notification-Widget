@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -39,117 +41,154 @@ internal fun PlacedWidgetsSection(
     settings: DashboardSettings,
     widgetIds: List<Int>,
     widgetProfiles: Map<String, WidgetProfile>,
-    onConfigureWidget: (Int) -> Unit
+    onConfigureWidget: (Int) -> Unit,
+    onPinWidget: () -> Unit,
+    onRefreshAll: () -> Unit
 ) {
-    if (widgetIds.isEmpty()) return
     val cs = MaterialTheme.colorScheme
 
     SectionCard {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = "Placed Widgets",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.primary
-            )
-            Text(
-                text = "Configure sections, theme & Notification App Filter for each widget",
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = if (widgetIds.isNotEmpty()) "Placed Widgets (${widgetIds.size})" else "Placed Widgets",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (widgetIds.isNotEmpty()) {
+                        "Tap a widget to edit sections, theme & app filter"
+                    } else {
+                        "Add a resizable Weather, Calendar & Notifications widget"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onRefreshAll, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    painterResource(R.drawable.ic_refresh),
+                    contentDescription = "Refresh widgets",
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            Button(
+                onClick = onPinWidget,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_widgets),
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Pin Widget", maxLines = 1, softWrap = false)
+            }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            widgetIds.forEachIndexed { index, widgetId ->
-                val profile = widgetProfiles[widgetId.toString()] ?: WidgetProfile()
-                val effective = remember(settings, profile) { profile.resolveSettings(settings) }
-                val sectionsSummary = remember(effective, profile) {
-                    val parts = buildList {
-                        if (effective.showWeatherSection) add("Weather")
-                        if (effective.showCalendarSection) add("Calendar")
-                        if (effective.showNotificationsSection) add("Notifications")
-                    }.joinToString(" • ").ifEmpty { "No sections enabled" }
-                    if (profile.themeMode != null) "$parts • ${profile.themeMode.label}" else parts
-                }
-                val (filterSummary, isFilterWarning) = remember(effective, profile) {
-                    summarizeAppFilter(effective, profile)
-                }
+        if (widgetIds.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                widgetIds.forEachIndexed { index, widgetId ->
+                    val profile = widgetProfiles[widgetId.toString()] ?: WidgetProfile()
+                    val effective = remember(settings, profile) { profile.resolveSettings(settings) }
+                    val sectionsSummary = remember(effective, profile) {
+                        val parts = buildList {
+                            if (effective.showWeatherSection) add("Weather")
+                            if (effective.showCalendarSection) add("Calendar")
+                            if (effective.showNotificationsSection) add("Notifications")
+                        }.joinToString(" • ").ifEmpty { "No sections enabled" }
+                        if (profile.themeMode != null) "$parts • ${profile.themeMode.label}" else parts
+                    }
+                    val (filterSummary, isFilterWarning) = remember(effective, profile) {
+                        summarizeAppFilter(effective, profile)
+                    }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(cs.surfaceContainerHigh.copy(alpha = 0.65f))
-                        .border(0.75.dp, cs.outlineVariant.copy(alpha = 0.75f), RoundedCornerShape(12.dp))
-                        .clickable { onConfigureWidget(widgetId) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(cs.surfaceContainerHigh.copy(alpha = 0.65f))
+                            .border(0.75.dp, cs.outlineVariant.copy(alpha = 0.75f), RoundedCornerShape(12.dp))
+                            .clickable { onConfigureWidget(widgetId) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Widget ${index + 1}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                WidgetMetaBadge(
+                                    text = "#$widgetId",
+                                    highlighted = false
+                                )
+                                if (profile.isCustomized) {
+                                    WidgetMetaBadge(
+                                        text = "Custom",
+                                        highlighted = true
+                                    )
+                                }
+                            }
                             Text(
-                                text = "Widget ${index + 1}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurface,
+                                text = sectionsSummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            WidgetMetaBadge(
-                                text = "#$widgetId",
-                                highlighted = false
+                            Text(
+                                text = filterSummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (profile.packageFilterMode != WidgetPackageFilterMode.ALL && effective.showNotificationsSection) {
+                                    FontWeight.SemiBold
+                                } else {
+                                    FontWeight.Normal
+                                },
+                                color = when {
+                                    isFilterWarning -> cs.error
+                                    profile.packageFilterMode != WidgetPackageFilterMode.ALL && effective.showNotificationsSection -> cs.primary
+                                    else -> cs.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            if (profile.isCustomized) {
-                                WidgetMetaBadge(
-                                    text = "Custom",
-                                    highlighted = true
-                                )
-                            }
                         }
-                        Text(
-                            text = sectionsSummary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = filterSummary,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (profile.packageFilterMode != WidgetPackageFilterMode.ALL && effective.showNotificationsSection) {
-                                FontWeight.SemiBold
-                            } else {
-                                FontWeight.Normal
-                            },
-                            color = when {
-                                isFilterWarning -> cs.error
-                                profile.packageFilterMode != WidgetPackageFilterMode.ALL && effective.showNotificationsSection -> cs.primary
-                                else -> cs.onSurfaceVariant
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
 
-                    OutlinedButton(
-                        onClick = { onConfigureWidget(widgetId) },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier.heightIn(min = 34.dp)
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_settings),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text("Edit", maxLines = 1, softWrap = false)
+                        OutlinedButton(
+                            onClick = { onConfigureWidget(widgetId) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier.heightIn(min = 34.dp)
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_settings),
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text("Edit", maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }

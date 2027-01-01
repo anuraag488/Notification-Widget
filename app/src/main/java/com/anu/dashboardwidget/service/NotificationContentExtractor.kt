@@ -40,6 +40,7 @@ import android.service.notification.StatusBarNotification
 import android.text.format.Formatter
 import android.util.Size
 import com.anu.dashboardwidget.core.runQuietly
+import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.NotificationActionItem
 import com.anu.dashboardwidget.model.NotificationCallInfo
@@ -120,6 +121,24 @@ internal object NotificationContentExtractor {
     private const val PROGRESS_STYLE_BAR_W = 480
     private const val PROGRESS_STYLE_BAR_H = 38
     private const val MAX_URI_IMAGE_BYTES = 4 * 1024 * 1024
+
+    private val DOWNLOAD_PACKAGES = setOf(
+        "com.android.providers.downloads",
+        "com.android.providers.downloads.ui"
+    )
+    private val DOWNLOAD_KEYWORD_REGEX = Regex(
+        "(?i)\\b(downloading|download\\s+in\\s+progress|download\\s+manager|fetching\\s+update|downloading\\s+update)\\b"
+    )
+    private val DOWNLOAD_WORD_REGEX = Regex("(?i)\\bdownloads?\\b")
+    private val DOWNLOAD_COMPLETE_REGEX = Regex(
+        "(?i)\\b(download\\s+complete|downloaded|download\\s+finished|download\\s+failed|download\\s+paused)\\b"
+    )
+    private val TRANSFER_SIZE_REGEX = Regex(
+        "(?i)\\b\\d+(?:[.,]\\d+)?\\s*(?:b|kb|mb|gb|tb)(?:/s|\\s+of\\s+\\d|\\s*/\\s*\\d)"
+    )
+    private val NON_DOWNLOAD_TRANSFER_REGEX = Regex(
+        "(?i)\\b(uploading|upload|backing\\s+up|backup|syncing|sending|restoring)\\b"
+    )
 
     private val BLOCKED_URI_AUTHORITIES = setOf(
         "com.android.contacts",
@@ -229,6 +248,55 @@ internal object NotificationContentExtractor {
                 out.setSpan(copy, baseOffset + s, baseOffset + e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
+    }
+
+    private fun matchesDownloadProgressText(
+        packageName: String,
+        title: String,
+        body: String,
+        subText: String,
+        isCompletedDeterminate: Boolean
+    ): Boolean {
+        val combined = "$title\n$body\n$subText"
+        if (isCompletedDeterminate && DOWNLOAD_COMPLETE_REGEX.containsMatchIn(combined)) {
+            return false
+        }
+        if (packageName in DOWNLOAD_PACKAGES) return true
+        if (DOWNLOAD_KEYWORD_REGEX.containsMatchIn(combined)) return true
+        if (DOWNLOAD_WORD_REGEX.containsMatchIn(combined) && !DOWNLOAD_COMPLETE_REGEX.containsMatchIn(combined)) {
+            return true
+        }
+        if (TRANSFER_SIZE_REGEX.containsMatchIn(combined) && !NON_DOWNLOAD_TRANSFER_REGEX.containsMatchIn(combined)) {
+            return true
+        }
+        return false
+    }
+
+    fun isDownloadProgressNotification(
+        packageName: String,
+        notif: Notification,
+        extras: Bundle?,
+        isMedia: Boolean,
+        title: String,
+        body: String,
+        subText: String
+    ): Boolean {
+        if (isMedia) return false
+        if (!isProgressNotification(notif, extras, isMedia)) return false
+        val indeterminate = extras?.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false) == true
+        val maxVal = extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0
+        val progVal = extras?.getInt(Notification.EXTRA_PROGRESS, 0) ?: 0
+        val isCompletedDeterminate = !indeterminate && maxVal > 0 && progVal >= maxVal
+        return matchesDownloadProgressText(packageName, title, body, subText, isCompletedDeterminate)
+    }
+
+    fun isDownloadProgressItem(item: ActiveNotificationItem): Boolean {
+        if (item.isMedia) return false
+        val hasProgress = item.progress != null || item.category == Notification.CATEGORY_PROGRESS
+        if (!hasProgress) return false
+        val prog = item.progress
+        val isCompletedDeterminate = prog != null && !prog.indeterminate && prog.max > 0 && prog.progress >= prog.max
+        return matchesDownloadProgressText(item.packageName, item.title, item.text, item.subText, isCompletedDeterminate)
     }
 
     fun groupIdOf(sbn: StatusBarNotification): Pair<String, String>? =

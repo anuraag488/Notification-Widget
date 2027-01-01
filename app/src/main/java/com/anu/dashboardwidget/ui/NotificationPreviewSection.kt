@@ -536,9 +536,12 @@ private fun PreviewNotificationCard(
             }
         }
 
-        // Optional Media Controls Bar
+        // Optional Media Controls Bar (Divider + Equal-Width Backgroundless Icons Separated by Dots)
         if (style == NotificationPreviewStyle.MEDIA && settings.showNotificationActions) {
-            val pillBg = if (isLight) Color(0x1A0F172A) else Color(0x26FFFFFF)
+            HorizontalDivider(
+                color = if (isLight) Color(0x220F172A) else Color(0x26FFFFFF),
+                modifier = Modifier.padding(top = 5.dp, bottom = 2.dp)
+            )
             val baseDp = settings.mediaControlIconSizeDp
             val playDp = (baseDp + 4).coerceIn(24, 48)
             val icons = listOf(
@@ -549,25 +552,29 @@ private fun PreviewNotificationCard(
                 R.drawable.ic_media_shuffle to baseDp
             )
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                icons.forEach { (resId, sz) ->
+                icons.forEachIndexed { idx, (resId, sz) ->
+                    if (idx > 0) {
+                        Text(
+                            text = "•",
+                            fontSize = settings.notifActionTextSp.sp,
+                            color = metaColor.copy(alpha = 0.60f),
+                            modifier = Modifier.padding(horizontal = 2.dp)
+                        )
+                    }
                     Box(
                         modifier = Modifier
-                            .size(sz.dp)
-                            .clip(CircleShape)
-                            .background(pillBg),
+                            .weight(1f)
+                            .padding(horizontal = 4.dp, vertical = settings.notifActionRowPaddingVerticalDp.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painterResource(resId),
                             contentDescription = null,
                             tint = actionColor,
-                            modifier = Modifier.size((sz * 0.56f).dp)
+                            modifier = Modifier.size((sz - 8).coerceAtLeast(14).dp)
                         )
                     }
                 }
