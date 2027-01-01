@@ -700,6 +700,9 @@ internal object WidgetRowBuilder {
             val showCallGap = activeCall.answerIntent != null &&
                 (activeCall.declineIntent != null || activeCall.hangUpIntent != null)
             rv.setViewVisibility(R.id.row_call_gap, if (showCallGap) View.VISIBLE else View.GONE)
+            val showCallGap = activeCall.answerIntent != null &&
+                (activeCall.declineIntent != null || activeCall.hangUpIntent != null)
+            rv.setViewVisibility(R.id.row_call_gap, if (showCallGap) View.VISIBLE else View.GONE)
             if (activeCall.answerIntent != null) {
                 rv.setViewVisibility(R.id.row_call_answer, View.VISIBLE)
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {

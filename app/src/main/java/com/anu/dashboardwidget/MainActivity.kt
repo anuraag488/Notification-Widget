@@ -62,8 +62,11 @@ import com.anu.dashboardwidget.ui.vBox
 import com.anu.dashboardwidget.widget.DashboardWidgetProvider
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import kotlinx.coroutines.Dispatchers
+import com.anu.dashboardwidget.data.HistoryAppIconCache
+import com.anu.dashboardwidget.ui.dismissActiveDialogs
 import com.anu.dashboardwidget.ui.enableNativeEdgeToEdge
-import com.anu.dashboardwidget.ui.onSystemBarInsets
+import com.anu.dashboardwidget.ui.onWindowInsets
+import com.anu.dashboardwidget.ui.visible
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -215,12 +218,18 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        dismissActiveDialogs(this)
         startedScope?.cancel()
         activityScope.cancel()
         super.onDestroy()
     }
 
-    override fun onResume() { super.onResume(); NotificationSnoozeStore.pruneExpired(applicationContext); renderCurrentState() }
+    override fun onResume() {
+        super.onResume()
+        NotificationSnoozeStore.pruneExpired(applicationContext)
+        HistoryAppIconCache.clearUninstalledEntries()
+        renderCurrentState()
+    }
 
     private fun updateRulesPreviewFlag() = NotificationHub.setRulesPreviewActive(isActivityForeground && selectedTab == TAB_RULES)
 
@@ -238,10 +247,12 @@ class MainActivity : Activity() {
     }
 
     private fun rebuildChrome(palette: AppPalette) {
+        dismissActiveDialogs(this)
         activePalette = palette
         overviewTab = null; weatherTab = null; widgetTab = null; rulesTab = null; historyTab = null
         navItems.clear()
 
+        lateinit var bottomDivider: View
         val root = vBox(ViewGroup.LayoutParams(MATCH, MATCH)) {
             setBackgroundColor(palette.background)
             topBar = box {
@@ -251,7 +262,7 @@ class MainActivity : Activity() {
                 }
             }
             contentHost = box(llp(MATCH, 0, 1f))
-            divider(palette, 0)
+            bottomDivider = divider(palette, 0)
             bottomNav = hBox {
                 setBackgroundColor(palette.surfaceLow)
                 listOf(
@@ -269,8 +280,12 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         applySystemBarAppearance(this, palette.isDark)
-        root.onSystemBarInsets { bars ->
+        root.onWindowInsets { bars, ime ->
+            val imeVisible = ime.bottom > bars.bottom
             topBar.setPadding(bars.left, bars.top, bars.right, 0)
+            contentHost.setPadding(bars.left, 0, bars.right, if (imeVisible) ime.bottom else 0)
+            bottomDivider.visible = !imeVisible
+            bottomNav.visible = !imeVisible
             bottomNav.setPadding(bars.left, dp(6), bars.right, bars.bottom + dp(6))
         }
         selectTab(selectedTab)
@@ -365,11 +380,7 @@ class MainActivity : Activity() {
     }
 
     private fun applySettingsUpdate(debounceWidgetRedraw: Boolean, block: DashboardSettings.() -> DashboardSettings) {
-        val appCtx = applicationContext
-        val prev = SettingsStore.ensureLoaded(appCtx).settings
-        SettingsStore.updateSettings(appCtx, block)
-        val next = SettingsStore.stateFlow.value.settings
-        DashboardWidgetUpdater.onSettingsUpdated(appCtx, prev, next, debounceWidgetRedraw = debounceWidgetRedraw)
+        SettingsStore.updateAndNotify(applicationContext, debounceWidgetRedraw = debounceWidgetRedraw, transform = block)
     }
 
     private fun onRulesMutated() {

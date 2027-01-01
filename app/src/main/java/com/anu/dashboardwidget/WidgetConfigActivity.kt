@@ -27,8 +27,9 @@ import com.anu.dashboardwidget.ui.text
 import com.anu.dashboardwidget.ui.vBox
 import com.anu.dashboardwidget.widget.DashboardWidgetProvider
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
+import com.anu.dashboardwidget.ui.dismissActiveDialogs
 import com.anu.dashboardwidget.ui.enableNativeEdgeToEdge
-import com.anu.dashboardwidget.ui.onSystemBarInsets
+import com.anu.dashboardwidget.ui.onWindowInsets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -77,17 +78,19 @@ class WidgetConfigActivity : Activity() {
         super.onStop()
     }
 
+    override fun onDestroy() {
+        dismissActiveDialogs(this)
+        startedScope?.cancel()
+        super.onDestroy()
+    }
+
     private fun rebuildUi(palette: AppPalette, settings: DashboardSettings) {
+        dismissActiveDialogs(this)
         activePalette = palette
 
         val ctrl = WidgetSettingsTabController(
             context = this, palette = palette,
-            onUpdateSettings = { block ->
-                val appCtx = applicationContext
-                val prev = SettingsStore.ensureLoaded(appCtx).settings
-                SettingsStore.updateSettings(appCtx, block)
-                DashboardWidgetUpdater.onSettingsUpdated(appCtx, prev, SettingsStore.stateFlow.value.settings)
-            },
+            onUpdateSettings = { block -> SettingsStore.updateAndNotify(applicationContext, transform = block) },
             expandedState = expandedState
         ).also { settingsController = it }
 
@@ -104,9 +107,9 @@ class WidgetConfigActivity : Activity() {
         }
         setContentView(root)
         applySystemBarAppearance(this, palette.isDark)
-        root.onSystemBarInsets { bars ->
+        root.onWindowInsets { bars, ime ->
             topBar.setPadding(bars.left + dp(16), bars.top + dp(8), bars.right + dp(12), dp(8))
-            contentHost.setPadding(bars.left, 0, bars.right, bars.bottom)
+            contentHost.setPadding(bars.left, 0, bars.right, maxOf(bars.bottom, ime.bottom))
         }
         ctrl.bind(settings)
     }

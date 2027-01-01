@@ -175,7 +175,7 @@ internal class AccordionCardHolder(
                 background = roundedDrawable(context, palette.primaryContainer, 10f)
                 icon(iconRes, 17, palette.onPrimaryContainer, lp = context.flp(context.dp(17), context.dp(17), Gravity.CENTER))
             }
-            vBox(context.llp(0, WRAP, 1f)) {
+            vBox(context.llp(0, WRAP, 1f, end = 8)) {
                 hBox {
                     text(title, sp = 15f, color = palette.onSurface, tf = mediumTypeface(), maxLines = 1, lp = context.llp(WRAP, WRAP))
                     badgeTv = text("", sp = 10f, color = palette.onPrimaryContainer, tf = mediumTypeface(), gravity = Gravity.CENTER, lp = context.llp(WRAP, context.dp(18), start = 6)) {

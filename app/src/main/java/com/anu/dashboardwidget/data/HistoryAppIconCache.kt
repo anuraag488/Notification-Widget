@@ -117,10 +117,6 @@ object HistoryAppIconCache {
         val pkg = packageName.trim()
         if (pkg.isEmpty() || pkg in persistedPackages) return
         val appCtx = context.applicationContext
-        val safeCopy = existingBitmap
-            ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
-            ?.let { runCatching { scaleToSquare(it, ICON_SIZE_PX) }.getOrNull() }
-
         AppCoroutineScopes.io.launch {
             if (pkg in persistedPackages) return@launch
             val target = iconFile(appCtx, pkg)
@@ -129,7 +125,10 @@ object HistoryAppIconCache {
                 persistedPackages.add(pkg)
                 return@launch
             }
-            val bmp = safeCopy ?: loadFromPackageManager(appCtx, pkg)
+            val bmp = existingBitmap
+                ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+                ?.let { runCatching { scaleToSquare(it, ICON_SIZE_PX) }.getOrNull() }
+                ?: loadFromPackageManager(appCtx, pkg)
             if (bmp != null) {
                 if (writePngAtomic(target, bmp)) {
                     persistedPackages.add(pkg)

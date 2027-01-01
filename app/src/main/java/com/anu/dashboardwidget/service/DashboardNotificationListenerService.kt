@@ -33,6 +33,7 @@ import com.anu.dashboardwidget.model.MediaProgressInfo
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import java.lang.ref.WeakReference
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean

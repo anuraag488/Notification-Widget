@@ -186,17 +186,17 @@ internal class HistoryTabController(
         appName: String,
         suffixText: String
     ) {
-        slot.tag = packageName
+        val bindTag = "$packageName|$suffixText"
+        slot.tag = bindTag
         val cached = HistoryAppIconCache.getMemoryCached(packageName)
         if (cached != null) {
             applyIconResult(slot, metaTv, appName, suffixText, cached)
             return
         }
-        // Instant monogram placeholder while loading off the main thread
         applyFallbackMonogram(slot, appName, isUninstalled = false)
         metaTv.text = "$appName • $suffixText"
         HistoryAppIconCache.loadAsync(context, packageName) { result ->
-            if (slot.tag == packageName) {
+            if (slot.tag == bindTag) {
                 applyIconResult(slot, metaTv, appName, suffixText, result)
             }
         }
@@ -264,6 +264,7 @@ internal class HistoryTabController(
         (col.getChildAt(2) as TextView).apply { visible = s.text.isNotBlank(); text = s.text; maxLines = if (isExp) Int.MAX_VALUE else 3 }
         card.getChildAt(2).setOnClickListener { onRestoreSnoozed(s.key) }
         card.setOnClickListener(if (compactMode) View.OnClickListener { if (!expandedIds.remove(s.key)) expandedIds.add(s.key); listAdapter.notifyDataSetChanged() } else null)
+        card.isClickable = compactMode
         return card
     }
 
@@ -308,6 +309,7 @@ internal class HistoryTabController(
         actRow.getChildAt(2).setOnClickListener { onCreateRuleFromEntry(entry) }
         actRow.getChildAt(3).setOnClickListener { onDeleteEntry(entry.id) }
         card.setOnClickListener(if (compactMode) View.OnClickListener { if (!expandedIds.remove(entry.id)) expandedIds.add(entry.id); listAdapter.notifyDataSetChanged() } else null)
+        card.isClickable = compactMode
         return card
     }
 

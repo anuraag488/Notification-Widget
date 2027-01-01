@@ -32,6 +32,7 @@ internal class WeatherAndCalendarTabController(
     private var lastSyncedCity = ""
     private var lastSyncedGoogleKey = ""
     private var lastSyncedOwmKey = ""
+    private var lastRenderedOrderSig: String = ""
 
     private val providerChips = LinkedHashMap<WeatherProviderOption, TextView>()
     private lateinit var googleKeyInput: EditText
@@ -156,6 +157,9 @@ internal class WeatherAndCalendarTabController(
 
     private fun rebuildOrderRows(settings: DashboardSettings) {
         val ordered = settings.sanitized().weatherInfoOrder
+        val sig = ordered.joinToString(",") { "${it.name}:${settings.isWeatherInfoEnabled(it)}" }
+        if (sig == lastRenderedOrderSig) return
+        lastRenderedOrderSig = sig
         orderListContainer.removeAllViews()
         ordered.forEachIndexed { idx, field ->
             orderListContainer.hBox {

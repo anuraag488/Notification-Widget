@@ -37,6 +37,8 @@ import com.anu.dashboardwidget.model.WidgetAccentOption
 import com.anu.dashboardwidget.model.WidgetFontFamily
 import com.anu.dashboardwidget.model.WidgetTextStyle
 import com.anu.dashboardwidget.model.WidgetThemeMode
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
 internal const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -69,7 +71,7 @@ data class AppPalette(
 
 fun colorLuminance(argb: Int): Double = Color.luminance(argb).toDouble()
 
-internal fun compositeOver(fg: Int, bg: Int): Int {
+private fun compositeOver(fg: Int, bg: Int): Int {
     val fgA = Color.alpha(fg) / 255f
     val bgA = Color.alpha(bg) / 255f
     val outA = fgA + bgA * (1f - fgA)
@@ -182,25 +184,29 @@ fun applySystemBarAppearance(activity: Activity, isDark: Boolean) {
 
 internal data class EdgeInsets(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
-internal fun View.onSystemBarInsets(
-    includeIme: Boolean = false,
-    onApply: (EdgeInsets) -> Unit
+internal fun View.onWindowInsets(
+    onApply: (bars: EdgeInsets, ime: EdgeInsets) -> Unit
 ) {
     setOnApplyWindowInsetsListener { _, insets ->
-        val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val mask = WindowInsets.Type.systemBars() or if (includeIme) WindowInsets.Type.ime() else 0
-            val ins = insets.getInsets(mask)
-            EdgeInsets(ins.left, ins.top, ins.right, ins.bottom)
+        val bars: EdgeInsets
+        val ime: EdgeInsets
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val b = insets.getInsets(WindowInsets.Type.systemBars())
+            val k = insets.getInsets(WindowInsets.Type.ime())
+            bars = EdgeInsets(b.left, b.top, b.right, b.bottom)
+            ime = EdgeInsets(k.left, k.top, k.right, k.bottom)
         } else {
             @Suppress("DEPRECATION")
-            EdgeInsets(
+            val legacy = EdgeInsets(
                 insets.systemWindowInsetLeft,
                 insets.systemWindowInsetTop,
                 insets.systemWindowInsetRight,
                 insets.systemWindowInsetBottom
             )
+            bars = legacy
+            ime = EdgeInsets(0, 0, 0, 0)
         }
-        onApply(resolved)
+        onApply(bars, ime)
         insets
     }
     if (isAttachedToWindow) {
@@ -214,6 +220,24 @@ internal fun View.onSystemBarInsets(
             override fun onViewDetachedFromWindow(v: View) = Unit
         })
     }
+}
+
+internal fun View.onSystemBarInsets(
+    includeIme: Boolean = false,
+    onApply: (EdgeInsets) -> Unit
+) = onWindowInsets { bars, ime ->
+    onApply(
+        if (includeIme) {
+            EdgeInsets(
+                maxOf(bars.left, ime.left),
+                maxOf(bars.top, ime.top),
+                maxOf(bars.right, ime.right),
+                maxOf(bars.bottom, ime.bottom)
+            )
+        } else {
+            bars
+        }
+    )
 }
 
 internal fun TextView.doAfterTextChanged(action: (Editable?) -> Unit): TextWatcher {
@@ -755,6 +779,32 @@ internal class StepperRowHolder(
 
 internal data class ThemedDialogHandle(val dialog: Dialog, val positiveButton: LinearLayout?)
 
+private val activeDialogsByActivity = WeakHashMap<Activity, MutableSet<Dialog>>()
+
+internal fun dismissActiveDialogs(activity: Activity) {
+    val open = activeDialogsByActivity.remove(activity)?.toList().orEmpty()
+    open.forEach { dlg ->
+        if (dlg.isShowing) runCatching { dlg.dismiss() }
+    }
+}
+
+private class MaxHeightScrollView(
+    context: Context,
+    private val maxHeightPx: Int
+) : ScrollView(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val capped = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            MeasureSpec.makeMeasureSpec(
+                MeasureSpec.getSize(heightMeasureSpec).coerceAtMost(maxHeightPx),
+                MeasureSpec.EXACTLY
+            )
+        } else {
+            MeasureSpec.makeMeasureSpec(maxHeightPx, MeasureSpec.AT_MOST)
+        }
+        super.onMeasure(widthMeasureSpec, capped)
+    }
+}
+
 internal fun showThemedDialog(
     context: Context,
     palette: AppPalette,
@@ -771,6 +821,8 @@ internal fun showThemedDialog(
 ): ThemedDialogHandle {
     val dialog = Dialog(context).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
     var posBtn: LinearLayout? = null
+    val hostActivity = context as? Activity
+    val maxBodyH = (context.resources.displayMetrics.heightPixels * 0.62f).roundToInt().coerceAtLeast(context.dp(220))
 
     val card = context.vBox {
         background = roundedDrawable(context, palette.surfaceHigh, 22f, withAlpha(palette.outline, 0.55f), 1f)
@@ -780,7 +832,9 @@ internal fun showThemedDialog(
             text(subtitle, sp = 12f, color = palette.onSurfaceVariant, lp = context.llp(top = 2))
         }
         if (scrollable) {
-            add(ScrollView(context), context.llp(MATCH, 0, 1f, top = 12, bottom = 12)) { addView(bodyView) }
+            add(MaxHeightScrollView(context, maxBodyH), context.llp(MATCH, WRAP, top = 12, bottom = 12)) {
+                addView(bodyView)
+            }
         } else {
             box(context.llp(top = 12, bottom = 12)) { addView(bodyView) }
         }
@@ -807,14 +861,20 @@ internal fun showThemedDialog(
     }
 
     dialog.setContentView(card)
-    if (onDismiss != null) dialog.setOnDismissListener { onDismiss() }
-    dialog.show()
-    val maxW = (context.resources.displayMetrics.widthPixels * 0.92f).roundToInt()
-    val maxH = (context.resources.displayMetrics.heightPixels * 0.84f).roundToInt()
-    dialog.window?.apply {
-        setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        setLayout(maxW, WRAP)
-        if (scrollable) decorView.post { if (decorView.height > maxH) setLayout(maxW, maxH) }
+    dialog.setOnDismissListener {
+        hostActivity?.let { activeDialogsByActivity[it]?.remove(dialog) }
+        onDismiss?.invoke()
+    }
+    if (hostActivity == null || (!hostActivity.isFinishing && !hostActivity.isDestroyed)) {
+        hostActivity?.let { act ->
+            activeDialogsByActivity.getOrPut(act) { Collections.newSetFromMap(WeakHashMap()) }.add(dialog)
+        }
+        dialog.show()
+        val maxW = (context.resources.displayMetrics.widthPixels * 0.92f).roundToInt()
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(maxW, WRAP)
+        }
     }
     return ThemedDialogHandle(dialog, posBtn)
 }

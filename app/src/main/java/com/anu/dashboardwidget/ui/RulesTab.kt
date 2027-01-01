@@ -32,6 +32,8 @@ internal class RulesTabController(
 ) {
     private var installedApps: List<InstalledAppEntry> = emptyList()
     private var activeNotifications: List<ActiveNotificationItem> = emptyList()
+    private var renderedRules: List<NotificationRule>? = null
+    private var renderedRulesEnabled: Boolean? = null
 
     private lateinit var emptyBox: LinearLayout
     private lateinit var listScroll: ScrollView
@@ -77,6 +79,8 @@ internal class RulesTabController(
 
     fun bind(rules: List<NotificationRule>, rulesEnabled: Boolean, apps: List<InstalledAppEntry>, activeNotifs: List<ActiveNotificationItem>) {
         installedApps = apps; activeNotifications = activeNotifs
+        if (renderedRules == rules && renderedRulesEnabled == rulesEnabled) return
+        renderedRules = rules; renderedRulesEnabled = rulesEnabled
         val hasRules = rules.isNotEmpty()
         emptyBox.visible = !hasRules; listScroll.visible = hasRules; fab.visible = hasRules
         if (!hasRules) return
