@@ -647,12 +647,120 @@ data class DashboardSettings(
     }
 }
 
+@Serializable
+enum class WidgetPackageFilterMode(val label: String) {
+    ALL("All apps"),
+    INCLUDE_ONLY("Include only"),
+    EXCLUDE("Exclude apps")
+}
+
+@Immutable
+@Serializable
+data class WidgetProfile(
+    val showWeatherSection: Boolean? = null,
+    val showCalendarSection: Boolean? = null,
+    val showNotificationsSection: Boolean? = null,
+    val showBottomBar: Boolean? = null,
+    val pinWeatherCalendarToTop: Boolean? = null,
+    val themeMode: WidgetThemeMode? = null,
+    val maxVisibleNotifications: Int? = null,
+    val packageFilterMode: WidgetPackageFilterMode = WidgetPackageFilterMode.ALL,
+    val packageFilter: List<String> = emptyList(),
+    val packageFilterLabels: Map<String, String> = emptyMap()
+) {
+    val effectivePackages: Set<String>
+        get() = packageFilter.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toCollection(LinkedHashSet())
+
+    val overrideCount: Int
+        get() = (if (showWeatherSection != null) 1 else 0) +
+            (if (showCalendarSection != null) 1 else 0) +
+            (if (showNotificationsSection != null) 1 else 0) +
+            (if (showBottomBar != null) 1 else 0) +
+            (if (pinWeatherCalendarToTop != null) 1 else 0) +
+            (if (themeMode != null) 1 else 0) +
+            (if (maxVisibleNotifications != null) 1 else 0) +
+            (if (packageFilterMode != WidgetPackageFilterMode.ALL) 1 else 0)
+
+    val isCustomized: Boolean
+        get() = overrideCount > 0 || effectivePackages.isNotEmpty()
+
+    fun sanitized(): WidgetProfile {
+        val cleanPkgs = packageFilter
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(200)
+            .toList()
+        val cleanSet = cleanPkgs.toHashSet()
+        val cleanLabels = packageFilterLabels
+            .filterKeys { it in cleanSet }
+            .mapValues { it.value.trim() }
+            .filterValues { it.isNotEmpty() }
+        return copy(
+            maxVisibleNotifications = maxVisibleNotifications?.coerceIn(
+                DashboardDefaults.MIN_NOTIF_COUNT,
+                DashboardDefaults.MAX_NOTIF_COUNT
+            ),
+            packageFilter = cleanPkgs,
+            packageFilterLabels = cleanLabels
+        )
+    }
+
+    fun resolveSettings(base: DashboardSettings): DashboardSettings = base.copy(
+        showWeatherSection = showWeatherSection ?: base.showWeatherSection,
+        showCalendarSection = showCalendarSection ?: base.showCalendarSection,
+        showNotificationsSection = showNotificationsSection ?: base.showNotificationsSection,
+        showBottomBar = showBottomBar ?: base.showBottomBar,
+        pinWeatherCalendarToTop = pinWeatherCalendarToTop ?: base.pinWeatherCalendarToTop,
+        themeMode = themeMode ?: base.themeMode,
+        maxVisibleNotifications = maxVisibleNotifications ?: base.maxVisibleNotifications
+    ).sanitized()
+}
+
 @Immutable
 @Serializable
 data class DashboardPersistedState(
     val settings: DashboardSettings = DashboardSettings(),
-    val notificationRules: List<NotificationRule> = emptyList()
-)
+    val notificationRules: List<NotificationRule> = emptyList(),
+    val widgetProfiles: Map<String, WidgetProfile> = emptyMap()
+) {
+    fun profileFor(appWidgetId: Int): WidgetProfile =
+        if (appWidgetId <= 0) WidgetProfile()
+        else widgetProfiles[appWidgetId.toString()] ?: WidgetProfile()
+
+    fun effectiveSettings(appWidgetId: Int): DashboardSettings =
+        profileFor(appWidgetId).resolveSettings(settings)
+
+    fun anyWidgetShowsWeather(activeWidgetIds: IntArray): Boolean =
+        if (activeWidgetIds.isEmpty()) settings.showWeatherSection
+        else activeWidgetIds.any { effectiveSettings(it).showWeatherSection }
+
+    fun anyWidgetShowsCalendar(activeWidgetIds: IntArray): Boolean =
+        if (activeWidgetIds.isEmpty()) settings.showCalendarSection
+        else activeWidgetIds.any { effectiveSettings(it).showCalendarSection }
+
+    fun anyWidgetShowsNotifications(activeWidgetIds: IntArray): Boolean =
+        if (activeWidgetIds.isEmpty()) settings.showNotificationsSection
+        else activeWidgetIds.any { effectiveSettings(it).showNotificationsSection }
+
+    fun explicitlyIncludedPackages(activeWidgetIds: IntArray): Set<String> {
+        if (activeWidgetIds.isEmpty() || widgetProfiles.isEmpty()) return emptySet()
+        val out = LinkedHashSet<String>()
+        for (id in activeWidgetIds) {
+            val profile = profileFor(id)
+            if (profile.packageFilterMode == WidgetPackageFilterMode.INCLUDE_ONLY &&
+                profile.resolveSettings(settings).showNotificationsSection
+            ) {
+                out.addAll(profile.effectivePackages)
+            }
+        }
+        return out
+    }
+}
 
 @Immutable
 @Serializable

@@ -54,8 +54,7 @@ class DashboardWidgetApp : Application() {
         }
 
         if (!nightChanged && !localeChanged) return
-        val settings = SettingsStore.ensureLoaded(this).settings
-        val shouldRedraw = localeChanged || settings.themeMode == WidgetThemeMode.SYSTEM
+        val shouldRedraw = localeChanged || DashboardWidgetUpdater.anyWidgetUsesSystemTheme(this)
         if (shouldRedraw && DashboardWidgetUpdater.hasActiveWidgets(this)) {
             DashboardWidgetUpdater.updateAllWidgets(this, notifyListDataChanged = true)
         }

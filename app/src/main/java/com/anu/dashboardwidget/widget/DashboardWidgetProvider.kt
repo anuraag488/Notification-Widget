@@ -37,6 +37,11 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(context, forceWeather = false)
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        DashboardWidgetUpdater.onWidgetsDeleted(context, appWidgetIds)
+    }
+
     override fun onDisabled(context: Context) {
         DashboardWidgetUpdater.onWidgetPresenceChanged(context, hasWidgets = false)
         DashboardWidgetUpdater.cancelPeriodicRefresh(context)
@@ -388,7 +393,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int
         ) {
             val persisted = SettingsStore.ensureLoaded(context)
-            val settings = persisted.settings
+            val settings = persisted.effectiveSettings(appWidgetId)
             DashboardSnapshotStore.ensureLoaded(context)
 
             val views = RemoteViews(context.packageName, R.layout.widget_dashboard)
@@ -486,7 +491,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 views.setRemoteAdapter(
                     R.id.widget_notifications_list,
-                    WidgetRowBuilder.buildCollectionItems(context, isLight)
+                    WidgetRowBuilder.buildCollectionItems(context, isLight, appWidgetId)
                 )
             } else {
                 val svcIntent = Intent(context, DashboardWidgetService::class.java).apply {
@@ -534,7 +539,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 val bbTextSp = settings.bottomBarTextSp.toFloat()
 
                 val batch = if (showCount || showClearAll) {
-                    NotificationHub.widgetNotificationBatch(context)
+                    NotificationHub.widgetNotificationBatch(context, appWidgetId)
                 } else {
                     NotificationHub.WidgetNotificationBatch(emptyList(), 0, 0, false)
                 }

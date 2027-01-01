@@ -1,5 +1,6 @@
 package com.anu.dashboardwidget.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -33,8 +34,13 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 class DashboardWidgetService : RemoteViewsService() {
-    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
-        DashboardUnifiedListFactory(applicationContext)
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
+        val appWidgetId = intent.getIntExtra(
+            AppWidgetManager.EXTRA_APPWIDGET_ID,
+            AppWidgetManager.INVALID_APPWIDGET_ID
+        )
+        return DashboardUnifiedListFactory(applicationContext, appWidgetId)
+    }
 }
 
 private fun stablePositiveHash64(input: String): Long {
@@ -106,8 +112,11 @@ internal object WidgetRowBuilder {
     private const val MAX_COLLECTION_BITMAP_BYTES = 850_000
     private const val COLLAPSED_CHAT_MESSAGE_LIMIT = 3
 
-    fun loadSnapshot(context: Context): WidgetListSnapshot {
-        val settings = SettingsStore.ensureLoaded(context).settings
+    fun loadSnapshot(
+        context: Context,
+        appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    ): WidgetListSnapshot {
+        val settings = SettingsStore.effectiveSettings(context, appWidgetId)
         DashboardSnapshotStore.ensureLoaded(context)
 
         val weatherState = DashboardSnapshotStore.weatherState.value
@@ -118,7 +127,7 @@ internal object WidgetRowBuilder {
         val is24h = DateFormat.is24HourFormat(context)
 
         val batch = if (settings.showNotificationsSection) {
-            NotificationHub.widgetNotificationBatch(context)
+            NotificationHub.widgetNotificationBatch(context, appWidgetId)
         } else {
             NotificationHub.WidgetNotificationBatch(emptyList(), 0, 0, false)
         }
@@ -198,8 +207,12 @@ internal object WidgetRowBuilder {
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    fun buildCollectionItems(context: Context, isLight: Boolean): RemoteViews.RemoteCollectionItems {
-        val snap = loadSnapshot(context)
+    fun buildCollectionItems(
+        context: Context,
+        isLight: Boolean,
+        appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    ): RemoteViews.RemoteCollectionItems {
+        val snap = loadSnapshot(context, appWidgetId)
         val budget = CollectionBitmapBudget(MAX_COLLECTION_BITMAP_BYTES)
         val builder = RemoteViews.RemoteCollectionItems.Builder()
             .setHasStableIds(true)
@@ -1250,21 +1263,22 @@ internal object WidgetRowBuilder {
 }
 
 private class DashboardUnifiedListFactory(
-    private val context: Context
+    private val context: Context,
+    private val appWidgetId: Int
 ) : RemoteViewsService.RemoteViewsFactory {
 
     @Volatile
     private var snap: WidgetListSnapshot? = null
 
     private fun ensureSnap(): WidgetListSnapshot =
-        snap ?: WidgetRowBuilder.loadSnapshot(context).also { snap = it }
+        snap ?: WidgetRowBuilder.loadSnapshot(context, appWidgetId).also { snap = it }
 
     override fun onCreate() {
         // Loaded lazily on first onDataSetChanged / getCount call
     }
 
     override fun onDataSetChanged() {
-        snap = WidgetRowBuilder.loadSnapshot(context)
+        snap = WidgetRowBuilder.loadSnapshot(context, appWidgetId)
     }
 
     override fun onDestroy() {

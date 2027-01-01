@@ -7,9 +7,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -17,19 +26,35 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.dashboardwidget.data.SettingsStore
+import com.anu.dashboardwidget.model.InstalledAppEntry
+import com.anu.dashboardwidget.model.WidgetProfile
+import com.anu.dashboardwidget.service.NotificationHub
 import com.anu.dashboardwidget.ui.DashboardAppTheme
+import com.anu.dashboardwidget.ui.WidgetProfileConfigScreen
 import com.anu.dashboardwidget.ui.WidgetSettingsTabContent
 import com.anu.dashboardwidget.widget.DashboardWidgetProvider
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class WidgetConfigActivity : ComponentActivity() {
 
     private var appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+    private var draftProfileState = mutableStateOf(WidgetProfile())
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,18 +73,34 @@ class WidgetConfigActivity : ComponentActivity() {
             return
         }
 
+        draftProfileState.value = SettingsStore.profileFor(this, appWidgetId)
+
         setContent {
             val persisted by SettingsStore.stateFlow.collectAsStateWithLifecycle()
             val settings = persisted.settings
+            val activeNotifications by NotificationHub.notifications.collectAsStateWithLifecycle()
+            var draftProfile by draftProfileState
+            var selectedTab by remember { mutableIntStateOf(0) }
+            var installedApps by remember { mutableStateOf<List<InstalledAppEntry>>(emptyList()) }
+            var installedAppsLoaded by remember { mutableStateOf(false) }
 
-            DashboardAppTheme(themeMode = settings.themeMode, accent = settings.accentOption) {
+            LaunchedEffect(Unit) {
+                installedApps = withContext(Dispatchers.IO) {
+                    MainActivity.loadInstalledAppsCached(applicationContext)
+                }
+                installedAppsLoaded = true
+            }
+
+            val previewThemeMode = draftProfile.themeMode ?: settings.themeMode
+            DashboardAppTheme(themeMode = previewThemeMode, accent = settings.accentOption) {
+                val cs = MaterialTheme.colorScheme
                 Scaffold(
                     topBar = {
                         TopAppBar(
                             title = { Text("Configure Widget") },
                             colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.background,
-                                scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                containerColor = cs.background,
+                                scrolledContainerColor = cs.surfaceContainerLow
                             ),
                             actions = {
                                 Button(
@@ -72,13 +113,66 @@ class WidgetConfigActivity : ComponentActivity() {
                         )
                     }
                 ) { padding ->
-                    Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-                        WidgetSettingsTabContent(
-                            settings = settings,
-                            onUpdateSettings = { block ->
-                                SettingsStore.updateAndNotify(applicationContext, transform = block)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(cs.surfaceContainerHigh)
+                                .border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf("This Widget", "Global Style").forEachIndexed { idx, label ->
+                                val sel = selectedTab == idx
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (sel) cs.primary else Color.Transparent)
+                                        .clickable { selectedTab = idx },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (sel) cs.onPrimary else cs.onSurfaceVariant
+                                    )
+                                }
                             }
-                        )
+                        }
+
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            if (selectedTab == 0) {
+                                WidgetProfileConfigScreen(
+                                    appWidgetId = appWidgetId,
+                                    globalSettings = settings,
+                                    profile = draftProfile,
+                                    installedApps = installedApps,
+                                    installedAppsLoaded = installedAppsLoaded,
+                                    activeNotifications = activeNotifications,
+                                    onChangeProfile = { draftProfile = it }
+                                )
+                            } else {
+                                WidgetSettingsTabContent(
+                                    settings = settings,
+                                    onUpdateSettings = { block ->
+                                        val appCtx = applicationContext
+                                        val prev = SettingsStore.ensureLoaded(appCtx).settings
+                                        SettingsStore.updateSettings(appCtx, block)
+                                        val next = SettingsStore.stateFlow.value.settings
+                                        DashboardWidgetUpdater.onSettingsUpdated(appCtx, prev, next)
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -87,7 +181,13 @@ class WidgetConfigActivity : ComponentActivity() {
 
     private fun confirmAndFinish() {
         val appCtx = applicationContext
+        val committedDraft = draftProfileState.value
+        val (prevProfile, nextProfile) = SettingsStore.updateWidgetProfile(appCtx, appWidgetId) {
+            committedDraft
+        }
         DashboardWidgetUpdater.onWidgetPresenceChanged(appCtx, hasWidgets = true)
+        DashboardWidgetUpdater.onWidgetProfileUpdated(appCtx, appWidgetId, prevProfile, nextProfile)
+
         val mgr = AppWidgetManager.getInstance(appCtx)
         val existingIds = DashboardWidgetUpdater.getWidgetIds(appCtx)
         val allIds = (existingIds.toList() + appWidgetId).distinct().toIntArray()

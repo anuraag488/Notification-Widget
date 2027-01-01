@@ -5,6 +5,7 @@ import android.net.Uri
 import com.anu.dashboardwidget.model.DashboardPersistedState
 import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.NotificationRule
+import com.anu.dashboardwidget.model.WidgetProfile
 import com.anu.dashboardwidget.service.NotificationHub
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import kotlinx.coroutines.CancellationException
@@ -24,7 +25,8 @@ data class DashboardBackupPayload(
     val version: Int = 1,
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val settings: DashboardSettings = DashboardSettings(),
-    val notificationRules: List<NotificationRule> = emptyList()
+    val notificationRules: List<NotificationRule> = emptyList(),
+    val widgetProfiles: Map<String, WidgetProfile> = emptyMap()
 )
 
 data class BackupSummary(
@@ -55,7 +57,8 @@ object BackupManager {
                 version = 1,
                 exportedAtMillis = System.currentTimeMillis(),
                 settings = persisted.settings.sanitized(),
-                notificationRules = persisted.notificationRules
+                notificationRules = persisted.notificationRules,
+                widgetProfiles = persisted.widgetProfiles
             )
             val bytes = backupJson.encodeToString(payload).toByteArray(Charsets.UTF_8)
             val out = appCtx.contentResolver.openOutputStream(uri, "wt")
@@ -95,7 +98,8 @@ object BackupManager {
 
             val restoredState = DashboardPersistedState(
                 settings = payload.settings.sanitized(),
-                notificationRules = payload.notificationRules
+                notificationRules = payload.notificationRules,
+                widgetProfiles = payload.widgetProfiles
             )
             SettingsStore.replaceAll(appCtx, restoredState)
 

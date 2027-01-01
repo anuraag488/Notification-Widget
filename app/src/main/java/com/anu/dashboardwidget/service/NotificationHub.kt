@@ -1,6 +1,7 @@
 package com.anu.dashboardwidget.service
 
 import android.app.RemoteInput
+import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -17,6 +18,7 @@ import com.anu.dashboardwidget.data.SettingsStore
 import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.NotificationActionItem
 import com.anu.dashboardwidget.model.NotificationRule
+import com.anu.dashboardwidget.model.WidgetPackageFilterMode
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -128,21 +130,22 @@ object NotificationHub {
     )
 
     private data class CachedBatchKey(
+        val appWidgetId: Int,
         val rawIdentity: List<ActiveNotificationItem>,
         val hideOngoing: Boolean,
         val maxVisible: Int,
         val rules: List<NotificationRule>,
-        val minuteBucket: Long
+        val minuteBucket: Long,
+        val filterMode: WidgetPackageFilterMode,
+        val filterPackages: List<String>
     )
 
     private val batchLock = Any()
-    private var cachedBatchKey: CachedBatchKey? = null
-    private var cachedBatchValue: WidgetNotificationBatch? = null
+    private val cachedBatches = HashMap<Int, Pair<CachedBatchKey, WidgetNotificationBatch>>()
 
     internal fun clearBatchCache() {
         synchronized(batchLock) {
-            cachedBatchKey = null
-            cachedBatchValue = null
+            cachedBatches.clear()
         }
     }
 
@@ -168,9 +171,13 @@ object NotificationHub {
     internal fun onScreenTurnedOn(): Boolean =
         activeService?.onScreenTurnedOn() == true
 
-    fun widgetNotificationBatch(context: Context): WidgetNotificationBatch {
+    fun widgetNotificationBatch(
+        context: Context,
+        appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    ): WidgetNotificationBatch {
         val persisted = SettingsStore.ensureLoaded(context)
-        val settings = persisted.settings
+        val profile = persisted.profileFor(appWidgetId)
+        val settings = profile.resolveSettings(persisted.settings)
         val rules = if (settings.notificationRulesEnabled) persisted.notificationRules else emptyList()
         val raw = _notifications.value
         val nowMs = System.currentTimeMillis()
@@ -178,17 +185,18 @@ object NotificationHub {
         val minuteBucket = if (hasTimedRule) nowMs / 60_000L else 0L
 
         synchronized(batchLock) {
-            val prevKey = cachedBatchKey
-            val prevVal = cachedBatchValue
+            val cached = cachedBatches[appWidgetId]
+            val prevKey = cached?.first
             if (prevKey != null &&
-                prevVal != null &&
                 prevKey.rawIdentity === raw &&
                 prevKey.hideOngoing == settings.hideOngoingNotifications &&
                 prevKey.maxVisible == settings.maxVisibleNotifications &&
                 prevKey.rules == rules &&
-                prevKey.minuteBucket == minuteBucket
+                prevKey.minuteBucket == minuteBucket &&
+                prevKey.filterMode == profile.packageFilterMode &&
+                prevKey.filterPackages == profile.packageFilter
             ) {
-                return prevVal
+                return cached.second
             }
         }
 
@@ -225,7 +233,15 @@ object NotificationHub {
                 }
             }
             .filter { notif ->
-                if (notif.isRuleHiddenFromWidget) {
+                val filterPkgs = profile.effectivePackages
+                val allowedByProfile = when (profile.packageFilterMode) {
+                    WidgetPackageFilterMode.ALL -> !notif.isRuleHiddenFromWidget
+                    // INCLUDE_ONLY explicitly overrides global hideFromWidget rules for included packages.
+                    WidgetPackageFilterMode.INCLUDE_ONLY -> notif.packageName in filterPkgs
+                    // EXCLUDE always hides excluded packages on this widget even if globally force-included.
+                    WidgetPackageFilterMode.EXCLUDE -> notif.packageName !in filterPkgs && !notif.isRuleHiddenFromWidget
+                }
+                if (!allowedByProfile) {
                     false
                 } else if (!settings.hideOngoingNotifications) {
                     true
@@ -248,14 +264,19 @@ object NotificationHub {
             hasClearable = allMatching.any { it.isClearable && !it.isOngoing && !it.isMedia }
         )
         synchronized(batchLock) {
-            cachedBatchKey = CachedBatchKey(
+            if (cachedBatches.size >= 32 && !cachedBatches.containsKey(appWidgetId)) {
+                cachedBatches.clear()
+            }
+            cachedBatches[appWidgetId] = CachedBatchKey(
+                appWidgetId = appWidgetId,
                 rawIdentity = raw,
                 hideOngoing = settings.hideOngoingNotifications,
                 maxVisible = settings.maxVisibleNotifications,
                 rules = rules,
-                minuteBucket = minuteBucket
-            )
-            cachedBatchValue = computed
+                minuteBucket = minuteBucket,
+                filterMode = profile.packageFilterMode,
+                filterPackages = profile.packageFilter
+            ) to computed
         }
         return computed
     }

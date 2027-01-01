@@ -8,6 +8,7 @@ import com.anu.dashboardwidget.core.CoalescingDiskWriter
 import com.anu.dashboardwidget.model.DashboardPersistedState
 import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.NotificationRule
+import com.anu.dashboardwidget.model.WidgetProfile
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,7 +58,8 @@ object SettingsStore {
                 val decoded = AppJson.decodeFromString<DashboardPersistedState>(raw)
                 decoded.copy(
                     settings = decoded.settings.sanitized(),
-                    notificationRules = decoded.notificationRules.take(200)
+                    notificationRules = decoded.notificationRules.take(200),
+                    widgetProfiles = sanitizeProfiles(decoded.widgetProfiles)
                 )
             } ?: DashboardPersistedState()
             _state.value = parsed
@@ -150,12 +152,86 @@ object SettingsStore {
                     )
                 }
                 .distinctBy { it.id }
-                .take(200)
+                .take(200),
+            widgetProfiles = sanitizeProfiles(state.widgetProfiles)
         )
         synchronized(lock) {
             loaded = true
             _state.value = clean
             writer.enqueue(appCtx to clean, debounceMs = 0L)
         }
+    }
+
+    fun profileFor(context: Context, appWidgetId: Int): WidgetProfile =
+        ensureLoaded(context).profileFor(appWidgetId)
+
+    fun effectiveSettings(context: Context, appWidgetId: Int): DashboardSettings =
+        ensureLoaded(context).effectiveSettings(appWidgetId)
+
+    fun updateWidgetProfile(
+        context: Context,
+        appWidgetId: Int,
+        transform: WidgetProfile.() -> WidgetProfile
+    ): Pair<WidgetProfile, WidgetProfile> {
+        if (appWidgetId <= 0) return WidgetProfile() to WidgetProfile()
+        val appCtx = context.applicationContext
+        ensureLoaded(appCtx)
+        synchronized(lock) {
+            val key = appWidgetId.toString()
+            val prev = _state.value.widgetProfiles[key] ?: WidgetProfile()
+            val next = prev.transform().sanitized()
+            val updatedMap = LinkedHashMap(_state.value.widgetProfiles)
+            if (next.isCustomized) {
+                updatedMap[key] = next
+            } else {
+                updatedMap.remove(key)
+            }
+            val updated = _state.value.copy(widgetProfiles = updatedMap)
+            _state.value = updated
+            writer.enqueue(appCtx to updated, debounceMs = 100L)
+            return prev to next
+        }
+    }
+
+    fun resetWidgetProfile(context: Context, appWidgetId: Int): WidgetProfile {
+        val (prev, _) = updateWidgetProfile(context, appWidgetId) { WidgetProfile() }
+        return prev
+    }
+
+    fun removeWidgetProfiles(context: Context, appWidgetIds: IntArray): Boolean {
+        if (appWidgetIds.isEmpty()) return false
+        val appCtx = context.applicationContext
+        ensureLoaded(appCtx)
+        synchronized(lock) {
+            val current = _state.value.widgetProfiles
+            if (current.isEmpty()) return false
+            val updatedMap = LinkedHashMap(current)
+            var removedAny = false
+            for (id in appWidgetIds) {
+                if (updatedMap.remove(id.toString()) != null) {
+                    removedAny = true
+                }
+            }
+            if (!removedAny) return false
+            val updated = _state.value.copy(widgetProfiles = updatedMap)
+            _state.value = updated
+            writer.enqueue(appCtx to updated, debounceMs = 0L)
+            return true
+        }
+    }
+
+    private fun sanitizeProfiles(raw: Map<String, WidgetProfile>): Map<String, WidgetProfile> {
+        if (raw.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<String, WidgetProfile>()
+        for ((k, v) in raw) {
+            val id = k.trim().toIntOrNull() ?: continue
+            if (id <= 0) continue
+            val clean = v.sanitized()
+            if (clean.isCustomized) {
+                out[id.toString()] = clean
+            }
+            if (out.size >= 64) break
+        }
+        return out
     }
 }
