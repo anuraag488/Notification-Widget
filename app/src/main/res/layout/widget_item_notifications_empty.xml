@@ -6,6 +6,6 @@
     android:gravity="center"
     android:paddingVertical="16dp"
     android:text="All caught up"
-    android:textColor="#FFFFFFFF"
+    android:textColor="#FFFF0000"
     android:fontFamily="sans-serif"
     android:textSize="14sp" />

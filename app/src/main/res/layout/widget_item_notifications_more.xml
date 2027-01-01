@@ -6,6 +6,6 @@
     android:gravity="center"
     android:paddingVertical="8dp"
     android:text="More notifications"
-    android:textColor="#FFFFFFFF"
+    android:textColor="#FFFF0000"
     android:fontFamily="sans-serif"
     android:textSize="13sp"/>

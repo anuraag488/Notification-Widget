@@ -164,7 +164,6 @@ class MainActivity : ComponentActivity() {
             val hasCalendarPerm = remember(permissionTick) { CalendarRepository.hasCalendarPermission(this) }
             val hasLocationPerm = remember(permissionTick) { WeatherRepository.hasLocationPermission(this) }
             val widgetIds = remember(permissionTick) { DashboardWidgetUpdater.getWidgetIds(this).sorted() }
-            val widgetCount = widgetIds.size
 
             DashboardAppTheme(themeMode = settings.themeMode, accent = settings.accentOption) {
                 Scaffold(
@@ -220,7 +219,6 @@ class MainActivity : ComponentActivity() {
                                 hasNotificationAccess = hasNotifAccess,
                                 hasCalendarPermission = hasCalendarPerm,
                                 hasLocationPermission = hasLocationPerm,
-                                widgetCount = widgetCount,
                                 widgetIds = widgetIds,
                                 widgetProfiles = persisted.widgetProfiles,
                                 onConfigureWidget = { widgetId ->
@@ -302,11 +300,11 @@ class MainActivity : ComponentActivity() {
         debounceWidgetRedraw: Boolean,
         block: DashboardSettings.() -> DashboardSettings
     ) {
-        val appCtx = applicationContext
-        val prev = SettingsStore.ensureLoaded(appCtx).settings
-        SettingsStore.updateSettings(appCtx, block)
-        val next = SettingsStore.stateFlow.value.settings
-        DashboardWidgetUpdater.onSettingsUpdated(appCtx, prev, next, debounceWidgetRedraw = debounceWidgetRedraw)
+        SettingsStore.updateAndNotify(
+            context = applicationContext,
+            debounceWidgetRedraw = debounceWidgetRedraw,
+            transform = block
+        )
     }
 
     private fun requestPinWidget() {

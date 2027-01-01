@@ -45,9 +45,9 @@ internal enum class ColorTarget(
     NOTIF_BODY("Body & Messages Color", "Message & content text", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifBodyColorArgb }, { copy(notifBodyColorArgb = it) }),
     NOTIF_META("App Name & Time Color", "Card header metadata", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifMetaColorArgb }, { copy(notifMetaColorArgb = it) }),
     NOTIF_ACTION_TEXT("Actions & Media Color", "Reply chips & media icons", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.notifActionTextColorArgb }, { copy(notifActionTextColorArgb = it) }),
-    MORE_NOTIFS("\"N more\" Color", "Overflow counter row", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.moreNotifsColorArgb }, { copy(moreNotifsColorArgb = it) }),
-    EMPTY_NOTIFS("\"No Notifications\" Color", "Empty state message", false, 0xFFFFFFFF.toInt(), 0xFF000000.toInt(), null, { it.emptyNotifsColorArgb }, { copy(emptyNotifsColorArgb = it) }),
-    BOTTOM_BAR_ICONS("Bottom Bar Icons Color", "History, refresh & settings", false, 0xFFB8C4D8.toInt(), 0xFF475569.toInt(), null, { it.bottomBarColorArgb }, { copy(bottomBarColorArgb = it) });
+    MORE_NOTIFS("\"N more\" Color", "Overflow counter row", false, Def.DEFAULT_EMPTY_MORE_NOTIFS_COLOR_ARGB, Def.DEFAULT_EMPTY_MORE_NOTIFS_COLOR_ARGB, null, { it.moreNotifsColorArgb }, { copy(moreNotifsColorArgb = it) }),
+    EMPTY_NOTIFS("\"No Notifications\" Color", "Empty state message", false, Def.DEFAULT_EMPTY_MORE_NOTIFS_COLOR_ARGB, Def.DEFAULT_EMPTY_MORE_NOTIFS_COLOR_ARGB, null, { it.emptyNotifsColorArgb }, { copy(emptyNotifsColorArgb = it) }),
+    BOTTOM_BAR_ICONS("Bottom Bar Icons Color", "Rules, history, refresh & settings", false, 0xFFB8C4D8.toInt(), 0xFF475569.toInt(), null, { it.bottomBarColorArgb }, { copy(bottomBarColorArgb = it) });
 
     fun read(s: DashboardSettings, light: Boolean): Int? = get(s.activeColors(light))
     fun fallback(s: DashboardSettings, light: Boolean): Int =

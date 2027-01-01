@@ -202,7 +202,9 @@ internal object DashboardWidgetPreviewBuilder {
             rv.setInt(R.id.preview_bb_border, "setImageAlpha", 0x33)
 
             WidgetThemeColor.setTextColor(rv, R.id.preview_bb_count, mode, isLight, lRed, dRed)
+            WidgetScaleHelper.setTextSp(rv, R.id.preview_bb_count, settings.bottomBarTextSp.toFloat())
             setIconTint(rv, R.id.preview_bb_clear, mode, isLight, lRed, dRed)
+            setIconTint(rv, R.id.preview_bb_rules, mode, isLight, lBar, dBar)
             setIconTint(rv, R.id.preview_bb_history, mode, isLight, lBar, dBar)
             setIconTint(rv, R.id.preview_bb_settings, mode, isLight, lBar, dBar)
         }

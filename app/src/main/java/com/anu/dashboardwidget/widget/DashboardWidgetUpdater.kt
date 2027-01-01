@@ -38,6 +38,7 @@ object DashboardWidgetUpdater {
     internal const val WEATHER_RETRY_JOB_ID = 4204
     internal const val RULE_WINDOW_JOB_ID = 4205
     private const val DEBOUNCE_MS = 140L
+    private const val PREVIEW_DEBOUNCE_MS = 1_000L
     private const val MIN_BOUNDARY_DELAY_MS = 5_000L
     private const val WEATHER_RETRY_MIN_DELAY_MS = 15_000L
 
@@ -72,6 +73,19 @@ object DashboardWidgetUpdater {
         widgetUpdateQueue.execute {
             updateAllWidgetsImmediate(ctx, notifyListDataChanged = true)
         }
+    }
+
+    private val debouncedPreviewRefresh = Runnable {
+        val ctx = appCtxForDebounce ?: return@Runnable
+        widgetUpdateQueue.execute {
+            DashboardWidgetPreviewBuilder.updateDynamicPreview(ctx)
+        }
+    }
+
+    private fun scheduleDynamicPreviewUpdate(appCtx: Context) {
+        appCtxForDebounce = appCtx
+        SharedMainHandler.removeCallbacks(debouncedPreviewRefresh)
+        SharedMainHandler.postDelayed(debouncedPreviewRefresh, PREVIEW_DEBOUNCE_MS)
     }
 
     fun getWidgetIds(context: Context): IntArray {
@@ -371,15 +385,29 @@ object DashboardWidgetUpdater {
             )
         }
 
-        widgetUpdateQueue.execute {
-            DashboardWidgetPreviewBuilder.updateDynamicPreview(appCtx)
-        }
+        scheduleDynamicPreviewUpdate(appCtx)
 
         if (!hasWidgets) return
         if (debounceWidgetRedraw) {
             requestNotificationsRefresh(appCtx)
         } else {
             updateAllWidgets(appCtx, notifyListDataChanged = true)
+        }
+    }
+
+    fun updateWidgetsAsync(context: Context, appWidgetIds: IntArray, notifyListDataChanged: Boolean = true) {
+        if (appWidgetIds.isEmpty()) return
+        val appCtx = context.applicationContext
+        val idsCopy = appWidgetIds.distinct().toIntArray()
+        widgetUpdateQueue.execute {
+            val mgr = AppWidgetManager.getInstance(appCtx)
+            idsCopy.forEach { id ->
+                DashboardWidgetProvider.updateSingleWidget(appCtx, mgr, id)
+            }
+            if (notifyListDataChanged && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                @Suppress("DEPRECATION")
+                mgr.notifyAppWidgetViewDataChanged(idsCopy, R.id.widget_notifications_list)
+            }
         }
     }
 
@@ -783,6 +811,7 @@ object DashboardWidgetUpdater {
     fun cancelPeriodicRefresh(context: Context) {
         ScreenStateMonitor.unregister(context)
         SharedMainHandler.removeCallbacks(debouncedNotifRefresh)
+        SharedMainHandler.removeCallbacks(debouncedPreviewRefresh)
         appCtxForDebounce = null
         clearDeferredFlags()
         cancelWeatherJobs(context)

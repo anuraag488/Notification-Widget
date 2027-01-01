@@ -4,7 +4,6 @@ import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -52,7 +51,6 @@ import com.anu.dashboardwidget.service.NotificationHub
 import com.anu.dashboardwidget.ui.DashboardAppTheme
 import com.anu.dashboardwidget.ui.WidgetProfileConfigScreen
 import com.anu.dashboardwidget.ui.WidgetSettingsTabContent
-import com.anu.dashboardwidget.widget.DashboardWidgetProvider
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -179,11 +177,7 @@ class WidgetConfigActivity : ComponentActivity() {
                                 WidgetSettingsTabContent(
                                     settings = settings,
                                     onUpdateSettings = { block ->
-                                        val appCtx = applicationContext
-                                        val prev = SettingsStore.ensureLoaded(appCtx).settings
-                                        SettingsStore.updateSettings(appCtx, block)
-                                        val next = SettingsStore.stateFlow.value.settings
-                                        DashboardWidgetUpdater.onSettingsUpdated(appCtx, prev, next)
+                                        SettingsStore.updateAndNotify(applicationContext, transform = block)
                                     }
                                 )
                             }
@@ -203,15 +197,10 @@ class WidgetConfigActivity : ComponentActivity() {
         DashboardWidgetUpdater.onWidgetPresenceChanged(appCtx, hasWidgets = true)
         DashboardWidgetUpdater.onWidgetProfileUpdated(appCtx, appWidgetId, prevProfile, nextProfile)
 
-        val mgr = AppWidgetManager.getInstance(appCtx)
         val existingIds = DashboardWidgetUpdater.getWidgetIds(appCtx)
-        val allIds = (existingIds.toList() + appWidgetId).distinct().toIntArray()
-        allIds.forEach { id ->
-            DashboardWidgetProvider.updateSingleWidget(appCtx, mgr, id)
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            @Suppress("DEPRECATION")
-            mgr.notifyAppWidgetViewDataChanged(allIds, R.id.widget_notifications_list)
+        val otherIds = existingIds.filter { it != appWidgetId }.toIntArray()
+        if (otherIds.isNotEmpty()) {
+            DashboardWidgetUpdater.updateWidgetsAsync(appCtx, otherIds, notifyListDataChanged = true)
         }
         DashboardWidgetUpdater.schedulePeriodicRefresh(appCtx)
         DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(appCtx, forceWeather = false)

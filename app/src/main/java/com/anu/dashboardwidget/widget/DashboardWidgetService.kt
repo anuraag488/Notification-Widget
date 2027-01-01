@@ -280,8 +280,8 @@ internal object WidgetRowBuilder {
         isLight: Boolean
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_item_notifications_more)
-        val lColor = settings.lightColors.moreNotifsColorArgb ?: 0xFF000000.toInt()
-        val dColor = settings.darkColors.moreNotifsColorArgb ?: 0xFFFFFFFF.toInt()
+        val lColor = settings.lightColors.moreNotifsColorArgb ?: DashboardDefaults.DEFAULT_EMPTY_MORE_NOTIFS_COLOR_ARGB
+        val dColor = settings.darkColors.moreNotifsColorArgb ?: DashboardDefaults.DEFAULT_EMPTY_MORE_NOTIFS_COLOR_ARGB
         val label = "$hiddenCount more notification${if (hiddenCount == 1) "" else "s"}"
         WidgetTextStyler.setText(rv, R.id.nm_text, label, settings.widgetFontFamily, settings.moreNotifsStyle)
         WidgetThemeColor.setTextColor(rv, R.id.nm_text, settings.themeMode, isLight, lColor, dColor)
@@ -300,8 +300,8 @@ internal object WidgetRowBuilder {
         isLight: Boolean
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_item_notifications_empty)
-        val lColor = settings.lightColors.emptyNotifsColorArgb ?: 0xFF000000.toInt()
-        val dColor = settings.darkColors.emptyNotifsColorArgb ?: 0xFFFFFFFF.toInt()
+        val lColor = settings.lightColors.emptyNotifsColorArgb ?: DashboardDefaults.DEFAULT_EMPTY_MORE_NOTIFS_COLOR_ARGB
+        val dColor = settings.darkColors.emptyNotifsColorArgb ?: DashboardDefaults.DEFAULT_EMPTY_MORE_NOTIFS_COLOR_ARGB
         WidgetThemeColor.setTextColor(rv, R.id.ne_text, settings.themeMode, isLight, lColor, dColor)
         WidgetScaleHelper.setTextSp(rv, R.id.ne_text, settings.emptyNotifsTextSp.toFloat())
         val emptyMsg = settings.emptyNotifsText.trim()
@@ -451,11 +451,7 @@ internal object WidgetRowBuilder {
         // Configurable top-left or top-right Snooze + Dismiss pill
         val canDismiss = item.isClearable && !item.isOngoing
         val showSnooze = settings.showSnoozeButton && canDismiss
-        val pillBg = when (mode) {
-            WidgetThemeMode.SYSTEM -> R.drawable.widget_media_pill_bg
-            WidgetThemeMode.LIGHT -> R.drawable.widget_pill_bg_light
-            WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> R.drawable.widget_pill_bg_dark
-        }
+
         val isLeft = settings.quickPillPosition == QuickPillPosition.LEFT
 
         if (canDismiss) {

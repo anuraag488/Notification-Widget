@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
@@ -53,9 +54,11 @@ object AppLogger {
     }
 }
 
+@OptIn(ExperimentalSerializationApi::class)
 val AppJson: Json = Json {
     ignoreUnknownKeys = true
-    encodeDefaults = true
+    encodeDefaults = false
+    explicitNulls = false
     coerceInputValues = true
     isLenient = true
 }

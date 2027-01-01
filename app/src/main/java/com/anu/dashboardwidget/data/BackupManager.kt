@@ -11,6 +11,9 @@ import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.anu.dashboardwidget.core.AppJson
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -20,10 +23,11 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class DashboardBackupPayload(
-    val version: Int = 1,
-    val exportedAtMillis: Long = System.currentTimeMillis(),
+    @EncodeDefault val version: Int = 1,
+    @EncodeDefault val exportedAtMillis: Long = System.currentTimeMillis(),
     val settings: DashboardSettings = DashboardSettings(),
     val notificationRules: List<NotificationRule> = emptyList(),
     val widgetProfiles: Map<String, WidgetProfile> = emptyMap()
@@ -36,12 +40,8 @@ data class BackupSummary(
 object BackupManager {
     private const val MAX_BACKUP_BYTES = 4 * 1024 * 1024
 
-    private val backupJson = Json {
+    private val backupJson = Json(AppJson) {
         prettyPrint = true
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        coerceInputValues = true
-        isLenient = true
     }
 
     fun suggestedFileName(): String {

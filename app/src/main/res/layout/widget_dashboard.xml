@@ -94,13 +94,13 @@
                         android:paddingHorizontal="2dp"
                         android:text="0"
                         android:textColor="#FFF87171"
-                        android:textSize="12sp"
+                        android:textSize="16sp"
                         android:visibility="gone" />
 
                     <ImageView
                         android:id="@+id/widget_bb_icon_0"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
                         android:contentDescription="@null"
                         android:padding="5dp"
                         android:scaleType="fitCenter"
@@ -110,7 +110,7 @@
                         android:id="@+id/widget_bb_gap_0"
                         android:layout_width="wrap_content"
                         android:layout_height="1dp"
-                        android:paddingStart="6dp"
+                        android:paddingStart="10dp"
                         android:visibility="gone" />
 
                     <TextView
@@ -124,13 +124,13 @@
                         android:paddingHorizontal="2dp"
                         android:text="0"
                         android:textColor="#FFF87171"
-                        android:textSize="12sp"
+                        android:textSize="16sp"
                         android:visibility="gone" />
 
                     <ImageView
                         android:id="@+id/widget_bb_icon_1"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
                         android:contentDescription="@null"
                         android:padding="5dp"
                         android:scaleType="fitCenter"
@@ -140,7 +140,7 @@
                         android:id="@+id/widget_bb_gap_1"
                         android:layout_width="wrap_content"
                         android:layout_height="1dp"
-                        android:paddingStart="6dp"
+                        android:paddingStart="10dp"
                         android:visibility="gone" />
 
                     <TextView
@@ -154,13 +154,13 @@
                         android:paddingHorizontal="2dp"
                         android:text="0"
                         android:textColor="#FFF87171"
-                        android:textSize="12sp"
+                        android:textSize="16sp"
                         android:visibility="gone" />
 
                     <ImageView
                         android:id="@+id/widget_bb_icon_2"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
                         android:contentDescription="@null"
                         android:padding="5dp"
                         android:scaleType="fitCenter"
@@ -170,7 +170,7 @@
                         android:id="@+id/widget_bb_gap_2"
                         android:layout_width="wrap_content"
                         android:layout_height="1dp"
-                        android:paddingStart="6dp"
+                        android:paddingStart="10dp"
                         android:visibility="gone" />
 
                     <TextView
@@ -184,13 +184,13 @@
                         android:paddingHorizontal="2dp"
                         android:text="0"
                         android:textColor="#FFF87171"
-                        android:textSize="12sp"
+                        android:textSize="16sp"
                         android:visibility="gone" />
 
                     <ImageView
                         android:id="@+id/widget_bb_icon_3"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
                         android:contentDescription="@null"
                         android:padding="5dp"
                         android:scaleType="fitCenter"
@@ -200,7 +200,7 @@
                         android:id="@+id/widget_bb_gap_3"
                         android:layout_width="wrap_content"
                         android:layout_height="1dp"
-                        android:paddingStart="6dp"
+                        android:paddingStart="10dp"
                         android:visibility="gone" />
 
                     <TextView
@@ -214,13 +214,13 @@
                         android:paddingHorizontal="2dp"
                         android:text="0"
                         android:textColor="#FFF87171"
-                        android:textSize="12sp"
+                        android:textSize="16sp"
                         android:visibility="gone" />
 
                     <ImageView
                         android:id="@+id/widget_bb_icon_4"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
                         android:contentDescription="@null"
                         android:padding="5dp"
                         android:scaleType="fitCenter"
@@ -230,7 +230,7 @@
                         android:id="@+id/widget_bb_gap_4"
                         android:layout_width="wrap_content"
                         android:layout_height="1dp"
-                        android:paddingStart="6dp"
+                        android:paddingStart="10dp"
                         android:visibility="gone" />
 
                     <TextView
@@ -244,13 +244,13 @@
                         android:paddingHorizontal="2dp"
                         android:text="0"
                         android:textColor="#FFF87171"
-                        android:textSize="12sp"
+                        android:textSize="16sp"
                         android:visibility="gone" />
 
                     <ImageView
                         android:id="@+id/widget_bb_icon_5"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
                         android:contentDescription="@null"
                         android:padding="5dp"
                         android:scaleType="fitCenter"

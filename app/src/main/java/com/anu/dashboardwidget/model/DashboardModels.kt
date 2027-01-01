@@ -5,6 +5,8 @@ import android.app.RemoteInput
 import android.graphics.Bitmap
 import android.widget.RemoteViews
 import androidx.compose.runtime.Immutable
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -171,7 +173,8 @@ object DashboardDefaults {
     const val DEFAULT_MORE_NOTIFS_SP = 13
     const val DEFAULT_EMPTY_NOTIFS_SP = 14
     const val DEFAULT_EMPTY_NOTIFS_TEXT = "All caught up"
-    const val DEFAULT_BOTTOM_BAR_SP = 12
+    const val DEFAULT_BOTTOM_BAR_SP = 16
+    const val DEFAULT_EMPTY_MORE_NOTIFS_COLOR_ARGB: Int = 0xFFFF0000.toInt()
 
     val TEXT_COLOR_PRESETS: List<Int> = listOf(
         0xFFFFFFFF.toInt(), // Pure White
@@ -213,7 +216,7 @@ object DashboardDefaults {
     const val DEFAULT_MEDIA_ICON_DP = 28
     const val DEFAULT_NOTIF_LARGE_ICON_DP = 40
     const val DEFAULT_NOTIF_BIG_PICTURE_HEIGHT_DP = 160
-    const val DEFAULT_BOTTOM_BAR_ICON_DP = 17
+    const val DEFAULT_BOTTOM_BAR_ICON_DP = 24
     const val DEFAULT_BOTTOM_BAR_CORNER_DP = 28
 
     // Spacing & padding defaults (dp)
@@ -226,7 +229,7 @@ object DashboardDefaults {
     const val DEFAULT_WC_CARD_PADDING_H_DP = 9
     const val DEFAULT_WC_CARD_PADDING_V_DP = 7
     const val DEFAULT_BOTTOM_BAR_TOP_SPACING_DP = 6
-    const val DEFAULT_BOTTOM_BAR_ICON_SPACING_DP = 6
+    const val DEFAULT_BOTTOM_BAR_ICON_SPACING_DP = 10
 
     val HIGHLIGHT_PRESET_COLORS: List<Int> = listOf(
         0xFF5B9BFF.toInt(),
@@ -824,7 +827,8 @@ data class WeatherSnapshot(
     val sunsetTime: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
-    val fetchedAtMillis: Long = System.currentTimeMillis()
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault val fetchedAtMillis: Long = System.currentTimeMillis()
 )
 
 sealed interface WeatherUiState {

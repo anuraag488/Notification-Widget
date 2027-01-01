@@ -118,6 +118,9 @@ object AppIconCacheStore {
         ioQueue.execute {
             val pm = appCtx.packageManager
             val ts = System.currentTimeMillis()
+            if (lastCheckedAtMs.size > 192) {
+                lastCheckedAtMs.entries.removeIf { (ts - it.value) >= CHECK_COOLDOWN_MS }
+            }
             for (pkg in toCheck) {
                 lastCheckedAtMs[pkg] = ts
                 val target = iconFile(appCtx, pkg)
@@ -127,7 +130,11 @@ object AppIconCacheStore {
                 try {
                     val drawable = pm.getApplicationIcon(pkg)
                     val bmp = drawableToSquareBitmap(drawable, ICON_SIZE_PX)
-                    writeBitmapAtomic(target, bmp)
+                    try {
+                        writeBitmapAtomic(target, bmp)
+                    } finally {
+                        if (!bmp.isRecycled) bmp.recycle()
+                    }
                 } catch (_: PackageManager.NameNotFoundException) {
                     // Already uninstalled; preserve any existing cached icon on disk.
                 } catch (err: Throwable) {
@@ -152,6 +159,7 @@ object AppIconCacheStore {
                     runQuietly { file.delete() }
                 }
             }
+            lastCheckedAtMs.keys.retainAll(keepPackages)
         }
     }
 

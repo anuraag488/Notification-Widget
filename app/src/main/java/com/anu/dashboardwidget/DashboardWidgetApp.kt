@@ -9,7 +9,6 @@ import com.anu.dashboardwidget.data.DashboardSnapshotStore
 import com.anu.dashboardwidget.data.NotificationHistoryStore
 import com.anu.dashboardwidget.data.NotificationSnoozeStore
 import com.anu.dashboardwidget.data.SettingsStore
-import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.service.NotificationHub
 import com.anu.dashboardwidget.widget.DashboardWidgetPreviewBuilder
 import com.anu.dashboardwidget.widget.DashboardWidgetProvider

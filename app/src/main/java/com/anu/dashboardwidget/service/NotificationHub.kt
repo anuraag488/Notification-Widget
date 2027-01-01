@@ -118,6 +118,11 @@ object NotificationHub {
         val next = current.filterNot { it.key in keys }
         if (next.size != current.size) {
             _notifications.value = next
+            if (expandedAppStackPackages.isNotEmpty()) {
+                val pkgCounts = HashMap<String, Int>()
+                next.forEach { pkgCounts[it.packageName] = (pkgCounts[it.packageName] ?: 0) + 1 }
+                expandedAppStackPackages.retainAll { (pkgCounts[it] ?: 0) > 1 }
+            }
             clearBatchCache()
         }
     }
@@ -307,8 +312,33 @@ object NotificationHub {
         activeService?.unsnoozeNow(key)
     }
 
-    fun clearAllClearable() {
-        activeService?.clearAllClearableWithGroupCleanup()
+    fun clearAllClearable(
+        context: Context? = null,
+        appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    ) {
+        val allowedPackages: Set<String>?
+        val excludedPackages: Set<String>
+        if (context != null && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            val profile = SettingsStore.profileFor(context, appWidgetId)
+            when (profile.packageFilterMode) {
+                WidgetPackageFilterMode.INCLUDE_ONLY -> {
+                    allowedPackages = profile.effectivePackages
+                    excludedPackages = emptySet()
+                }
+                WidgetPackageFilterMode.EXCLUDE -> {
+                    allowedPackages = null
+                    excludedPackages = profile.effectivePackages
+                }
+                WidgetPackageFilterMode.ALL -> {
+                    allowedPackages = null
+                    excludedPackages = emptySet()
+                }
+            }
+        } else {
+            allowedPackages = null
+            excludedPackages = emptySet()
+        }
+        activeService?.clearAllClearableWithGroupCleanup(allowedPackages, excludedPackages)
     }
 
     fun sendMediaTransport(context: Context, key: String, command: MediaTransportCommand) {

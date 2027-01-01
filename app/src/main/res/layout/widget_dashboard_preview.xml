@@ -478,24 +478,34 @@
                         android:paddingHorizontal="2dp"
                         android:text="2"
                         android:textColor="@color/preview_red"
-                        android:textSize="11.5sp"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
 
                     <ImageView
                         android:id="@+id/preview_bb_clear"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:layout_marginStart="6dp"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_marginStart="10dp"
                         android:contentDescription="@null"
                         android:padding="4dp"
                         android:src="@drawable/ic_clear_all"
                         android:tint="@color/preview_red" />
 
                     <ImageView
+                        android:id="@+id/preview_bb_rules"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_marginStart="10dp"
+                        android:contentDescription="@null"
+                        android:padding="4dp"
+                        android:src="@drawable/ic_rule"
+                        android:tint="@color/preview_bar_icon" />
+
+                    <ImageView
                         android:id="@+id/preview_bb_history"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:layout_marginStart="6dp"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_marginStart="10dp"
                         android:contentDescription="@null"
                         android:padding="4dp"
                         android:src="@drawable/ic_history"
@@ -503,9 +513,9 @@
 
                     <ImageView
                         android:id="@+id/preview_bb_settings"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:layout_marginStart="6dp"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_marginStart="10dp"
                         android:contentDescription="@null"
                         android:padding="4dp"
                         android:src="@drawable/ic_settings"

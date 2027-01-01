@@ -149,7 +149,11 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 }
             }
             ACTION_CLEAR_ALL -> {
-                NotificationHub.clearAllClearable()
+                val widgetId = intent.getIntExtra(
+                    AppWidgetManager.EXTRA_APPWIDGET_ID,
+                    AppWidgetManager.INVALID_APPWIDGET_ID
+                )
+                NotificationHub.clearAllClearable(appCtx, widgetId)
             }
             ACTION_OPEN_NOTIFICATION -> {
                 val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
@@ -605,7 +609,10 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                                 PendingIntent.getBroadcast(
                                     context,
                                     1100 + appWidgetId,
-                                    Intent(context, DashboardWidgetProvider::class.java).apply { action = ACTION_CLEAR_ALL },
+                                    Intent(context, DashboardWidgetProvider::class.java).apply {
+                                        action = ACTION_CLEAR_ALL
+                                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                                    },
                                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                                 )
                             )

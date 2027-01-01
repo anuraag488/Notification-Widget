@@ -595,18 +595,28 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         }
     }
 
-    internal fun clearAllClearableWithGroupCleanup() {
+    internal fun clearAllClearableWithGroupCleanup(
+        allowedPackages: Set<String>? = null,
+        excludedPackages: Set<String> = emptySet()
+    ) {
         postSyncTask {
             val now = System.currentTimeMillis()
             val rawList = runCatching { activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
             val keysToCancel = linkedSetOf<String>()
+            val affectedGroups = linkedSetOf<Pair<String, String>>()
             rawList.forEach { sbn ->
-                if (sbn.isClearable &&
+                val matchesPkg = (allowedPackages == null || sbn.packageName in allowedPackages) &&
+                    sbn.packageName !in excludedPackages
+                if (matchesPkg &&
+                    sbn.isClearable &&
                     !NotificationContentExtractor.isMediaNotification(sbn) &&
                     !NotificationContentExtractor.isOngoingNotification(sbn)
                 ) {
                     keysToCancel.add(sbn.key)
                     pendingCancelKeys[sbn.key] = now
+                    if (!NotificationContentExtractor.isGroupSummary(sbn)) {
+                        NotificationContentExtractor.groupIdOf(sbn)?.let(affectedGroups::add)
+                    }
                 }
             }
             if (keysToCancel.isEmpty()) return@postSyncTask
@@ -614,7 +624,12 @@ class DashboardNotificationListenerService : NotificationListenerService() {
                 runQuietly { cancelNotification(k) }
                 purgeLocalKey(k)
             }
-            NotificationHub.removeKeys(keysToCancel)
+            val orphanSummaries = if (affectedGroups.isNotEmpty()) {
+                cancelOrphanedSummaries(affectedGroups, rawList)
+            } else {
+                emptySet()
+            }
+            NotificationHub.removeKeys(keysToCancel + orphanSummaries)
             DashboardWidgetUpdater.requestNotificationsRefresh(applicationContext)
         }
     }
