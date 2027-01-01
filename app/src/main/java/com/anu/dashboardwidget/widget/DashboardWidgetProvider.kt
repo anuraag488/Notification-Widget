@@ -13,7 +13,9 @@ import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import com.anu.dashboardwidget.DirectReplyActivity
+import com.anu.dashboardwidget.HistoryActivity
 import com.anu.dashboardwidget.MainActivity
+import com.anu.dashboardwidget.RulesActivity
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.core.AppCoroutineScopes
 import com.anu.dashboardwidget.core.runQuietly
@@ -511,10 +513,11 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             // Centered Non-Full-Width Bottom Bar (configurable visibility, items, corner radius, spacing & Light/Dark colors)
             val showCount = settings.showBottomBar && settings.showNotificationsSection && settings.showBottomBarCount
             val showClearAll = settings.showBottomBar && settings.showNotificationsSection && settings.showBottomBarClearAll
+            val showRules = settings.showBottomBar && settings.showBottomBarRules
             val showHistory = settings.showBottomBar && settings.showBottomBarHistory
             val showSettings = settings.showBottomBar && settings.showBottomBarSettings
             val showRefresh = settings.showBottomBar && settings.showBottomBarRefresh
-            val showAnyBottomBarItem = showCount || showClearAll || showHistory || showSettings || showRefresh
+            val showAnyBottomBarItem = showCount || showClearAll || showRules || showHistory || showSettings || showRefresh
 
             if (!showAnyBottomBarItem) {
                 views.setViewVisibility(R.id.widget_bottom_bar_wrapper, View.GONE)
@@ -576,6 +579,21 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                     )
                 }
 
+                views.setViewVisibility(R.id.widget_bb_rules, if (showRules) View.VISIBLE else View.GONE)
+                if (showRules) {
+                    WidgetThemeColor.setColorFilter(views, R.id.widget_bb_rules, mode, isLight, lBarColor, dBarColor)
+                    WidgetScaleHelper.setSquareDp(views, R.id.widget_bb_rules, bbIconBoxDp)
+                    views.setOnClickPendingIntent(
+                        R.id.widget_bb_rules,
+                        PendingIntent.getActivity(
+                            context,
+                            1150 + appWidgetId,
+                            RulesActivity.createIntent(context),
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                    )
+                }
+
                 views.setViewVisibility(R.id.widget_bb_history, if (showHistory) View.VISIBLE else View.GONE)
                 if (showHistory) {
                     WidgetThemeColor.setColorFilter(views, R.id.widget_bb_history, mode, isLight, lBarColor, dBarColor)
@@ -585,7 +603,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                         PendingIntent.getActivity(
                             context,
                             1200 + appWidgetId,
-                            MainActivity.createTabIntent(context, MainActivity.TAB_HISTORY),
+                            HistoryActivity.createIntent(context),
                             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                         )
                     )
@@ -625,8 +643,9 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(gapId, if (visible && bbIconGapPx > 0) View.VISIBLE else View.GONE)
                     if (visible && bbIconGapPx > 0) views.setViewPadding(gapId, bbIconGapPx, 0, 0, 0)
                 }
-                bindGap(R.id.widget_bb_gap_count, showCount && (showClearAll || showHistory || showSettings || showRefresh))
-                bindGap(R.id.widget_bb_gap_clear, showClearAll && (showHistory || showSettings || showRefresh))
+                bindGap(R.id.widget_bb_gap_count, showCount && (showClearAll || showRules || showHistory || showSettings || showRefresh))
+                bindGap(R.id.widget_bb_gap_clear, showClearAll && (showRules || showHistory || showSettings || showRefresh))
+                bindGap(R.id.widget_bb_gap_rules, showRules && (showHistory || showSettings || showRefresh))
                 bindGap(R.id.widget_bb_gap_history, showHistory && (showSettings || showRefresh))
                 bindGap(R.id.widget_bb_gap_refresh, showSettings && showRefresh)
             }

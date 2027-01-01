@@ -347,6 +347,7 @@ data class DashboardSettings(
     val showBottomBar: Boolean = true,
     val showBottomBarCount: Boolean = true,
     val showBottomBarClearAll: Boolean = true,
+    val showBottomBarRules: Boolean = true,
     val showBottomBarHistory: Boolean = true,
     val showBottomBarSettings: Boolean = true,
     val showBottomBarRefresh: Boolean = false,

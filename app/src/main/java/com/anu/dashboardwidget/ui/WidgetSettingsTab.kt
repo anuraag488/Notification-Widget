@@ -18,6 +18,7 @@ fun WidgetSettingsTabContent(
     settings: DashboardSettings,
     onUpdateSettings: (DashboardSettings.() -> DashboardSettings) -> Unit,
     onOpenRules: (() -> Unit)? = null,
+    onOpenHistory: (() -> Unit)? = null,
     onExportBackup: (() -> Unit)? = null,
     onRestoreBackup: (() -> Unit)? = null
 ) {
@@ -109,6 +110,7 @@ fun WidgetSettingsTabContent(
         RulesAndHistorySection(
             settings = settings,
             onOpenRules = onOpenRules,
+            onOpenHistory = onOpenHistory,
             onUpdate = onUpdateSettings
         )
 

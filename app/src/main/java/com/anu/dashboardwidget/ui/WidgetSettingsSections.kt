@@ -341,6 +341,7 @@ internal fun BottomBarSection(
     val activeItems = listOf(
         settings.showNotificationsSection && settings.showBottomBarCount,
         settings.showNotificationsSection && settings.showBottomBarClearAll,
+        settings.showBottomBarRules,
         settings.showBottomBarHistory,
         settings.showBottomBarSettings,
         settings.showBottomBarRefresh
@@ -368,6 +369,8 @@ internal fun BottomBarSection(
                         SwitchRow("Clear All Button", settings.showBottomBarClearAll) { onUpdate { copy(showBottomBarClearAll = it) } }
                         RowDivider()
                     }
+                    SwitchRow("Rules Button", settings.showBottomBarRules) { onUpdate { copy(showBottomBarRules = it) } }
+                    RowDivider()
                     SwitchRow("History Button", settings.showBottomBarHistory) { onUpdate { copy(showBottomBarHistory = it) } }
                     RowDivider()
                     SwitchRow("Settings Button", settings.showBottomBarSettings) { onUpdate { copy(showBottomBarSettings = it) } }
@@ -394,6 +397,7 @@ internal fun BottomBarSection(
 internal fun RulesAndHistorySection(
     settings: DashboardSettings,
     onOpenRules: (() -> Unit)?,
+    onOpenHistory: (() -> Unit)? = null,
     onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit
 ) {
     val rulesPart = if (settings.notificationRulesEnabled) "Rules On" else "Rules Paused"
@@ -438,6 +442,13 @@ internal fun RulesAndHistorySection(
                     { onUpdate { copy(notificationHistoryRetentionDays = Def.stepRetentionDays(notificationHistoryRetentionDays, -1)) } },
                     { onUpdate { copy(notificationHistoryRetentionDays = Def.stepRetentionDays(notificationHistoryRetentionDays, +1)) } }
                 )
+            }
+        }
+        if (onOpenHistory != null) {
+            FilledTonalButton(onClick = onOpenHistory, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Icon(painterResource(R.drawable.ic_history), null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Open Notification History", fontWeight = FontWeight.SemiBold)
             }
         }
     }

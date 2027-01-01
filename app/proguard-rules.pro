@@ -6,6 +6,8 @@
 -keep class com.anu.dashboardwidget.DashboardWidgetApp { *; }
 -keep class com.anu.dashboardwidget.MainActivity { *; }
 -keep class com.anu.dashboardwidget.WidgetConfigActivity { *; }
+-keep class com.anu.dashboardwidget.RulesActivity { *; }
+-keep class com.anu.dashboardwidget.HistoryActivity { *; }
 -keep class com.anu.dashboardwidget.DirectReplyActivity { *; }
 -keep class com.anu.dashboardwidget.service.DashboardNotificationListenerService { *; }
 -keep class com.anu.dashboardwidget.widget.DashboardWidgetProvider { *; }

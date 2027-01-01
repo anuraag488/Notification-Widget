@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.model.DashboardSettings
+import com.anu.dashboardwidget.model.WidgetProfile
 
 @Composable
 fun OverviewTabContent(
@@ -38,6 +39,9 @@ fun OverviewTabContent(
     hasCalendarPermission: Boolean,
     hasLocationPermission: Boolean,
     widgetCount: Int,
+    widgetIds: List<Int> = emptyList(),
+    widgetProfiles: Map<String, WidgetProfile> = emptyMap(),
+    onConfigureWidget: (Int) -> Unit = {},
     onPinWidget: () -> Unit,
     onRefreshAll: () -> Unit,
     onRequestNotificationAccess: () -> Unit,
@@ -82,6 +86,13 @@ fun OverviewTabContent(
                 }
             }
         }
+
+        PlacedWidgetsSection(
+            settings = settings,
+            widgetIds = widgetIds,
+            widgetProfiles = widgetProfiles,
+            onConfigureWidget = onConfigureWidget
+        )
 
         SectionCard {
             Text(
