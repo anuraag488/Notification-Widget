@@ -457,15 +457,6 @@ object DashboardWidgetUpdater {
         }
     }
 
-    fun updateWidgetsAsync(context: Context, appWidgetIds: IntArray, notifyListDataChanged: Boolean = true) {
-        if (appWidgetIds.isEmpty()) return
-        val appCtx = context.applicationContext
-        val idsCopy = appWidgetIds.distinct().toIntArray()
-        widgetUpdateQueue.execute {
-            updateWidgetsImmediate(appCtx, idsCopy, notifyListDataChanged)
-        }
-    }
-
     suspend fun updateWidgetsSuspended(context: Context, appWidgetIds: IntArray, notifyListDataChanged: Boolean = true) {
         if (appWidgetIds.isEmpty()) return
         val appCtx = context.applicationContext
@@ -692,14 +683,16 @@ object DashboardWidgetUpdater {
         DashboardSnapshotStore.ensureLoaded(appCtx)
 
         val todayEpochDay = LocalDate.now().toEpochDay()
-        var needsRedraw = forceWidgetRedraw || (hasWidgets && todayEpochDay != lastRenderedDateEpochDay)
+        val dateRolledOver = hasWidgets && todayEpochDay != lastRenderedDateEpochDay
+        var calendarChanged = false
+        var weatherChanged = false
 
         if (includeCalendar && wantsCalendar) {
             val prevEvents = DashboardSnapshotStore.events.value
             val events = CalendarRepository.loadUpcomingEvents(appCtx, limit = settings.calendarEventCount)
             if (events != prevEvents) {
                 DashboardSnapshotStore.setEvents(appCtx, events)
-                needsRedraw = true
+                calendarChanged = true
             }
             if (hasWidgets) {
                 scheduleCalendarObserverJob(appCtx, settings)
@@ -713,14 +706,24 @@ object DashboardWidgetUpdater {
             val isStale = prev == null || (System.currentTimeMillis() - prev.fetchedAtMillis) >= staleMs
             if (forceWeather || isStale) {
                 val state = WeatherRepository.fetchCurrentWeather(appCtx, settings)
-                needsRedraw = true
+                weatherChanged = true
                 if (hasWidgets) {
                     handleWeatherRetryScheduling(appCtx, state)
                 }
             }
         }
-        if (needsRedraw && hasWidgets) {
-            updateAllWidgetsSuspended(appCtx, notifyListDataChanged = true)
+        if (hasWidgets && (forceWidgetRedraw || dateRolledOver || calendarChanged || weatherChanged)) {
+            if (forceWidgetRedraw || dateRolledOver) {
+                updateAllWidgetsSuspended(appCtx, notifyListDataChanged = true)
+            } else {
+                val targetIds = activeIds.filter { id ->
+                    val eff = persisted.effectiveSettings(id)
+                    (calendarChanged && eff.showCalendarSection) || (weatherChanged && eff.showWeatherSection)
+                }.toIntArray()
+                if (targetIds.isNotEmpty()) {
+                    updateWidgetsSuspended(appCtx, targetIds, notifyListDataChanged = true)
+                }
+            }
         }
     }
 
@@ -858,7 +861,7 @@ object DashboardWidgetUpdater {
         }
         if (!ScreenStateMonitor.isScreenOn(appCtx)) {
             pendingRuleWindowRefresh.set(true)
-            pendingWidgetRedraw.set(true)
+            pendingNotificationRedraw.set(true)
             return
         }
         NotificationHub.refresh()

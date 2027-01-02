@@ -145,7 +145,8 @@ fun RulesTabContent(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (!rulesEnabled) {
@@ -230,7 +231,6 @@ fun RulesTabContent(
                         }
                     }
                 }
-                item { Spacer(modifier = Modifier.height(72.dp)) }
             }
 
             FloatingActionButton(
@@ -264,7 +264,10 @@ fun RulesTabContent(
     pendingDeleteRule?.let { toDelete ->
         AlertDialog(
             onDismissRequest = { pendingDeleteRule = null },
+            shape = RoundedCornerShape(22.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text("Delete rule?") },
             text = { Text("Remove \"${toDelete.name}\"? This action cannot be undone.") },
             confirmButton = {
@@ -336,7 +339,10 @@ private fun RuleEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(22.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         title = { Text(if (initial.name.isBlank()) "Create Notification Rule" else "Edit Rule") },
         text = {
             Column(
@@ -646,7 +652,10 @@ private fun RuleEditorDialog(
         }
         AlertDialog(
             onDismissRequest = { showAppPicker = false },
+            shape = RoundedCornerShape(22.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text("Select Apps") },
             text = {
                 Column(modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp)) {

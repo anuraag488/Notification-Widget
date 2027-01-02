@@ -202,11 +202,6 @@ object SettingsStore {
         }
     }
 
-    fun resetWidgetProfile(context: Context, appWidgetId: Int): WidgetProfile {
-        val (prev, _) = updateWidgetProfile(context, appWidgetId) { WidgetProfile() }
-        return prev
-    }
-
     fun removeWidgetProfiles(context: Context, appWidgetIds: IntArray): Boolean {
         if (appWidgetIds.isEmpty()) return false
         val appCtx = context.applicationContext

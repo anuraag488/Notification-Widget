@@ -20,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -39,6 +40,8 @@ import com.anu.dashboardwidget.model.NotificationTextMatchMode
 import com.anu.dashboardwidget.service.NotificationHub
 import com.anu.dashboardwidget.ui.DashboardAppTheme
 import com.anu.dashboardwidget.ui.HistoryTabContent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 class HistoryActivity : ComponentActivity() {
@@ -50,10 +53,14 @@ class HistoryActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         SettingsStore.ensureLoaded(this)
-        NotificationHistoryStore.ensureLoaded(this)
-        NotificationSnoozeStore.ensureLoaded(this)
 
         setContent {
+            LaunchedEffect(Unit) {
+                withContext(Dispatchers.IO) {
+                    NotificationHistoryStore.ensureLoaded(applicationContext)
+                    NotificationSnoozeStore.ensureLoaded(applicationContext)
+                }
+            }
             val persisted by SettingsStore.stateFlow.collectAsStateWithLifecycle()
             val settings = persisted.settings
             val historyEntries by NotificationHistoryStore.entries.collectAsStateWithLifecycle()

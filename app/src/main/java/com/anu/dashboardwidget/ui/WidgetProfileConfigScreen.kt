@@ -647,7 +647,10 @@ private fun ProfileAppPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(22.dp),
         containerColor = cs.surfaceContainerHigh,
+        titleContentColor = cs.onSurface,
+        textContentColor = cs.onSurfaceVariant,
         title = {
             Text(
                 text = if (mode == WidgetPackageFilterMode.INCLUDE_ONLY) "Include Only Apps" else "Exclude Apps"

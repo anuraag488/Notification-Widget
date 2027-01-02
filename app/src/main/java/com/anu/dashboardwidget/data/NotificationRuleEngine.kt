@@ -4,6 +4,7 @@ import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.NotificationFlagFilter
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.model.NotificationTextMatchMode
+import com.anu.dashboardwidget.service.NotificationContentExtractor
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -92,12 +93,16 @@ object NotificationRuleEngine {
         var hideFromWidget = false
         var pinned = false
         var highlightColor: Int? = null
+        val matchText = NotificationContentExtractor.extractRuleMatchText(
+            notification.messages,
+            notification.text
+        )
         for (rule in rules) {
             if (!matches(
                     rule = rule,
                     packageName = notification.packageName,
                     title = notification.title,
-                    text = notification.text,
+                    text = matchText,
                     isOngoing = notification.isOngoing,
                     isMedia = notification.isMedia,
                     category = notification.category,

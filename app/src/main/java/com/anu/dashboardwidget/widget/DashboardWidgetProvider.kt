@@ -335,10 +335,6 @@ class DashboardWidgetProvider : AppWidgetProvider() {
 
         private val renderedStates = ConcurrentHashMap<Int, RenderedWidgetState>()
 
-        internal fun invalidateRenderedWidget(appWidgetId: Int) {
-            renderedStates.remove(appWidgetId)
-        }
-
         internal fun invalidateRenderedWidgets(appWidgetIds: IntArray) {
             appWidgetIds.forEach { renderedStates.remove(it) }
         }

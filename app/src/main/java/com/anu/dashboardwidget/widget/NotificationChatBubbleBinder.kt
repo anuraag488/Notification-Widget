@@ -62,7 +62,8 @@ internal object NotificationChatBubbleBinder {
         dBody: Int,
         lMeta: Int,
         dMeta: Int,
-        accentColor: Int,
+        lightAccentColor: Int,
+        darkAccentColor: Int,
         budget: CollectionBitmapBudget?
     ) {
         val filtered = if (settings.hideSelfMessages) {
@@ -82,8 +83,8 @@ internal object NotificationChatBubbleBinder {
         val headerSp = (settings.notifMetaTextSp - 0.5f).coerceAtLeast(9f)
         val timeSp = (settings.notifMetaTextSp - 1.5f).coerceAtLeast(8.5f)
         val chipBgRes = resolveChatChipBgRes(mode)
-        val lAccent = NotificationRowBinder.adjustBorderColorForContrast(accentColor, isLight = true)
-        val dAccent = NotificationRowBinder.adjustBorderColorForContrast(accentColor, isLight = false)
+        val lAccent = NotificationRowBinder.adjustBorderColorForContrast(lightAccentColor, isLight = true)
+        val dAccent = NotificationRowBinder.adjustBorderColorForContrast(darkAccentColor, isLight = false)
         val lMutedTime = (lMeta and 0x00FFFFFF) or (0xB8 shl 24)
         val dMutedTime = (dMeta and 0x00FFFFFF) or (0xB8 shl 24)
         val inlinePhotoMaxHeightPx = (settings.notifBigPictureHeightDp * 0.85f * density).roundToInt()

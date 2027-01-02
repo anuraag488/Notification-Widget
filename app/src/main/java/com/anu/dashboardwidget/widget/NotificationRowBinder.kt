@@ -59,7 +59,8 @@ internal object NotificationRowBinder {
         val font = settings.widgetFontFamily
         val lightScheme = settings.lightColors
         val darkScheme = settings.darkColors
-        val accentColor = settings.accentOption.colorArgbFor(isLight)
+        val lAccentColor = settings.accentOption.colorArgbFor(isLight = true)
+        val dAccentColor = settings.accentOption.colorArgbFor(isLight = false)
 
         val lTitle = lightScheme.notifTitleColorArgb ?: 0xFF000000.toInt()
         val dTitle = darkScheme.notifTitleColorArgb ?: 0xFFFFFFFF.toInt()
@@ -84,11 +85,11 @@ internal object NotificationRowBinder {
         rv.setImageViewResource(R.id.row_card_border, WidgetCardDrawables.notifBorder(settings.cardCornerRadiusDp))
 
         val lBorder = adjustBorderColorForContrast(
-            item.ruleHighlightColorArgb ?: item.accentColorArgb ?: settings.accentOption.colorArgbFor(isLight = true),
+            item.ruleHighlightColorArgb ?: item.accentColorArgb ?: lAccentColor,
             isLight = true
         )
         val dBorder = adjustBorderColorForContrast(
-            item.ruleHighlightColorArgb ?: item.accentColorArgb ?: settings.accentOption.colorArgbFor(isLight = false),
+            item.ruleHighlightColorArgb ?: item.accentColorArgb ?: dAccentColor,
             isLight = false
         )
         WidgetThemeColor.setColorFilter(rv, R.id.row_card_border, mode, isLight, lBorder, dBorder)
@@ -274,7 +275,8 @@ internal object NotificationRowBinder {
                     dBody = dBody,
                     lMeta = lMeta,
                     dMeta = dMeta,
-                    accentColor = accentColor,
+                    lightAccentColor = lAccentColor,
+                    darkAccentColor = dAccentColor,
                     budget = budget
                 )
             } else {
@@ -324,7 +326,7 @@ internal object NotificationRowBinder {
                 rv.setViewVisibility(R.id.row_progress_style_bar, View.GONE)
                 rv.setViewVisibility(R.id.row_progress_bar, View.VISIBLE)
                 rv.setProgressBar(R.id.row_progress_bar, maxScaled, curScaled, false)
-                tintProgressBar(rv, accentColor)
+                tintProgressBar(rv, mode, isLight, lAccentColor, dAccentColor)
 
                 rv.setViewVisibility(R.id.row_progress_labels, View.VISIBLE)
                 WidgetThemeColor.setTextColor(rv, R.id.row_progress_start_label, mode, isLight, lMeta, dMeta)
@@ -351,7 +353,7 @@ internal object NotificationRowBinder {
                     rv.setViewVisibility(R.id.row_progress_style_bar, View.GONE)
                     rv.setViewVisibility(R.id.row_progress_bar, View.VISIBLE)
                     rv.setProgressBar(R.id.row_progress_bar, stdProg.max.coerceAtLeast(1), stdProg.progress, stdProg.indeterminate)
-                    tintProgressBar(rv, accentColor)
+                    tintProgressBar(rv, mode, isLight, lAccentColor, dAccentColor)
                 }
 
                 rv.setViewVisibility(R.id.row_progress_labels, View.VISIBLE)
@@ -759,9 +761,22 @@ internal object NotificationRowBinder {
         }
     }
 
-    private fun tintProgressBar(rv: RemoteViews, colorArgb: Int) {
+    private fun tintProgressBar(
+        rv: RemoteViews,
+        mode: com.anu.dashboardwidget.model.WidgetThemeMode,
+        isLight: Boolean,
+        lightColorArgb: Int,
+        darkColorArgb: Int
+    ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            rv.setColorStateList(R.id.row_progress_bar, "setProgressTintList", ColorStateList.valueOf(colorArgb))
+            val lTint = ColorStateList.valueOf(lightColorArgb or (0xFF shl 24))
+            val dTint = ColorStateList.valueOf(darkColorArgb or (0xFF shl 24))
+            if (mode == com.anu.dashboardwidget.model.WidgetThemeMode.SYSTEM) {
+                rv.setColorStateList(R.id.row_progress_bar, "setProgressTintList", lTint, dTint)
+            } else {
+                val fixed = if (isLight) lTint else dTint
+                rv.setColorStateList(R.id.row_progress_bar, "setProgressTintList", fixed, fixed)
+            }
         }
     }
 

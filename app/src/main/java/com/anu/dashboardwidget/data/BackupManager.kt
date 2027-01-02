@@ -7,6 +7,8 @@ import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.NotificationRule
 import com.anu.dashboardwidget.model.WidgetProfile
 import com.anu.dashboardwidget.service.NotificationHub
+import com.anu.dashboardwidget.widget.DashboardWidgetPreviewBuilder
+import com.anu.dashboardwidget.widget.DashboardWidgetProvider
 import com.anu.dashboardwidget.widget.DashboardWidgetUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -15,7 +17,6 @@ import com.anu.dashboardwidget.core.AppJson
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -125,16 +126,41 @@ object BackupManager {
             val rawText = rawBytes.toString(Charsets.UTF_8)
             val payload = parseAndValidateBackupJson(rawText)
 
+            val prevSettings = SettingsStore.ensureLoaded(appCtx).settings
+            val nextSettings = payload.settings.sanitized()
             val restoredState = DashboardPersistedState(
-                settings = payload.settings.sanitized(),
+                settings = nextSettings,
                 notificationRules = payload.notificationRules,
                 widgetProfiles = payload.widgetProfiles
             )
             SettingsStore.replaceAll(appCtx, restoredState)
 
+            NotificationHub.clearBatchCache()
+            DashboardWidgetProvider.clearRenderedWidgetStates()
+            if (nextSettings.notificationHistoryRetentionDays < prevSettings.notificationHistoryRetentionDays) {
+                NotificationHistoryStore.pruneOlderThanDays(appCtx, nextSettings.notificationHistoryRetentionDays)
+            }
             NotificationHub.refresh()
             DashboardWidgetUpdater.schedulePeriodicRefresh(appCtx)
-            DashboardWidgetUpdater.updateAllWidgets(appCtx, notifyListDataChanged = true)
+            DashboardWidgetPreviewBuilder.updateDynamicPreview(appCtx)
+
+            val weatherChanged = prevSettings.weatherProvider != nextSettings.weatherProvider ||
+                prevSettings.manualLocation != nextSettings.manualLocation ||
+                prevSettings.useFahrenheit != nextSettings.useFahrenheit ||
+                prevSettings.googleWeatherApiKey != nextSettings.googleWeatherApiKey ||
+                prevSettings.openWeatherApiKey != nextSettings.openWeatherApiKey
+            val calendarChanged = nextSettings.calendarEventCount > prevSettings.calendarEventCount ||
+                (!prevSettings.showCalendarSection && nextSettings.showCalendarSection)
+            if (weatherChanged || calendarChanged) {
+                DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(
+                    context = appCtx,
+                    forceWeather = weatherChanged,
+                    forceWidgetRedraw = true,
+                    allowWhenScreenOff = true
+                )
+            } else {
+                DashboardWidgetUpdater.updateAllWidgets(appCtx, notifyListDataChanged = true)
+            }
 
             BackupSummary(
                 rulesCount = restoredState.notificationRules.size

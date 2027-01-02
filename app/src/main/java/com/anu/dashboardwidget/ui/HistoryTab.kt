@@ -240,7 +240,7 @@ fun HistoryTabContent(
         }
     }
 
-    val activeSnoozed = remember(snoozed, filter) {
+    val activeSnoozed = remember(snoozed, filter, iconRefreshTick) {
         val now = System.currentTimeMillis()
         snoozed.filter { it.wakeAtMillis > now }
     }
@@ -540,7 +540,10 @@ fun HistoryTabContent(
                             IconButton(onClick = { onCreateRuleFromEntry(entry) }, modifier = Modifier.size(32.dp)) {
                                 Icon(painterResource(R.drawable.ic_rule), contentDescription = "Create Rule", modifier = Modifier.size(16.dp))
                             }
-                            IconButton(onClick = { onDeleteEntry(entry.id) }, modifier = Modifier.size(32.dp)) {
+                            IconButton(onClick = {
+                                expandedIds.remove(entry.id)
+                                onDeleteEntry(entry.id)
+                            }, modifier = Modifier.size(32.dp)) {
                                 Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
                             }
                         }
@@ -554,13 +557,17 @@ fun HistoryTabContent(
     if (confirmClearAll) {
         AlertDialog(
             onDismissRequest = { confirmClearAll = false },
+            shape = RoundedCornerShape(22.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             title = { Text("Clear notification history?") },
             text = { Text("This will permanently remove all ${entries.size} recorded notification entries.") },
             confirmButton = {
                 Button(
                     onClick = {
                         confirmClearAll = false
+                        expandedIds.clear()
                         onClearAllHistory()
                     },
                     colors = ButtonDefaults.buttonColors(
