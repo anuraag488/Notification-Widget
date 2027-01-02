@@ -87,7 +87,7 @@ object NotificationHub {
         if (!expandedConversationKeys.remove(key)) {
             expandedConversationKeys.add(key)
         }
-        DashboardWidgetUpdater.updateAllWidgets(context.applicationContext, notifyListDataChanged = true)
+        DashboardWidgetUpdater.updateNotificationWidgets(context.applicationContext)
     }
 
     fun isAppStackExpanded(packageName: String): Boolean = packageName in expandedAppStackPackages
@@ -97,7 +97,7 @@ object NotificationHub {
         if (!expandedAppStackPackages.remove(packageName)) {
             expandedAppStackPackages.add(packageName)
         }
-        DashboardWidgetUpdater.updateAllWidgets(context.applicationContext, notifyListDataChanged = true)
+        DashboardWidgetUpdater.updateNotificationWidgets(context.applicationContext)
     }
 
     internal fun publish(items: List<ActiveNotificationItem>) {

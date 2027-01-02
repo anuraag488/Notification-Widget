@@ -70,8 +70,11 @@ class DashboardWidgetApp : Application() {
 
         if (!nightChanged && !localeChanged) return
         val shouldRedraw = localeChanged || DashboardWidgetUpdater.anyWidgetUsesSystemTheme(this)
-        if (shouldRedraw && DashboardWidgetUpdater.hasActiveWidgets(this)) {
-            DashboardWidgetUpdater.updateAllWidgets(this, notifyListDataChanged = true)
+        if (shouldRedraw) {
+            DashboardWidgetProvider.clearRenderedWidgetStates()
+            if (DashboardWidgetUpdater.hasActiveWidgets(this)) {
+                DashboardWidgetUpdater.updateAllWidgets(this, notifyListDataChanged = true)
+            }
         }
     }
 
@@ -83,6 +86,7 @@ class DashboardWidgetApp : Application() {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             NotificationHub.clearBatchCache()
+            DashboardWidgetProvider.clearRenderedWidgetStates()
             MainActivity.clearInstalledAppsCache()
             AppIconCacheStore.clearMemoryCache()
         }

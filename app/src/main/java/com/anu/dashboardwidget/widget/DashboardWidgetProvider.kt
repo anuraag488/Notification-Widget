@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.text.format.DateFormat
 import android.view.View
 import android.widget.RemoteViews
 import com.anu.dashboardwidget.DirectReplyActivity
@@ -24,7 +25,11 @@ import kotlinx.coroutines.CancellationException
 import com.anu.dashboardwidget.data.CalendarRepository
 import com.anu.dashboardwidget.data.DashboardSnapshotStore
 import com.anu.dashboardwidget.data.SettingsStore
+import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.BottomBarItem
+import com.anu.dashboardwidget.model.DashboardSettings
+import com.anu.dashboardwidget.model.MediaProgressInfo
+import com.anu.dashboardwidget.model.NotificationChronometerInfo
 import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.service.CallActionKind
 import com.anu.dashboardwidget.service.MediaTransportCommand
@@ -32,6 +37,49 @@ import com.anu.dashboardwidget.service.NotificationHub
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
+
+private data class WidgetFullRenderKey(
+    val settings: DashboardSettings,
+    val isLight: Boolean,
+    val is24h: Boolean,
+    val hasNotifPerm: Boolean,
+    val todayEpochDay: Long
+)
+
+private data class NotificationItemDigest(
+    val key: String,
+    val postTime: Long,
+    val totalMessageCount: Int,
+    val flags: Int,
+    val accentColorArgb: Int?,
+    val ruleHighlightColorArgb: Int?,
+    val chronometer: NotificationChronometerInfo?,
+    val mediaProgress: MediaProgressInfo?,
+    val contentDigest: Long
+)
+
+private data class NotificationRenderFingerprint(
+    val items: List<NotificationItemDigest>,
+    val totalCount: Int,
+    val hiddenCount: Int,
+    val hasClearable: Boolean,
+    val expandedChatKeys: Set<String>,
+    val expandedStackPackages: Set<String>
+)
+
+private data class RenderedWidgetState(
+    val fullKey: WidgetFullRenderKey,
+    val notificationFingerprint: NotificationRenderFingerprint?,
+    val bottomBarCountSlot: Int,
+    val bottomBarClearSlot: Int
+)
+
+private data class BuiltWidgetPayload(
+    val views: RemoteViews,
+    val state: RenderedWidgetState
+)
 
 class DashboardWidgetProvider : AppWidgetProvider() {
 
@@ -116,6 +164,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                     MainActivity.clearInstalledAppsCache()
                     NotificationHub.onLocaleChanged()
                 }
+                clearRenderedWidgetStates()
                 runAsyncBroadcast {
                     if (DashboardWidgetUpdater.hasActiveWidgets(appCtx, forceQuery = true)) {
                         DashboardWidgetUpdater.schedulePeriodicRefresh(appCtx)
@@ -271,6 +320,33 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         const val EXTRA_EVENT_BEGIN = "extra_event_begin"
         const val EXTRA_EVENT_END = "extra_event_end"
 
+        private val BOTTOM_BAR_COUNT_SLOTS = intArrayOf(
+            R.id.widget_bb_count_0, R.id.widget_bb_count_1, R.id.widget_bb_count_2,
+            R.id.widget_bb_count_3, R.id.widget_bb_count_4, R.id.widget_bb_count_5
+        )
+        private val BOTTOM_BAR_ICON_SLOTS = intArrayOf(
+            R.id.widget_bb_icon_0, R.id.widget_bb_icon_1, R.id.widget_bb_icon_2,
+            R.id.widget_bb_icon_3, R.id.widget_bb_icon_4, R.id.widget_bb_icon_5
+        )
+        private val BOTTOM_BAR_GAP_SLOTS = intArrayOf(
+            R.id.widget_bb_gap_0, R.id.widget_bb_gap_1, R.id.widget_bb_gap_2,
+            R.id.widget_bb_gap_3, R.id.widget_bb_gap_4
+        )
+
+        private val renderedStates = ConcurrentHashMap<Int, RenderedWidgetState>()
+
+        internal fun invalidateRenderedWidget(appWidgetId: Int) {
+            renderedStates.remove(appWidgetId)
+        }
+
+        internal fun invalidateRenderedWidgets(appWidgetIds: IntArray) {
+            appWidgetIds.forEach { renderedStates.remove(it) }
+        }
+
+        internal fun clearRenderedWidgetStates() {
+            renderedStates.clear()
+        }
+
         @Volatile
         private var observedSystemNightMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
 
@@ -409,31 +485,361 @@ class DashboardWidgetProvider : AppWidgetProvider() {
         private fun widgetRequestCode(appWidgetId: Int, slot: Int): Int =
             ((appWidgetId.coerceAtLeast(0) and 0x00FFFFFF) shl 5) + (slot and 0x1F)
 
+        private fun computeFullRenderKey(
+            context: Context,
+            settings: DashboardSettings,
+            isLight: Boolean
+        ): WidgetFullRenderKey = WidgetFullRenderKey(
+            settings = settings,
+            isLight = isLight,
+            is24h = DateFormat.is24HourFormat(context),
+            hasNotifPerm = NotificationHub.hasNotificationAccess(context),
+            todayEpochDay = LocalDate.now().toEpochDay()
+        )
+
+        private fun resolveVisibleBottomBarItems(settings: DashboardSettings): List<BottomBarItem> =
+            if (!settings.showBottomBar) {
+                emptyList()
+            } else {
+                settings.bottomBarItemOrder.filter { item ->
+                    when (item) {
+                        BottomBarItem.COUNT, BottomBarItem.CLEAR_ALL ->
+                            settings.showNotificationsSection && settings.isBottomBarItemEnabled(item)
+                        else -> settings.isBottomBarItemEnabled(item)
+                    }
+                }
+            }
+
+        private fun mixHash(acc: Long, value: Long): Long =
+            (acc xor value) * 0x100000001b3L
+
+        private fun mixString(acc: Long, value: CharSequence?): Long {
+            var h = mixHash(acc, (value?.length ?: -1).toLong())
+            if (value != null) {
+                for (i in 0 until value.length) {
+                    h = mixHash(h, value[i].code.toLong())
+                }
+            }
+            return h
+        }
+
+        private fun digestNotificationItem(item: ActiveNotificationItem): NotificationItemDigest {
+            var flags = 0
+            if (item.showWhen) flags = flags or (1 shl 0)
+            if (item.isClearable) flags = flags or (1 shl 1)
+            if (item.isOngoing) flags = flags or (1 shl 2)
+            if (item.isPromotedOngoing) flags = flags or (1 shl 3)
+            if (item.isMedia) flags = flags or (1 shl 4)
+            if (item.isColorized) flags = flags or (1 shl 5)
+            if (item.isInboxStyle) flags = flags or (1 shl 6)
+            if (item.isGroupConversation) flags = flags or (1 shl 7)
+            if (item.isRulePinned) flags = flags or (1 shl 8)
+            if (item.isRuleForceIncluded) flags = flags or (1 shl 9)
+            if (item.isRuleHiddenFromWidget) flags = flags or (1 shl 10)
+
+            var h = -0x340d631b7bdddcdbL
+            h = mixString(h, item.appName)
+            h = mixString(h, item.subText)
+            h = mixString(h, item.infoText)
+            h = mixString(h, item.shortCriticalText)
+            h = mixString(h, item.title)
+            h = mixString(h, item.text)
+            h = mixString(h, item.formattedText)
+
+            h = mixHash(h, item.messages.size.toLong())
+            for (m in item.messages) {
+                h = mixString(h, m.sender)
+                h = mixString(h, m.text)
+                h = mixHash(h, m.timestampMillis)
+                h = mixHash(h, if (m.isFromSelf) 1L else 0L)
+                h = mixString(h, m.attachmentLabel)
+                h = mixHash(h, System.identityHashCode(m.senderAvatarBitmap).toLong())
+                h = mixHash(h, System.identityHashCode(m.attachmentPreviewBitmap).toLong())
+            }
+
+            h = mixHash(h, item.actions.size.toLong())
+            for (a in item.actions) {
+                h = mixString(h, a.title)
+                h = mixHash(h, if (a.hasRemoteInput) 1L else 0L)
+                h = mixHash(h, if (a.iconIsMonochrome) 1L else 0L)
+                h = mixHash(h, System.identityHashCode(a.iconBitmap).toLong())
+            }
+
+            item.callInfo?.let { c ->
+                h = mixHash(h, 0xCA11L)
+                h = mixHash(h, if (c.isVideo) 1L else 0L)
+                h = mixString(h, c.callerName)
+                h = mixString(h, c.verificationText)
+                h = mixHash(h, (c.answerColorArgb ?: 0).toLong())
+                h = mixHash(h, (c.declineColorArgb ?: 0).toLong())
+                h = mixHash(h, (if (c.answerIntent != null) 1L else 0L) or (if (c.declineIntent != null) 2L else 0L) or (if (c.hangUpIntent != null) 4L else 0L))
+            }
+
+            item.progress?.let { p ->
+                h = mixHash(h, 0x900DL)
+                h = mixHash(h, p.progress.toLong())
+                h = mixHash(h, p.max.toLong())
+                h = mixHash(h, (if (p.indeterminate) 1L else 0L) or (if (p.isProgressStyle) 2L else 0L) or (if (p.styledByProgress) 4L else 0L))
+                h = mixHash(h, System.identityHashCode(p.renderedBarBitmap).toLong())
+                for (s in p.segments) {
+                    h = mixHash(h, s.length.toLong())
+                    h = mixHash(h, (s.colorArgb ?: 0).toLong())
+                }
+                for (pt in p.points) {
+                    h = mixHash(h, pt.position.toLong())
+                    h = mixHash(h, (pt.colorArgb ?: 0).toLong())
+                }
+            }
+
+            h = mixHash(h, System.identityHashCode(item.appIconBitmap).toLong())
+            h = mixHash(h, System.identityHashCode(item.largeIconBitmap).toLong())
+            h = mixHash(h, System.identityHashCode(item.bigPictureBitmap).toLong())
+            item.contentView?.let { cv ->
+                h = mixHash(h, System.identityHashCode(cv).toLong())
+                h = mixHash(h, cv.parcelSizeBytes.toLong())
+                h = mixHash(h, if (cv.isDecorated) 1L else 0L)
+            }
+
+            return NotificationItemDigest(
+                key = item.key,
+                postTime = item.postTime,
+                totalMessageCount = item.totalMessageCount,
+                flags = flags,
+                accentColorArgb = item.accentColorArgb,
+                ruleHighlightColorArgb = item.ruleHighlightColorArgb,
+                chronometer = item.chronometer,
+                mediaProgress = item.mediaProgress,
+                contentDigest = h
+            )
+        }
+
+        private fun computeNotificationFingerprint(
+            batch: NotificationHub.WidgetNotificationBatch,
+            stackNotificationsByApp: Boolean
+        ): NotificationRenderFingerprint {
+            val digests = if (batch.visible.isEmpty()) {
+                emptyList()
+            } else {
+                ArrayList<NotificationItemDigest>(batch.visible.size).apply {
+                    for (item in batch.visible) add(digestNotificationItem(item))
+                }
+            }
+            var expandedChats: HashSet<String>? = null
+            var expandedStacks: HashSet<String>? = null
+            for (item in batch.visible) {
+                if (item.messages.isNotEmpty() && NotificationHub.isConversationExpanded(item.key)) {
+                    if (expandedChats == null) expandedChats = HashSet()
+                    expandedChats.add(item.key)
+                }
+                if (stackNotificationsByApp && NotificationHub.isAppStackExpanded(item.packageName)) {
+                    if (expandedStacks == null) expandedStacks = HashSet()
+                    expandedStacks.add(item.packageName)
+                }
+            }
+            return NotificationRenderFingerprint(
+                items = digests,
+                totalCount = batch.totalCount,
+                hiddenCount = batch.hiddenCount,
+                hasClearable = batch.hasClearable,
+                expandedChatKeys = expandedChats ?: emptySet(),
+                expandedStackPackages = expandedStacks ?: emptySet()
+            )
+        }
+
+        private fun applyBottomBarNotificationDelta(
+            views: RemoteViews,
+            settings: DashboardSettings,
+            batch: NotificationHub.WidgetNotificationBatch,
+            countSlot: Int,
+            clearSlot: Int
+        ) {
+            if (countSlot in BOTTOM_BAR_COUNT_SLOTS.indices) {
+                WidgetTextStyler.setText(
+                    views,
+                    BOTTOM_BAR_COUNT_SLOTS[countSlot],
+                    "${batch.totalCount}",
+                    settings.widgetFontFamily,
+                    settings.bottomBarCountStyle
+                )
+            }
+            if (clearSlot in BOTTOM_BAR_ICON_SLOTS.indices) {
+                views.setInt(
+                    BOTTOM_BAR_ICON_SLOTS[clearSlot],
+                    "setImageAlpha",
+                    if (batch.hasClearable) 255 else 110
+                )
+            }
+        }
+
+        @androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
+        private fun buildPartialNotificationRemoteViews(
+            context: Context,
+            appWidgetId: Int,
+            settings: DashboardSettings,
+            isLight: Boolean,
+            batch: NotificationHub.WidgetNotificationBatch,
+            countSlot: Int,
+            clearSlot: Int,
+            maxCollectionBitmapBytes: Int,
+            allowCustomContentViews: Boolean
+        ): RemoteViews {
+            val views = RemoteViews(context.packageName, R.layout.widget_dashboard)
+            views.setRemoteAdapter(
+                R.id.widget_notifications_list,
+                WidgetRowBuilder.buildCollectionItems(
+                    context = context,
+                    isLight = isLight,
+                    appWidgetId = appWidgetId,
+                    maxBitmapBytes = maxCollectionBitmapBytes,
+                    allowCustomContentViews = allowCustomContentViews
+                )
+            )
+            applyBottomBarNotificationDelta(views, settings, batch, countSlot, clearSlot)
+            return views
+        }
+
+        /**
+         * Updates only notification-dependent parts of a single widget when safe:
+         * - Skips widgets with notifications disabled or whose notification fingerprint is unchanged.
+         * - Uses [AppWidgetManager.partiallyUpdateAppWidget] when the widget already has a matching full render.
+         * - Falls back to [updateSingleWidget] if settings/theme/date/permission changed or no full render exists yet.
+         *
+         * @return true if pre-API-31 callers should invoke notifyAppWidgetViewDataChanged for this widget ID.
+         */
+        internal fun updateSingleWidgetNotifications(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int
+        ): Boolean {
+            val persisted = SettingsStore.ensureLoaded(context)
+            val settings = persisted.effectiveSettings(appWidgetId)
+            if (!settings.showNotificationsSection) {
+                return false
+            }
+
+            val isLight = resolveIsLight(context, settings.themeMode)
+            val fullKey = computeFullRenderKey(context, settings, isLight)
+            val batch = NotificationHub.widgetNotificationBatch(context, appWidgetId)
+            val nextFp = computeNotificationFingerprint(batch, settings.stackNotificationsByApp)
+            val prev = renderedStates[appWidgetId]
+
+            if (prev == null || prev.fullKey != fullKey) {
+                updateSingleWidget(context, appWidgetManager, appWidgetId)
+                return Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+            }
+
+            if (prev.notificationFingerprint == nextFp) {
+                return false
+            }
+
+            val prevNotif = prev.notificationFingerprint
+            val countSlot = if (prev.bottomBarCountSlot in BOTTOM_BAR_COUNT_SLOTS.indices &&
+                (prevNotif == null || prevNotif.totalCount != nextFp.totalCount)
+            ) prev.bottomBarCountSlot else -1
+            val clearSlot = if (prev.bottomBarClearSlot in BOTTOM_BAR_ICON_SLOTS.indices &&
+                (prevNotif == null || prevNotif.hasClearable != nextFp.hasClearable)
+            ) prev.bottomBarClearSlot else -1
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val primaryPartial = buildPartialNotificationRemoteViews(
+                    context = context,
+                    appWidgetId = appWidgetId,
+                    settings = settings,
+                    isLight = isLight,
+                    batch = batch,
+                    countSlot = countSlot,
+                    clearSlot = clearSlot,
+                    maxCollectionBitmapBytes = WidgetRowBuilder.MAX_COLLECTION_BITMAP_BYTES,
+                    allowCustomContentViews = true
+                )
+                try {
+                    appWidgetManager.partiallyUpdateAppWidget(appWidgetId, primaryPartial)
+                    renderedStates[appWidgetId] = prev.copy(notificationFingerprint = nextFp)
+                    return false
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    AppLogger.w(TAG, "partiallyUpdateAppWidget failed for widget $appWidgetId; retrying with lean payload", t)
+                    val fallbackPartial = buildPartialNotificationRemoteViews(
+                        context = context,
+                        appWidgetId = appWidgetId,
+                        settings = settings,
+                        isLight = isLight,
+                        batch = batch,
+                        countSlot = countSlot,
+                        clearSlot = clearSlot,
+                        maxCollectionBitmapBytes = FALLBACK_COLLECTION_BITMAP_BYTES,
+                        allowCustomContentViews = false
+                    )
+                    val fallbackOk = runCatching {
+                        appWidgetManager.partiallyUpdateAppWidget(appWidgetId, fallbackPartial)
+                        true
+                    }.onFailure { err ->
+                        AppLogger.w(TAG, "Lean partiallyUpdateAppWidget failed for widget $appWidgetId; falling back to full update", err)
+                    }.getOrDefault(false)
+                    if (fallbackOk) {
+                        renderedStates[appWidgetId] = prev.copy(notificationFingerprint = nextFp)
+                        return false
+                    }
+                    renderedStates.remove(appWidgetId)
+                    updateSingleWidget(context, appWidgetManager, appWidgetId)
+                    return false
+                }
+            } else {
+                if (countSlot >= 0 || clearSlot >= 0) {
+                    val partial = RemoteViews(context.packageName, R.layout.widget_dashboard)
+                    applyBottomBarNotificationDelta(partial, settings, batch, countSlot, clearSlot)
+                    val ok = runCatching {
+                        appWidgetManager.partiallyUpdateAppWidget(appWidgetId, partial)
+                        true
+                    }.onFailure { err ->
+                        AppLogger.w(TAG, "Pre-S partiallyUpdateAppWidget failed for widget $appWidgetId; falling back to full update", err)
+                    }.getOrDefault(false)
+                    if (!ok) {
+                        renderedStates.remove(appWidgetId)
+                        updateSingleWidget(context, appWidgetManager, appWidgetId)
+                        return true
+                    }
+                }
+                renderedStates[appWidgetId] = prev.copy(notificationFingerprint = nextFp)
+                return true
+            }
+        }
+
         fun updateSingleWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int
         ) {
-            val primaryViews = buildWidgetRemoteViews(
+            val primary = buildWidgetRemoteViews(
                 context = context,
                 appWidgetId = appWidgetId,
                 maxCollectionBitmapBytes = WidgetRowBuilder.MAX_COLLECTION_BITMAP_BYTES,
                 allowCustomContentViews = true
             )
             try {
-                appWidgetManager.updateAppWidget(appWidgetId, primaryViews)
+                appWidgetManager.updateAppWidget(appWidgetId, primary.views)
+                renderedStates[appWidgetId] = primary.state
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
                 AppLogger.w(TAG, "updateAppWidget failed for widget $appWidgetId; retrying with lean payload", t)
-                val fallbackViews = buildWidgetRemoteViews(
+                val fallback = buildWidgetRemoteViews(
                     context = context,
                     appWidgetId = appWidgetId,
                     maxCollectionBitmapBytes = FALLBACK_COLLECTION_BITMAP_BYTES,
                     allowCustomContentViews = false
                 )
-                runQuietly({ err -> AppLogger.e(TAG, "Fallback updateAppWidget failed for widget $appWidgetId", err) }) {
-                    appWidgetManager.updateAppWidget(appWidgetId, fallbackViews)
+                val fallbackOk = runCatching {
+                    appWidgetManager.updateAppWidget(appWidgetId, fallback.views)
+                    true
+                }.onFailure { err ->
+                    AppLogger.e(TAG, "Fallback updateAppWidget failed for widget $appWidgetId", err)
+                }.getOrDefault(false)
+                if (fallbackOk) {
+                    renderedStates[appWidgetId] = fallback.state
+                } else {
+                    renderedStates.remove(appWidgetId)
                 }
             }
         }
@@ -443,13 +849,14 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int,
             maxCollectionBitmapBytes: Int,
             allowCustomContentViews: Boolean
-        ): RemoteViews {
+        ): BuiltWidgetPayload {
             val persisted = SettingsStore.ensureLoaded(context)
             val settings = persisted.effectiveSettings(appWidgetId)
             DashboardSnapshotStore.ensureLoaded(context)
 
             val views = RemoteViews(context.packageName, R.layout.widget_dashboard)
             val isLight = resolveIsLight(context, settings.themeMode)
+            val fullKey = computeFullRenderKey(context, settings, isLight)
             val density = context.resources.displayMetrics.density
 
             val mode = settings.themeMode
@@ -566,18 +973,19 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             val templatePi = PendingIntent.getBroadcast(context, widgetRequestCode(appWidgetId, 0), templateIntent, templateFlags)
             views.setPendingIntentTemplate(R.id.widget_notifications_list, templatePi)
 
-            // Centered Non-Full-Width Bottom Bar (configurable order, visibility, corner radius, spacing & Light/Dark colors)
-            val orderedVisibleItems = if (!settings.showBottomBar) {
-                emptyList()
+            val notificationBatch = if (settings.showNotificationsSection) {
+                NotificationHub.widgetNotificationBatch(context, appWidgetId)
             } else {
-                settings.bottomBarItemOrder.filter { item ->
-                    when (item) {
-                        BottomBarItem.COUNT, BottomBarItem.CLEAR_ALL ->
-                            settings.showNotificationsSection && settings.isBottomBarItemEnabled(item)
-                        else -> settings.isBottomBarItemEnabled(item)
-                    }
-                }
+                null
             }
+            val notificationFingerprint = notificationBatch?.let {
+                computeNotificationFingerprint(it, settings.stackNotificationsByApp)
+            }
+
+            // Centered Non-Full-Width Bottom Bar (configurable order, visibility, corner radius, spacing & Light/Dark colors)
+            val orderedVisibleItems = resolveVisibleBottomBarItems(settings)
+            val bottomBarCountSlot = orderedVisibleItems.indexOf(BottomBarItem.COUNT)
+            val bottomBarClearSlot = orderedVisibleItems.indexOf(BottomBarItem.CLEAR_ALL)
 
             if (orderedVisibleItems.isEmpty()) {
                 views.setViewVisibility(R.id.widget_bottom_bar_wrapper, View.GONE)
@@ -601,25 +1009,10 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 val bbIconBoxDp = (settings.bottomBarIconSizeDp + 10).coerceIn(22, 48).toFloat()
                 val bbTextSp = settings.bottomBarTextSp.toFloat()
 
-                val needsBatch = BottomBarItem.COUNT in orderedVisibleItems || BottomBarItem.CLEAR_ALL in orderedVisibleItems
-                val batch = if (needsBatch) {
-                    NotificationHub.widgetNotificationBatch(context, appWidgetId)
-                } else {
-                    NotificationHub.WidgetNotificationBatch(emptyList(), 0, 0, false)
-                }
-
-                val countSlotIds = intArrayOf(
-                    R.id.widget_bb_count_0, R.id.widget_bb_count_1, R.id.widget_bb_count_2,
-                    R.id.widget_bb_count_3, R.id.widget_bb_count_4, R.id.widget_bb_count_5
-                )
-                val iconSlotIds = intArrayOf(
-                    R.id.widget_bb_icon_0, R.id.widget_bb_icon_1, R.id.widget_bb_icon_2,
-                    R.id.widget_bb_icon_3, R.id.widget_bb_icon_4, R.id.widget_bb_icon_5
-                )
-                val gapSlotIds = intArrayOf(
-                    R.id.widget_bb_gap_0, R.id.widget_bb_gap_1, R.id.widget_bb_gap_2,
-                    R.id.widget_bb_gap_3, R.id.widget_bb_gap_4
-                )
+                val batch = notificationBatch ?: NotificationHub.WidgetNotificationBatch(emptyList(), 0, 0, false)
+                val countSlotIds = BOTTOM_BAR_COUNT_SLOTS
+                val iconSlotIds = BOTTOM_BAR_ICON_SLOTS
+                val gapSlotIds = BOTTOM_BAR_GAP_SLOTS
 
                 for (slot in countSlotIds.indices) {
                     val item = orderedVisibleItems.getOrNull(slot)
@@ -750,7 +1143,13 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            return views
+            val state = RenderedWidgetState(
+                fullKey = fullKey,
+                notificationFingerprint = notificationFingerprint,
+                bottomBarCountSlot = bottomBarCountSlot,
+                bottomBarClearSlot = bottomBarClearSlot
+            )
+            return BuiltWidgetPayload(views = views, state = state)
         }
 
         private fun resolveDirectActivityPendingIntent(

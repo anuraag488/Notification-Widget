@@ -44,7 +44,9 @@ object DashboardWidgetUpdater {
 
     private val widgetUpdateQueue = SerializedIoQueue()
     private val debounceScheduled = AtomicBoolean(false)
+    private val pendingDebouncedFullRedraw = AtomicBoolean(false)
     private val pendingWidgetRedraw = AtomicBoolean(false)
+    private val pendingNotificationRedraw = AtomicBoolean(false)
     private val pendingCalendarRefresh = AtomicBoolean(false)
     private val pendingWeatherRefresh = AtomicBoolean(false)
     private val pendingWeatherForce = AtomicBoolean(false)
@@ -65,15 +67,20 @@ object DashboardWidgetUpdater {
     @Volatile
     private var cachedWidgetIds: IntArray? = null
 
-    private val debouncedNotifRefresh = Runnable {
+    private val debouncedRefreshRunnable = Runnable {
         debounceScheduled.set(false)
+        val runFull = pendingDebouncedFullRedraw.getAndSet(false)
         val ctx = appCtxForDebounce ?: return@Runnable
         if (!ScreenStateMonitor.isScreenOn(ctx)) {
-            pendingWidgetRedraw.set(true)
+            if (runFull) pendingWidgetRedraw.set(true) else pendingNotificationRedraw.set(true)
             return@Runnable
         }
         widgetUpdateQueue.execute {
-            updateAllWidgetsImmediate(ctx, notifyListDataChanged = true)
+            if (runFull) {
+                updateAllWidgetsImmediate(ctx, notifyListDataChanged = true)
+            } else {
+                updateNotificationWidgetsImmediate(ctx)
+            }
         }
     }
 
@@ -146,6 +153,7 @@ object DashboardWidgetUpdater {
     fun onWidgetsDeleted(context: Context, appWidgetIds: IntArray) {
         if (appWidgetIds.isEmpty()) return
         val appCtx = context.applicationContext
+        DashboardWidgetProvider.invalidateRenderedWidgets(appWidgetIds)
         SettingsStore.removeWidgetProfiles(appCtx, appWidgetIds)
         NotificationHub.clearBatchCache()
         val remaining = getWidgetIds(appCtx, forceQuery = true)
@@ -236,6 +244,7 @@ object DashboardWidgetUpdater {
         } else {
             cachedWidgetIds = IntArray(0)
             cachedHasWidgets = false
+            DashboardWidgetProvider.clearRenderedWidgetStates()
             ScreenStateMonitor.unregister(appCtx)
             if (prev != false) {
                 clearDeferredFlags()
@@ -246,8 +255,12 @@ object DashboardWidgetUpdater {
 
     fun onScreenTurnedOff() {
         if (debounceScheduled.getAndSet(false)) {
-            SharedMainHandler.removeCallbacks(debouncedNotifRefresh)
-            pendingWidgetRedraw.set(true)
+            SharedMainHandler.removeCallbacks(debouncedRefreshRunnable)
+            if (pendingDebouncedFullRedraw.getAndSet(false)) {
+                pendingWidgetRedraw.set(true)
+            } else {
+                pendingNotificationRedraw.set(true)
+            }
         }
     }
 
@@ -286,13 +299,16 @@ object DashboardWidgetUpdater {
         } else {
             NotificationHub.onScreenTurnedOn()
         }
-        val needRedraw = pendingWidgetRedraw.getAndSet(false) || dateRolledOver
+        val needFullRedraw = pendingWidgetRedraw.getAndSet(false) || dateRolledOver
+        val needNotifRedraw = pendingNotificationRedraw.getAndSet(false) && anyNotif
 
         if (needCal || needWeather) {
-            // If notifications changed while asleep and only weather is fetching over the network,
-            // paint the cached widget immediately so the user does not see stale notifications.
-            if (needRedraw && !notifHydrating && !needCal) {
+            // If notifications changed while asleep and weather/calendar is refreshing in background,
+            // paint the affected widgets immediately so the user does not see stale notifications.
+            if (needFullRedraw && !notifHydrating && !needCal) {
                 updateAllWidgets(appCtx, notifyListDataChanged = true)
+            } else if (needNotifRedraw && !needFullRedraw && !notifHydrating) {
+                updateNotificationWidgets(appCtx)
             }
             AppCoroutineScopes.io.launch {
                 when {
@@ -300,7 +316,7 @@ object DashboardWidgetUpdater {
                         refreshWeatherAndCalendarSuspended(
                             context = appCtx,
                             forceWeather = needWeatherForce,
-                            forceWidgetRedraw = needRedraw && !notifHydrating,
+                            forceWidgetRedraw = needFullRedraw && !notifHydrating,
                             requireActiveWidgets = true,
                             includeCalendar = true,
                             allowWhenScreenOff = true
@@ -309,7 +325,7 @@ object DashboardWidgetUpdater {
                     needCal -> {
                         refreshCalendarOnlySuspended(
                             context = appCtx,
-                            forceWidgetRedraw = needRedraw && !notifHydrating,
+                            forceWidgetRedraw = needFullRedraw && !notifHydrating,
                             requireActiveWidgets = true,
                             allowWhenScreenOff = true
                         )
@@ -325,25 +341,60 @@ object DashboardWidgetUpdater {
                     }
                 }
             }
-        } else if (needRedraw && !notifHydrating) {
+        } else if (needFullRedraw) {
             updateAllWidgets(appCtx, notifyListDataChanged = true)
+        } else if (needNotifRedraw && !notifHydrating) {
+            updateNotificationWidgets(appCtx)
         }
     }
 
     fun requestNotificationsRefresh(context: Context) {
         val appCtx = context.applicationContext
-        if (!hasActiveWidgets(appCtx)) return
+        if (!hasActiveWidgets(appCtx) || !anyWidgetShowsNotifications(appCtx)) return
         if (!ScreenStateMonitor.isScreenOn(appCtx)) {
-            pendingWidgetRedraw.set(true)
+            pendingNotificationRedraw.set(true)
             if (debounceScheduled.getAndSet(false)) {
-                SharedMainHandler.removeCallbacks(debouncedNotifRefresh)
+                SharedMainHandler.removeCallbacks(debouncedRefreshRunnable)
+                if (pendingDebouncedFullRedraw.getAndSet(false)) {
+                    pendingWidgetRedraw.set(true)
+                }
             }
             return
         }
         appCtxForDebounce = appCtx
-        SharedMainHandler.removeCallbacks(debouncedNotifRefresh)
+        SharedMainHandler.removeCallbacks(debouncedRefreshRunnable)
         debounceScheduled.set(true)
-        SharedMainHandler.postDelayed(debouncedNotifRefresh, DEBOUNCE_MS)
+        SharedMainHandler.postDelayed(debouncedRefreshRunnable, DEBOUNCE_MS)
+    }
+
+    fun requestDebouncedFullRefresh(context: Context) {
+        val appCtx = context.applicationContext
+        if (!hasActiveWidgets(appCtx)) return
+        if (!ScreenStateMonitor.isScreenOn(appCtx)) {
+            pendingWidgetRedraw.set(true)
+            pendingDebouncedFullRedraw.set(false)
+            if (debounceScheduled.getAndSet(false)) {
+                SharedMainHandler.removeCallbacks(debouncedRefreshRunnable)
+            }
+            return
+        }
+        pendingDebouncedFullRedraw.set(true)
+        appCtxForDebounce = appCtx
+        SharedMainHandler.removeCallbacks(debouncedRefreshRunnable)
+        debounceScheduled.set(true)
+        SharedMainHandler.postDelayed(debouncedRefreshRunnable, DEBOUNCE_MS)
+    }
+
+    fun updateNotificationWidgets(context: Context) {
+        val appCtx = context.applicationContext
+        if (!hasActiveWidgets(appCtx) || !anyWidgetShowsNotifications(appCtx)) return
+        if (!ScreenStateMonitor.isScreenOn(appCtx)) {
+            pendingNotificationRedraw.set(true)
+            return
+        }
+        widgetUpdateQueue.execute {
+            updateNotificationWidgetsImmediate(appCtx)
+        }
     }
 
     fun onSettingsUpdated(
@@ -400,7 +451,7 @@ object DashboardWidgetUpdater {
 
         if (!hasWidgets) return
         if (debounceWidgetRedraw) {
-            requestNotificationsRefresh(appCtx)
+            requestDebouncedFullRefresh(appCtx)
         } else {
             updateAllWidgets(appCtx, notifyListDataChanged = true)
         }
@@ -462,6 +513,29 @@ object DashboardWidgetUpdater {
         }
     }
 
+    private fun updateNotificationWidgetsImmediate(appCtx: Context) {
+        if (!ScreenStateMonitor.isScreenOn(appCtx)) {
+            pendingNotificationRedraw.set(true)
+            return
+        }
+        val ids = getWidgetIds(appCtx)
+        if (ids.isEmpty()) return
+        pendingNotificationRedraw.set(false)
+        val mgr = AppWidgetManager.getInstance(appCtx)
+        var legacyChangedIds: MutableList<Int>? = null
+        for (id in ids) {
+            val needsLegacyNotify = DashboardWidgetProvider.updateSingleWidgetNotifications(appCtx, mgr, id)
+            if (needsLegacyNotify) {
+                if (legacyChangedIds == null) legacyChangedIds = ArrayList(ids.size)
+                legacyChangedIds.add(id)
+            }
+        }
+        if (legacyChangedIds != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            @Suppress("DEPRECATION")
+            mgr.notifyAppWidgetViewDataChanged(legacyChangedIds.toIntArray(), R.id.widget_notifications_list)
+        }
+    }
+
     private fun updateAllWidgetsImmediate(appCtx: Context, notifyListDataChanged: Boolean) {
         if (!ScreenStateMonitor.isScreenOn(appCtx)) {
             pendingWidgetRedraw.set(true)
@@ -471,6 +545,7 @@ object DashboardWidgetUpdater {
         val ids = getWidgetIds(appCtx, forceQuery = true)
         if (ids.isEmpty()) return
         pendingWidgetRedraw.set(false)
+        pendingNotificationRedraw.set(false)
         lastRenderedDateEpochDay = LocalDate.now().toEpochDay()
         ids.forEach { id ->
             DashboardWidgetProvider.updateSingleWidget(appCtx, mgr, id)
@@ -506,7 +581,8 @@ object DashboardWidgetUpdater {
         DashboardSnapshotStore.ensureLoaded(appCtx)
 
         val todayEpochDay = LocalDate.now().toEpochDay()
-        var needsRedraw = forceWidgetRedraw || (todayEpochDay != lastRenderedDateEpochDay)
+        val dateRolledOver = todayEpochDay != lastRenderedDateEpochDay
+        var needsRedraw = forceWidgetRedraw || dateRolledOver
 
         val prevEvents = DashboardSnapshotStore.events.value
         val events = CalendarRepository.loadUpcomingEvents(appCtx, limit = settings.calendarEventCount)
@@ -521,7 +597,17 @@ object DashboardWidgetUpdater {
         }
 
         if (needsRedraw) {
-            updateAllWidgetsSuspended(appCtx, notifyListDataChanged = true)
+            if (forceWidgetRedraw || dateRolledOver) {
+                updateAllWidgetsSuspended(appCtx, notifyListDataChanged = true)
+            } else {
+                val persisted = SettingsStore.ensureLoaded(appCtx)
+                val calIds = getWidgetIds(appCtx)
+                    .filter { persisted.effectiveSettings(it).showCalendarSection }
+                    .toIntArray()
+                if (calIds.isNotEmpty()) {
+                    updateWidgetsSuspended(appCtx, calIds, notifyListDataChanged = true)
+                }
+            }
         }
     }
 
@@ -561,7 +647,17 @@ object DashboardWidgetUpdater {
             handleWeatherRetryScheduling(appCtx, state)
         }
         if (needsRedraw && hasActiveWidgets(appCtx)) {
-            updateAllWidgetsSuspended(appCtx, notifyListDataChanged = true)
+            if (forceWidgetRedraw) {
+                updateAllWidgetsSuspended(appCtx, notifyListDataChanged = true)
+            } else {
+                val persisted = SettingsStore.ensureLoaded(appCtx)
+                val weatherIds = getWidgetIds(appCtx)
+                    .filter { persisted.effectiveSettings(it).showWeatherSection }
+                    .toIntArray()
+                if (weatherIds.isNotEmpty()) {
+                    updateWidgetsSuspended(appCtx, weatherIds, notifyListDataChanged = true)
+                }
+            }
         }
     }
 
@@ -875,7 +971,9 @@ object DashboardWidgetUpdater {
 
     private fun clearDeferredFlags() {
         debounceScheduled.set(false)
+        pendingDebouncedFullRedraw.set(false)
         pendingWidgetRedraw.set(false)
+        pendingNotificationRedraw.set(false)
         pendingCalendarRefresh.set(false)
         pendingWeatherRefresh.set(false)
         pendingWeatherForce.set(false)
@@ -884,7 +982,8 @@ object DashboardWidgetUpdater {
 
     fun cancelPeriodicRefresh(context: Context) {
         ScreenStateMonitor.unregister(context)
-        SharedMainHandler.removeCallbacks(debouncedNotifRefresh)
+        DashboardWidgetProvider.clearRenderedWidgetStates()
+        SharedMainHandler.removeCallbacks(debouncedRefreshRunnable)
         SharedMainHandler.removeCallbacks(debouncedPreviewRefresh)
         appCtxForDebounce = null
         clearDeferredFlags()
