@@ -384,6 +384,17 @@ internal fun SliderRow(spec: SliderSpec, settings: DashboardSettings, onUpdate: 
     val current = spec.get(settings); val mod = current != spec.defaultVal; val cs = MaterialTheme.colorScheme
     val valueText = if (spec.pillAtMax && current >= spec.range.last) "Pill" else "$current${spec.unit}"
     val steps = if (spec.stepSize > 1) (((spec.range.last - spec.range.first) / spec.stepSize) - 1).coerceAtLeast(0) else 0
+    val coerced = current.toFloat().coerceIn(spec.range.first.toFloat(), spec.range.last.toFloat())
+    val sliderState = rememberSliderState(
+        value = coerced,
+        steps = steps,
+        trackRange = spec.range.first.toFloat()..spec.range.last.toFloat()
+    )
+    LaunchedEffect(coerced, sliderState.isDragging) {
+        if (!sliderState.isDragging && sliderState.value != coerced) {
+            sliderState.value = coerced
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -394,13 +405,12 @@ internal fun SliderRow(spec: SliderSpec, settings: DashboardSettings, onUpdate: 
             }
         }
         Slider(
-            value = current.toFloat().coerceIn(spec.range.first.toFloat(), spec.range.last.toFloat()),
+            state = sliderState,
             onValueChange = { raw ->
+                sliderState.value = raw
                 val snapped = (if (spec.stepSize > 1) (raw / spec.stepSize).roundToInt() * spec.stepSize else raw.roundToInt()).coerceIn(spec.range)
                 if (snapped != current) onUpdate { spec.set(this, snapped) }
             },
-            valueRange = spec.range.first.toFloat()..spec.range.last.toFloat(),
-            steps = steps,
             modifier = Modifier.fillMaxWidth().height(34.dp)
         )
     }

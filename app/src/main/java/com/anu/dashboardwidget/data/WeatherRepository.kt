@@ -17,6 +17,7 @@ import android.text.format.DateFormat
 import androidx.core.content.ContextCompat
 import com.anu.dashboardwidget.core.AppJson
 import com.anu.dashboardwidget.core.AppLogger
+import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.model.DashboardSettings
 import com.anu.dashboardwidget.model.WeatherProviderOption
 import com.anu.dashboardwidget.model.WeatherSnapshot
@@ -607,7 +608,7 @@ object WeatherRepository {
             conn.setRequestProperty("User-Agent", "AnuDashboardWidget/1.0")
             val code = conn.responseCode
             if (code !in 200..299) {
-                runCatching { conn.errorStream?.use { readBounded(it, 4096) } }
+                runQuietly { conn.errorStream?.use { readBounded(it, 4096) } }
                 AppLogger.w(TAG, "HTTP $code from ${parsedUrl.host}")
                 when (code) {
                     401, 403 -> throw WeatherHttpException(code, "Invalid weather API key (HTTP $code)")

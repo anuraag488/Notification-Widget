@@ -20,6 +20,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -28,12 +31,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,8 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.dashboardwidget.R
@@ -69,8 +72,18 @@ fun WeatherAndCalendarTabContent(
     onRefreshWeatherNow: () -> Unit
 ) {
     var manualCity by rememberSaveable(settings.manualLocation) { mutableStateOf(settings.manualLocation) }
-    var googleKey by rememberSaveable(settings.googleWeatherApiKey) { mutableStateOf(settings.googleWeatherApiKey) }
-    var owmKey by rememberSaveable(settings.openWeatherApiKey) { mutableStateOf(settings.openWeatherApiKey) }
+    val googleKeyState = rememberTextFieldState(initialText = settings.googleWeatherApiKey)
+    LaunchedEffect(settings.googleWeatherApiKey) {
+        if (googleKeyState.text.toString() != settings.googleWeatherApiKey) {
+            googleKeyState.setTextAndPlaceCursorAtEnd(settings.googleWeatherApiKey)
+        }
+    }
+    val owmKeyState = rememberTextFieldState(initialText = settings.openWeatherApiKey)
+    LaunchedEffect(settings.openWeatherApiKey) {
+        if (owmKeyState.text.toString() != settings.openWeatherApiKey) {
+            owmKeyState.setTextAndPlaceCursorAtEnd(settings.openWeatherApiKey)
+        }
+    }
     var showApiKey by remember { mutableStateOf(false) }
     val orderedFields = remember(settings.weatherInfoOrder) { settings.sanitized().weatherInfoOrder }
     var activeAppPicker by remember { mutableStateOf<LaunchAppTarget?>(null) }
@@ -111,13 +124,11 @@ fun WeatherAndCalendarTabContent(
             }
 
             if (settings.weatherProvider == WeatherProviderOption.GOOGLE) {
-                OutlinedTextField(
-                    value = googleKey,
-                    onValueChange = { googleKey = it },
+                OutlinedSecureTextField(
+                    state = googleKeyState,
                     label = { Text("Google Weather API Key") },
-                    singleLine = true,
                     shape = RoundedCornerShape(14.dp),
-                    visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    textObfuscationMode = if (showApiKey) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
                     trailingIcon = {
                         TextButton(onClick = { showApiKey = !showApiKey }) {
                             Text(if (showApiKey) "Hide" else "Show")
@@ -126,13 +137,11 @@ fun WeatherAndCalendarTabContent(
                     modifier = Modifier.fillMaxWidth()
                 )
             } else if (settings.weatherProvider == WeatherProviderOption.OPEN_WEATHER_MAP) {
-                OutlinedTextField(
-                    value = owmKey,
-                    onValueChange = { owmKey = it },
+                OutlinedSecureTextField(
+                    state = owmKeyState,
                     label = { Text("OpenWeather API Key") },
-                    singleLine = true,
                     shape = RoundedCornerShape(14.dp),
-                    visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    textObfuscationMode = if (showApiKey) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
                     trailingIcon = {
                         TextButton(onClick = { showApiKey = !showApiKey }) {
                             Text(if (showApiKey) "Hide" else "Show")
@@ -157,8 +166,8 @@ fun WeatherAndCalendarTabContent(
                     onUpdateSettings {
                         copy(
                             manualLocation = manualCity.trim(),
-                            googleWeatherApiKey = googleKey.trim(),
-                            openWeatherApiKey = owmKey.trim()
+                            googleWeatherApiKey = googleKeyState.text.toString().trim(),
+                            openWeatherApiKey = owmKeyState.text.toString().trim()
                         )
                     }
                     onRefreshWeatherNow()
