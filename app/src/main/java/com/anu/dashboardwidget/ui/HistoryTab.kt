@@ -308,6 +308,7 @@ fun HistoryTabContent(
             },
             placeholder = { Text("Search notifications, apps, OTPs…") },
             singleLine = true,
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -355,7 +356,7 @@ fun HistoryTabContent(
                                 )
                                 .animateContentSize()
                                 .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalAlignment = Alignment.Top,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             HistoryAppIconBadge(iconState = iconState, appName = s.appName, sizeDp = 30)

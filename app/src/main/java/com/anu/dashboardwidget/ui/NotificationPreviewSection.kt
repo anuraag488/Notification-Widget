@@ -103,7 +103,7 @@ internal fun NotificationCardPreviewSection(settings: DashboardSettings) {
     }
 
     val scheme = settings.activeColors(isLight)
-    val accentColor = Color(settings.accentOption.colorArgb)
+    val accentColor = Color(settings.accentOption.colorArgbFor(isLight))
     val cardCorner = settings.cardCornerRadiusDp.dp
     val titleColor = scheme.notifTitleColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
     val bodyColor = scheme.notifBodyColorArgb?.let { Color(it) } ?: if (isLight) Color(0xFF000000) else Color(0xFFFFFFFF)
@@ -272,9 +272,9 @@ private fun PreviewNotificationCard(
         NotificationPreviewStyle.VIDEO_AUDIO -> 0xFF8B5CF6.toInt()
         NotificationPreviewStyle.MEDIA -> 0xFF1DB954.toInt()
         NotificationPreviewStyle.CALL -> 0xFF16A34A.toInt()
-        NotificationPreviewStyle.PROGRESS -> settings.accentOption.colorArgb
+        NotificationPreviewStyle.PROGRESS -> settings.accentOption.colorArgbFor(isLight)
         NotificationPreviewStyle.PINNED_RULE -> 0xFFF59E0B.toInt()
-        NotificationPreviewStyle.EMPTY -> settings.accentOption.colorArgb
+        NotificationPreviewStyle.EMPTY -> settings.accentOption.colorArgbFor(isLight)
     }
     val borderColor = adjustPreviewBorderColor(sampleAccentArgb, isLight)
     val canDismiss = style != NotificationPreviewStyle.MEDIA &&
@@ -349,10 +349,14 @@ private fun PreviewNotificationCard(
             val btnDp = settings.notifQuickPillIconSizeDp.dp
             val iconInnerDp = (settings.notifQuickPillIconSizeDp * 0.65f).dp
 
+            val pillBorderColor = (if (isLight) Color(0xFF0F172A) else Color.White).copy(
+                alpha = if (isLight) 0x22 / 255f else 0x2C / 255f
+            )
             Row(
                 modifier = Modifier
                     .clip(pillShape)
                     .background(pillBgColor)
+                    .border(0.75.dp, pillBorderColor, pillShape)
                     .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -536,12 +540,18 @@ private fun PreviewNotificationCard(
                     Text(
                         text = startLbl,
                         fontSize = (settings.notifMetaTextSp - 0.5f).coerceAtLeast(8f).sp,
+                        fontFamily = composeFont,
+                        fontWeight = settings.notifMetaStyle.toComposeWeight(font),
+                        fontStyle = settings.notifMetaStyle.toComposeFontStyle(),
                         color = metaColor,
                         maxLines = 1
                     )
                     Text(
                         text = endLbl,
                         fontSize = (settings.notifMetaTextSp - 0.5f).coerceAtLeast(8f).sp,
+                        fontFamily = composeFont,
+                        fontWeight = settings.notifMetaStyle.toComposeWeight(font),
+                        fontStyle = settings.notifMetaStyle.toComposeFontStyle(),
                         color = metaColor,
                         maxLines = 1
                     )

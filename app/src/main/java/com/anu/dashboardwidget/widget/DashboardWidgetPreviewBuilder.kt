@@ -51,7 +51,8 @@ internal object DashboardWidgetPreviewBuilder {
         val isLight = DashboardWidgetProvider.resolveIsLight(context, mode)
         val font = settings.widgetFontFamily
         val density = context.resources.displayMetrics.density
-        val accent = settings.accentOption.colorArgb
+        val lAccent = settings.accentOption.colorArgbFor(isLight = true)
+        val dAccent = settings.accentOption.colorArgbFor(isLight = false)
 
         val lTitle = settings.lightColors.notifTitleColorArgb ?: 0xFF0F172A.toInt()
         val dTitle = settings.darkColors.notifTitleColorArgb ?: 0xFFF8FAFC.toInt()
@@ -135,7 +136,7 @@ internal object DashboardWidgetPreviewBuilder {
             val lCalEv = settings.lightColors.calendarEventColorArgb ?: lTitle
             val dCalEv = settings.darkColors.calendarEventColorArgb ?: dTitle
 
-            setIconTint(rv, R.id.preview_cal_icon, mode, isLight, settings.lightColors.calendarDateColorArgb ?: accent, settings.darkColors.calendarDateColorArgb ?: accent)
+            setIconTint(rv, R.id.preview_cal_icon, mode, isLight, settings.lightColors.calendarDateColorArgb ?: lAccent, settings.darkColors.calendarDateColorArgb ?: dAccent)
             WidgetTextStyler.setText(rv, R.id.preview_cal_date, CalendarRepository.formatDayMonthDay(LocalDate.now()), font, settings.calendarDateStyle)
             WidgetThemeColor.setTextColor(rv, R.id.preview_cal_date, mode, isLight, lCalDate, dCalDate)
 
@@ -147,7 +148,7 @@ internal object DashboardWidgetPreviewBuilder {
             WidgetTextStyler.setText(rv, R.id.preview_cal_time0, ev0?.let { CalendarRepository.formatCompactEventSchedule(it, is24h) } ?: "10:00", font, settings.calendarTimeStyle)
             WidgetThemeColor.setTextColor(rv, R.id.preview_cal_title0, mode, isLight, lCalEv, dCalEv)
             WidgetThemeColor.setTextColor(rv, R.id.preview_cal_time0, mode, isLight, lMeta, dMeta)
-            setIconTint(rv, R.id.preview_cal_bar0, mode, isLight, ev0?.displayColor?.takeIf { it != 0 } ?: accent, ev0?.displayColor?.takeIf { it != 0 } ?: accent)
+            setIconTint(rv, R.id.preview_cal_bar0, mode, isLight, ev0?.displayColor?.takeIf { it != 0 } ?: lAccent, ev0?.displayColor?.takeIf { it != 0 } ?: dAccent)
 
             WidgetTextStyler.setText(rv, R.id.preview_cal_title1, ev1?.title ?: "Design Review", font, settings.calendarEventStyle)
             WidgetTextStyler.setText(rv, R.id.preview_cal_time1, ev1?.let { CalendarRepository.formatCompactEventSchedule(it, is24h) } ?: "14:30", font, settings.calendarTimeStyle)
@@ -168,6 +169,12 @@ internal object DashboardWidgetPreviewBuilder {
             WidgetTextStyler.setText(rv, R.id.preview_notif0_meta, "Messages • 2 msgs", font, settings.notifMetaStyle)
             WidgetTextStyler.setText(rv, R.id.preview_notif0_time, "09:42", font, settings.notifMetaStyle)
             WidgetTextStyler.setText(rv, R.id.preview_notif0_title, "Riya", font, settings.notifTitleStyle)
+            val previewBubbleBgRes = when (mode) {
+                WidgetThemeMode.SYSTEM -> R.drawable.widget_chat_bubble_in_first_sys
+                WidgetThemeMode.LIGHT -> R.drawable.widget_chat_bubble_in_first_light
+                WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> R.drawable.widget_chat_bubble_in_first_dark
+            }
+            rv.setInt(R.id.preview_notif0_body, "setBackgroundResource", previewBubbleBgRes)
             WidgetTextStyler.setText(rv, R.id.preview_notif0_body, "See you at coffee in 10 mins!", font, settings.notifBodyStyle)
             WidgetThemeColor.setTextColor(rv, R.id.preview_notif0_meta, mode, isLight, lMeta, dMeta)
             WidgetThemeColor.setTextColor(rv, R.id.preview_notif0_time, mode, isLight, lMeta, dMeta)
@@ -176,8 +183,8 @@ internal object DashboardWidgetPreviewBuilder {
 
             WidgetCardDrawables.applyCardFill(rv, R.id.preview_notif1_bg, settings.cardCornerRadiusDp, settings, isLight)
             rv.setImageViewResource(R.id.preview_notif1_border, WidgetCardDrawables.notifBorder(settings.cardCornerRadiusDp))
-            WidgetThemeColor.setColorFilter(rv, R.id.preview_notif1_border, mode, isLight, accent, accent)
-            setIconTint(rv, R.id.preview_notif1_icon, mode, isLight, accent, accent)
+            WidgetThemeColor.setColorFilter(rv, R.id.preview_notif1_border, mode, isLight, lAccent, dAccent)
+            setIconTint(rv, R.id.preview_notif1_icon, mode, isLight, lAccent, dAccent)
             WidgetTextStyler.setText(rv, R.id.preview_notif1_meta, "Mail • Inbox", font, settings.notifMetaStyle)
             WidgetTextStyler.setText(rv, R.id.preview_notif1_time, "09:15", font, settings.notifMetaStyle)
             WidgetTextStyler.setText(rv, R.id.preview_notif1_title, "Flight Check-in Open", font, settings.notifTitleStyle)

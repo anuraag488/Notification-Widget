@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -157,8 +158,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(selectedTab) {
-                if (selectedTab == TAB_WEATHER && installedApps.isEmpty()) {
+            LaunchedEffect(selectedTab, permissionTick) {
+                if (selectedTab == TAB_WEATHER && (installedApps.isEmpty() || cachedInstalledApps == null)) {
                     installedApps = withContext(Dispatchers.IO) { loadInstalledAppsCached(applicationContext) }
                 }
             }
@@ -168,10 +169,14 @@ class MainActivity : ComponentActivity() {
             }
             val hasCalendarPerm = remember(permissionTick) { CalendarRepository.hasCalendarPermission(this) }
             val hasLocationPerm = remember(permissionTick) { WeatherRepository.hasLocationPermission(this) }
-            val widgetIds = remember(permissionTick) { DashboardWidgetUpdater.getWidgetIds(this).sorted() }
+            val widgetIds = remember(permissionTick) {
+                DashboardWidgetUpdater.getWidgetIds(this, forceQuery = true).sorted()
+            }
 
             DashboardAppTheme(themeMode = settings.themeMode, accent = settings.accentOption) {
+                val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
                 Scaffold(
+                    modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
                     topBar = {
                         TopAppBar(
                             title = {
@@ -186,6 +191,7 @@ class MainActivity : ComponentActivity() {
                                     overflow = TextOverflow.Ellipsis
                                 )
                             },
+                            scrollBehavior = scrollBehavior,
                             colors = TopAppBarDefaults.topAppBarColors(
                                 containerColor = MaterialTheme.colorScheme.background,
                                 scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -287,6 +293,11 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         requestedTab = sanitizeTab(intent.getIntExtra(EXTRA_TAB, TAB_OVERVIEW))
         tabRequestNonce++
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        clearInstalledAppsCache()
     }
 
     override fun onResume() {

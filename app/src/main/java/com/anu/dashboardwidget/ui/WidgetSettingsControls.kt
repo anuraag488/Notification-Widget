@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -158,7 +156,7 @@ internal val BB_TOP_SPACING = SliderSpec("Top Spacing", "dp", Def.DEFAULT_BOTTOM
 internal val BB_ICON_SPACING = SliderSpec("Icon Spacing", "dp", Def.DEFAULT_BOTTOM_BAR_ICON_SPACING_DP, 0..18, get = { it.bottomBarIconSpacingDp }, set = { copy(bottomBarIconSpacingDp = it) })
 
 internal fun accentDisplayColor(opt: WidgetAccentOption, isLightTheme: Boolean): Color =
-    if (isLightTheme && opt == WidgetAccentOption.MONO) Color(0xFF334155) else Color(opt.colorArgb)
+    Color(opt.colorArgbFor(isLightTheme))
 
 private val CondensedDeviceName = DeviceFontFamilyName("sans-serif-condensed")
 private val CondensedComposeFont: FontFamily = FontFamily(
@@ -214,12 +212,12 @@ internal fun ResetChip(action: ResetAction, modCount: Int, modifier: Modifier, o
     val active = modCount > 0
     Row(
         modifier
-            .height(38.dp)
+            .heightIn(min = 38.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(if (active) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.6f))
             .border(1.dp, if (active) cs.primary.copy(alpha = 0.5f) else cs.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
             .clickable(enabled = active, onClick = onClick)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -270,8 +268,8 @@ internal fun SettingsCard(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (badgeCount > 0) {
-                        Box(Modifier.height(18.dp).clip(RoundedCornerShape(999.dp)).background(cs.primaryContainer).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                            Text("$badgeCount custom", fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer, maxLines = 1, softWrap = false)
+                        Box(Modifier.heightIn(min = 18.dp).clip(RoundedCornerShape(999.dp)).background(cs.primaryContainer).padding(horizontal = 6.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+                            Text("$badgeCount custom", fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.onPrimaryContainer, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -343,76 +341,32 @@ internal fun IconAction(iconRes: Int, desc: String, sizeDp: Int = 24, iconDp: In
 }
 
 @Composable
-internal fun RowDivider() = HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+internal fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onCheckedChange: (Boolean) -> Unit) =
+    ToggleSettingRow(title = title, checked = checked, subtitle = subtitle, onCheckedChange = onCheckedChange)
 
 @Composable
-internal fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onCheckedChange: (Boolean) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = cs.onSurface)
-            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = null)
-    }
-}
-
-@Composable
-internal fun StepperRow(title: String, valueLabel: String, canDec: Boolean, canInc: Boolean, onDec: () -> Unit, onInc: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = cs.onSurface, modifier = Modifier.weight(1f))
-        Row(Modifier.clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(12.dp)).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
-            StepButton(false, canDec, "Decrease $title", onDec)
-            Text(valueLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = cs.onSurface, textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.widthIn(min = 48.dp).padding(horizontal = 4.dp))
-            StepButton(true, canInc, "Increase $title", onInc)
-        }
-    }
-}
-
-@Composable
-private fun StepButton(isPlus: Boolean, enabled: Boolean, description: String, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val tint = if (enabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.35f)
-    Box(
-        Modifier
-            .size(30.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .semantics {
-                contentDescription = description
-                role = Role.Button
-            }
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(Modifier.size(12.dp)) {
-            val inset = 1.dp.toPx(); val stroke = 2.dp.toPx()
-            drawLine(tint, Offset(inset, size.height / 2f), Offset(size.width - inset, size.height / 2f), stroke, StrokeCap.Round)
-            if (isPlus) drawLine(tint, Offset(size.width / 2f, inset), Offset(size.width / 2f, size.height - inset), stroke, StrokeCap.Round)
-        }
-    }
-}
+internal fun StepperRow(title: String, valueLabel: String, canDec: Boolean, canInc: Boolean, onDec: () -> Unit, onInc: () -> Unit) =
+    StepperSettingRow(
+        title = title,
+        valueLabel = valueLabel,
+        onDecrement = onDec,
+        onIncrement = onInc,
+        decrementEnabled = canDec,
+        incrementEnabled = canInc
+    )
 
 @Composable
 internal fun StyleRow(spec: StyleSpec, settings: DashboardSettings, onUpdate: (DashboardSettings.() -> DashboardSettings) -> Unit) {
     val current = spec.get(settings); val cs = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(spec.label, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (current != spec.defaultVal) IconAction(R.drawable.ic_reset, "Reset ${spec.label}") { onUpdate { spec.set(this, spec.defaultVal) } }
         }
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(12.dp)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             WidgetTextStyle.entries.forEach { style ->
                 val sel = current == style
-                Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(9.dp)).background(if (sel) cs.primary else Color.Transparent).semantics { contentDescription = "${spec.label}: ${style.label}"; selected = sel; role = Role.RadioButton }.clickable { if (!sel) onUpdate { spec.set(this, style) } }, contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).heightIn(min = 32.dp).clip(RoundedCornerShape(9.dp)).background(if (sel) cs.primary else Color.Transparent).semantics { contentDescription = "${spec.label}: ${style.label}"; selected = sel; role = Role.RadioButton }.clickable { if (!sel) onUpdate { spec.set(this, style) } }.padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                     Text(
                         style.shortLabel, fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1,
                         color = if (sel) cs.onPrimary else cs.onSurfaceVariant,
@@ -432,10 +386,10 @@ internal fun SliderRow(spec: SliderSpec, settings: DashboardSettings, onUpdate: 
     val steps = if (spec.stepSize > 1) (((spec.range.last - spec.range.first) / spec.stepSize) - 1).coerceAtLeast(0) else 0
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(spec.label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (mod) IconAction(R.drawable.ic_reset, "Reset ${spec.label}") { onUpdate { spec.set(this, spec.defaultVal) } }
-            Box(Modifier.widthIn(min = 46.dp).height(22.dp).clip(RoundedCornerShape(999.dp)).background(if (mod) cs.primaryContainer else cs.surfaceContainerHigh).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.widthIn(min = 46.dp).heightIn(min = 22.dp).clip(RoundedCornerShape(999.dp)).background(if (mod) cs.primaryContainer else cs.surfaceContainerHigh).padding(horizontal = 8.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
                 Text(valueText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (mod) cs.onPrimaryContainer else cs.onSurfaceVariant, maxLines = 1, softWrap = false)
             }
         }
@@ -471,11 +425,11 @@ internal fun DualColorRow(target: ColorTarget, settings: DashboardSettings, onEd
 private fun SwatchBadge(tag: String, customArgb: Int?, fallbackArgb: Int) {
     val custom = customArgb != null; val cs = MaterialTheme.colorScheme
     Row(
-        Modifier.width(46.dp).height(26.dp).clip(RoundedCornerShape(999.dp))
+        Modifier.widthIn(min = 46.dp).heightIn(min = 26.dp).clip(RoundedCornerShape(999.dp))
             .background(if (custom) cs.primaryContainer else cs.surfaceContainerHigh)
             .border(if (custom) 1.dp else 0.75.dp, if (custom) cs.primary.copy(alpha = 0.7f) else cs.outlineVariant, RoundedCornerShape(999.dp))
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
     ) {
         Text(tag, style = MaterialTheme.typography.labelSmall, color = if (custom) cs.onPrimaryContainer else cs.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1)
         Box(Modifier.size(14.dp).clip(CircleShape).background(Color(customArgb ?: fallbackArgb).copy(alpha = if (custom) 1f else 0.85f)).border(if (custom) 1.25.dp else 0.75.dp, if (custom) cs.primary else cs.outline, CircleShape))

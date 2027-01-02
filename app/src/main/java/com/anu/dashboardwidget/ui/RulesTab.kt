@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -49,13 +50,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anu.dashboardwidget.R
 import com.anu.dashboardwidget.data.NotificationRuleEngine
+import com.anu.dashboardwidget.service.NotificationContentExtractor
 import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.DashboardDefaults
 import com.anu.dashboardwidget.model.InstalledAppEntry
@@ -314,11 +321,12 @@ private fun RuleEditorDialog(
     val liveMatches = remember(draft, activeNotifications) {
         val probe = draft.copy(enabled = true)
         activeNotifications.count {
+            val matchText = NotificationContentExtractor.extractRuleMatchText(it.messages, it.text)
             NotificationRuleEngine.matches(
                 rule = probe,
                 packageName = it.packageName,
                 title = it.title,
-                text = it.text,
+                text = matchText,
                 isOngoing = it.isOngoing,
                 isMedia = it.isMedia,
                 category = it.category
@@ -344,6 +352,7 @@ private fun RuleEditorDialog(
                     label = { Text("Rule name") },
                     placeholder = { Text("e.g. Auto-copy Bank OTPs") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -390,6 +399,7 @@ private fun RuleEditorDialog(
                         isError = !titleRegexValid,
                         supportingText = titleRegexError?.let { err -> { Text(err) } },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -415,6 +425,7 @@ private fun RuleEditorDialog(
                         isError = !textRegexValid,
                         supportingText = textRegexError?.let { err -> { Text(err) } },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -512,14 +523,36 @@ private fun RuleEditorDialog(
                     ) {
                         DashboardDefaults.HIGHLIGHT_PRESET_COLORS.forEach { c ->
                             val sel = draft.highlightColorArgb == c
+                            val swatch = Color(c)
                             Box(
                                 modifier = Modifier
-                                    .size(if (sel) 30.dp else 24.dp)
+                                    .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(Color(c))
-                                    .border(if (sel) 2.dp else 1.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                    .clickable { draft = draft.copy(highlightColorArgb = c) }
-                            )
+                                    .border(
+                                        width = if (sel) 2.dp else 0.dp,
+                                        color = if (sel) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                        shape = CircleShape
+                                    )
+                                    .padding(3.dp)
+                                    .clip(CircleShape)
+                                    .background(swatch)
+                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape)
+                                    .semantics {
+                                        selected = sel
+                                        role = Role.RadioButton
+                                    }
+                                    .clickable { draft = draft.copy(highlightColorArgb = c) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (sel) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_check),
+                                        contentDescription = "Selected highlight color",
+                                        tint = if (swatch.luminance() > 0.45f) Color(0xFF0A0F1A) else Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -535,6 +568,7 @@ private fun RuleEditorDialog(
                         onValueChange = { draft = draft.copy(autoTapActionQuery = it) },
                         label = { Text("Button label contains (e.g. Mark as read)") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -556,6 +590,13 @@ private fun RuleEditorDialog(
                     draft = draft.copy(actionSkipHistory = it)
                 }
 
+                if (!draft.hasAnyAction) {
+                    Text(
+                        text = "Select at least one action above to save this rule.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 Text(
                     text = "Live test: matches $liveMatches of ${activeNotifications.size} active notification${if (activeNotifications.size == 1) "" else "s"}",
                     style = MaterialTheme.typography.labelSmall,
@@ -614,6 +655,7 @@ private fun RuleEditorDialog(
                         onValueChange = { search = it },
                         label = { Text("Search apps or packages") },
                         singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -635,18 +677,21 @@ private fun RuleEditorDialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable {
-                                            selectedPkgs = if (checked) selectedPkgs - app.packageName else selectedPkgs + app.packageName
-                                        }
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .toggleable(
+                                            value = checked,
+                                            role = Role.Checkbox,
+                                            onValueChange = { on ->
+                                                selectedPkgs = if (on) selectedPkgs + app.packageName else selectedPkgs - app.packageName
+                                            }
+                                        )
                                         .padding(vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Checkbox(
                                         checked = checked,
-                                        onCheckedChange = { on ->
-                                            selectedPkgs = if (on) selectedPkgs + app.packageName else selectedPkgs - app.packageName
-                                        }
+                                        onCheckedChange = null
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(

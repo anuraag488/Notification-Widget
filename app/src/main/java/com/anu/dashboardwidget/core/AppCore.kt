@@ -1,5 +1,8 @@
 package com.anu.dashboardwidget.core
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -29,6 +32,19 @@ object AppCoroutineScopes {
         AppLogger.e("AppCoroutineScopes", "Uncaught coroutine exception", throwable)
     }
     val io: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + uncaughtHandler)
+}
+
+fun drawableToSquareBitmap(drawable: Drawable, sizePx: Int): Bitmap {
+    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val prevBounds = drawable.copyBounds()
+    try {
+        drawable.setBounds(0, 0, sizePx, sizePx)
+        drawable.draw(canvas)
+    } finally {
+        drawable.bounds = prevBounds
+    }
+    return bmp
 }
 
 inline fun runQuietly(

@@ -81,7 +81,10 @@ enum class WidgetAccentOption(val label: String, val colorArgb: Int) {
     VIOLET("Violet", 0xFF8B5CF6.toInt()),
     ROSE("Rose", 0xFFF43F5E.toInt()),
     AMBER("Amber", 0xFFF59E0B.toInt()),
-    MONO("Monochrome", 0xFFCBD5E1.toInt())
+    MONO("Monochrome", 0xFFCBD5E1.toInt());
+
+    fun colorArgbFor(isLight: Boolean): Int =
+        if (isLight && this == MONO) 0xFF334155.toInt() else colorArgb
 }
 
 object DashboardDefaults {

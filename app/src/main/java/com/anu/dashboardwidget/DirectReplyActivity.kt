@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,14 +44,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.data.SettingsStore
+import com.anu.dashboardwidget.model.WidgetThemeMode
 import com.anu.dashboardwidget.service.NotificationHub
 import com.anu.dashboardwidget.ui.DashboardAppTheme
 
@@ -91,6 +95,19 @@ class DirectReplyActivity : ComponentActivity() {
                 (inputChoices + item.smartReplies)
                     .distinct()
                     .take(6)
+            }
+
+            val systemDark = isSystemInDarkTheme()
+            val isDarkSurface = when (settings.themeMode) {
+                WidgetThemeMode.DARK, WidgetThemeMode.AMOLED -> true
+                WidgetThemeMode.LIGHT -> false
+                WidgetThemeMode.SYSTEM -> systemDark
+            }
+            val decorView = LocalView.current
+            LaunchedEffect(decorView, isDarkSurface) {
+                val insets = WindowCompat.getInsetsController(window, decorView)
+                insets.isAppearanceLightStatusBars = false
+                insets.isAppearanceLightNavigationBars = !isDarkSurface
             }
 
             DashboardAppTheme(
@@ -208,6 +225,7 @@ class DirectReplyActivity : ComponentActivity() {
                                     value = draft,
                                     onValueChange = { draft = it },
                                     placeholder = { Text(action.replyPlaceholder ?: "Write a reply…") },
+                                    shape = RoundedCornerShape(14.dp),
                                     maxLines = 4,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                     keyboardActions = KeyboardActions(onSend = { sendText(draft) }),

@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,9 +60,12 @@ class HistoryActivity : ComponentActivity() {
             val snoozedEntries by NotificationSnoozeStore.entriesFlow.collectAsStateWithLifecycle()
 
             DashboardAppTheme(themeMode = settings.themeMode, accent = settings.accentOption) {
+                val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
                 Scaffold(
+                    modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
                     topBar = {
                         TopAppBar(
+                            scrollBehavior = scrollBehavior,
                             title = {
                                 Text(
                                     text = "Notification History",

@@ -614,24 +614,27 @@ internal object NotificationContentExtractor {
                 ?.let { NotificationBitmapLoader.loadIconBitmapScaled(context, it, sourcePkg, MAX_PROGRESS_ICON_PX) }
         } else null
 
-        val renderedBar = if (isStyle && (segments.isNotEmpty() || points.isNotEmpty() || startIconBmp != null || endIconBmp != null || trackerIconBmp != null)) {
-            NotificationBitmapLoader.renderProgressStyleBarBitmap(
-                progress = clampedProg,
-                max = maxVal,
-                styledByProgress = styledByProgress,
-                segments = segments,
-                points = points,
-                startIcon = startIconBmp,
-                endIcon = endIconBmp,
-                trackerIcon = trackerIconBmp,
-                fallbackColor = fallbackAccentColor
-            )
-        } else {
-            null
+        val renderedBar = try {
+            if (isStyle && (segments.isNotEmpty() || points.isNotEmpty() || startIconBmp != null || endIconBmp != null || trackerIconBmp != null)) {
+                NotificationBitmapLoader.renderProgressStyleBarBitmap(
+                    progress = clampedProg,
+                    max = maxVal,
+                    styledByProgress = styledByProgress,
+                    segments = segments,
+                    points = points,
+                    startIcon = startIconBmp,
+                    endIcon = endIconBmp,
+                    trackerIcon = trackerIconBmp,
+                    fallbackColor = fallbackAccentColor
+                )
+            } else {
+                null
+            }
+        } finally {
+            startIconBmp?.let { if (!it.isRecycled) it.recycle() }
+            endIconBmp?.let { if (!it.isRecycled) it.recycle() }
+            trackerIconBmp?.let { if (!it.isRecycled) it.recycle() }
         }
-        startIconBmp?.let { if (!it.isRecycled) it.recycle() }
-        endIconBmp?.let { if (!it.isRecycled) it.recycle() }
-        trackerIconBmp?.let { if (!it.isRecycled) it.recycle() }
 
         return NotificationProgressInfo(
             progress = clampedProg,

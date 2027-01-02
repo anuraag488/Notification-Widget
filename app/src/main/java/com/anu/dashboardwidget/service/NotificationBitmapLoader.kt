@@ -21,6 +21,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.Size
 import android.view.ContextThemeWrapper
+import com.anu.dashboardwidget.core.drawableToSquareBitmap as coreDrawableToSquareBitmap
 import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.model.NotificationProgressPoint
 import com.anu.dashboardwidget.model.NotificationProgressSegment
@@ -330,18 +331,8 @@ internal object NotificationBitmapLoader {
         return ActionIconAnalysis(hasVisiblePixels = true, isMonochrome = isFlatSingleShade)
     }
 
-    fun drawableToSquareBitmap(drawable: Drawable, sizePx: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val prevBounds = drawable.copyBounds()
-        try {
-            drawable.setBounds(0, 0, sizePx, sizePx)
-            drawable.draw(canvas)
-        } finally {
-            drawable.bounds = prevBounds
-        }
-        return bmp
-    }
+    fun drawableToSquareBitmap(drawable: Drawable, sizePx: Int): Bitmap =
+        coreDrawableToSquareBitmap(drawable, sizePx)
 
     fun extractDominantColorFromBitmap(bitmap: Bitmap): Int? {
         val w = bitmap.width

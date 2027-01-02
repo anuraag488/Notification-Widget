@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,10 +39,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anu.dashboardwidget.core.AppJson
@@ -104,10 +110,19 @@ class WidgetConfigActivity : ComponentActivity() {
             val previewThemeMode = draftProfile.themeMode ?: settings.themeMode
             DashboardAppTheme(themeMode = previewThemeMode, accent = settings.accentOption) {
                 val cs = MaterialTheme.colorScheme
+                val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
                 Scaffold(
+                    modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
                     topBar = {
                         TopAppBar(
-                            title = { Text("Configure Widget") },
+                            title = {
+                                Text(
+                                    text = "Configure Widget",
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             navigationIcon = {
                                 IconButton(onClick = { finish() }) {
                                     Icon(
@@ -117,6 +132,7 @@ class WidgetConfigActivity : ComponentActivity() {
                                     )
                                 }
                             },
+                            scrollBehavior = scrollBehavior,
                             colors = TopAppBarDefaults.topAppBarColors(
                                 containerColor = cs.background,
                                 scrolledContainerColor = cs.surfaceContainerLow
@@ -152,17 +168,25 @@ class WidgetConfigActivity : ComponentActivity() {
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(34.dp)
+                                        .heightIn(min = 36.dp)
                                         .clip(RoundedCornerShape(9.dp))
                                         .background(if (sel) cs.primary else Color.Transparent)
-                                        .clickable { selectedTab = idx },
+                                        .semantics {
+                                            selected = sel
+                                            role = Role.Tab
+                                        }
+                                        .clickable { selectedTab = idx }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (sel) cs.onPrimary else cs.onSurfaceVariant
+                                        color = if (sel) cs.onPrimary else cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -210,13 +234,12 @@ class WidgetConfigActivity : ComponentActivity() {
         DashboardWidgetUpdater.onWidgetPresenceChanged(appCtx, hasWidgets = true)
         DashboardWidgetUpdater.onWidgetProfileUpdated(appCtx, appWidgetId, prevProfile, nextProfile)
 
-        val existingIds = DashboardWidgetUpdater.getWidgetIds(appCtx)
-        val otherIds = existingIds.filter { it != appWidgetId }.toIntArray()
-        if (otherIds.isNotEmpty()) {
-            DashboardWidgetUpdater.updateWidgetsAsync(appCtx, otherIds, notifyListDataChanged = true)
-        }
         DashboardWidgetUpdater.schedulePeriodicRefresh(appCtx)
-        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(appCtx, forceWeather = false)
+        DashboardWidgetUpdater.refreshWeatherAndCalendarAsync(
+            context = appCtx,
+            forceWeather = false,
+            forceWidgetRedraw = false
+        )
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
         finish()
     }

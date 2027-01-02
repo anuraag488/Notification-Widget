@@ -28,7 +28,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +52,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,7 +90,7 @@ fun WidgetProfileConfigScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Profile Header & Reset
-        ProfileCard {
+        SectionCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -130,7 +128,7 @@ fun WidgetProfileConfigScreen(
         }
 
         // Section Visibility Overrides
-        ProfileCard {
+        SectionCard {
             Text(
                 text = "VISIBLE SECTIONS",
                 style = MaterialTheme.typography.labelSmall,
@@ -146,7 +144,7 @@ fun WidgetProfileConfigScreen(
                 offLabel = "Hide",
                 onSelect = { onChangeProfile(profile.copy(showWeatherSection = it)) }
             )
-            ProfileRowDivider()
+            RowDivider()
             TriStateOverrideRow(
                 title = "Calendar Events",
                 globalValue = globalSettings.showCalendarSection,
@@ -155,7 +153,7 @@ fun WidgetProfileConfigScreen(
                 offLabel = "Hide",
                 onSelect = { onChangeProfile(profile.copy(showCalendarSection = it)) }
             )
-            ProfileRowDivider()
+            RowDivider()
             TriStateOverrideRow(
                 title = "Pin Weather & Calendar",
                 globalValue = globalSettings.pinWeatherCalendarToTop,
@@ -164,7 +162,7 @@ fun WidgetProfileConfigScreen(
                 offLabel = "Scroll",
                 onSelect = { onChangeProfile(profile.copy(pinWeatherCalendarToTop = it)) }
             )
-            ProfileRowDivider()
+            RowDivider()
             TriStateOverrideRow(
                 title = "Notifications List",
                 globalValue = globalSettings.showNotificationsSection,
@@ -173,7 +171,7 @@ fun WidgetProfileConfigScreen(
                 offLabel = "Hide",
                 onSelect = { onChangeProfile(profile.copy(showNotificationsSection = it)) }
             )
-            ProfileRowDivider()
+            RowDivider()
             TriStateOverrideRow(
                 title = "Bottom Action Bar",
                 globalValue = globalSettings.showBottomBar,
@@ -185,7 +183,7 @@ fun WidgetProfileConfigScreen(
         }
 
         // Theme & Limit Overrides
-        ProfileCard {
+        SectionCard {
             Text(
                 text = "THEME & NOTIFICATION LIMIT",
                 style = MaterialTheme.typography.labelSmall,
@@ -219,7 +217,7 @@ fun WidgetProfileConfigScreen(
                 }
             }
 
-            ProfileRowDivider()
+            RowDivider()
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -257,42 +255,25 @@ fun WidgetProfileConfigScreen(
                     }
                 }
                 val currentMax = effective.maxVisibleNotifications
-                OutlinedButton(
-                    onClick = {
+                CompactPillStepper(
+                    title = "max visible notifications",
+                    valueLabel = "$currentMax",
+                    canDec = currentMax > DashboardDefaults.MIN_NOTIF_COUNT,
+                    canInc = currentMax < DashboardDefaults.MAX_NOTIF_COUNT,
+                    onDec = {
                         val next = (currentMax - 1).coerceAtLeast(DashboardDefaults.MIN_NOTIF_COUNT)
                         onChangeProfile(profile.copy(maxVisibleNotifications = next))
                     },
-                    enabled = currentMax > DashboardDefaults.MIN_NOTIF_COUNT,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .heightIn(min = 34.dp)
-                        .widthIn(min = 36.dp)
-                        .semantics { contentDescription = "Decrease max visible notifications" }
-                ) { Text("−") }
-                Text(
-                    text = "$currentMax",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(min = 28.dp)
-                )
-                OutlinedButton(
-                    onClick = {
+                    onInc = {
                         val next = (currentMax + 1).coerceAtMost(DashboardDefaults.MAX_NOTIF_COUNT)
                         onChangeProfile(profile.copy(maxVisibleNotifications = next))
-                    },
-                    enabled = currentMax < DashboardDefaults.MAX_NOTIF_COUNT,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .heightIn(min = 34.dp)
-                        .widthIn(min = 36.dp)
-                        .semantics { contentDescription = "Increase max visible notifications" }
-                ) { Text("+") }
+                    }
+                )
             }
         }
 
         // Package Filter Card (ALL / INCLUDE_ONLY / EXCLUDE)
-        ProfileCard {
+        SectionCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -329,12 +310,17 @@ fun WidgetProfileConfigScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(34.dp)
+                            .heightIn(min = 36.dp)
                             .clip(RoundedCornerShape(9.dp))
                             .background(if (sel) cs.primary else Color.Transparent)
+                            .semantics {
+                                selected = sel
+                                role = Role.RadioButton
+                            }
                             .clickable {
                                 onChangeProfile(profile.copy(packageFilterMode = mode))
-                            },
+                            }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -522,27 +508,6 @@ fun WidgetProfileConfigScreen(
 }
 
 @Composable
-private fun ProfileCard(content: @Composable () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(cs.surface)
-            .border(1.dp, cs.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun ProfileRowDivider() {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-}
-
-@Composable
 private fun TriStateOverrideRow(
     title: String,
     globalValue: Boolean,
@@ -614,7 +579,7 @@ private fun TriStateOptionPill(
     Box(
         modifier = Modifier
             .widthIn(min = 44.dp)
-            .height(28.dp)
+            .heightIn(min = 30.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(if (isSelected) cs.primary else Color.Transparent)
             .semantics {
@@ -623,7 +588,7 @@ private fun TriStateOptionPill(
                 role = Role.RadioButton
             }
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -695,6 +660,7 @@ private fun ProfileAppPickerDialog(
                     onValueChange = { search = it },
                     label = { Text("Search apps or packages") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))

@@ -208,7 +208,7 @@ private fun HsvColorPicker(
         if (recentColors.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("Recent", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                Row(Modifier.fillMaxWidth().height(32.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     recentColors.forEach { argb ->
                         val sel = selectedArgb == argb
                         Box(
@@ -224,12 +224,12 @@ private fun HsvColorPicker(
 
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("Presets", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth().height(32.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val isAuto = selectedArgb == null
                 Box(
-                    Modifier.height(28.dp).clip(RoundedCornerShape(999.dp)).background(if (isAuto) cs.primaryContainer else cs.surface)
+                    Modifier.heightIn(min = 28.dp).clip(RoundedCornerShape(999.dp)).background(if (isAuto) cs.primaryContainer else cs.surface)
                         .border(if (isAuto) 1.5.dp else 1.dp, if (isAuto) cs.primary else cs.outline.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
-                        .clickable { applyExternal(null) }.padding(horizontal = 10.dp),
+                        .clickable { applyExternal(null) }.padding(horizontal = 10.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("Auto", style = MaterialTheme.typography.labelSmall, fontWeight = if (isAuto) FontWeight.Bold else FontWeight.Medium, color = if (isAuto) cs.onPrimaryContainer else cs.onSurfaceVariant)

@@ -263,7 +263,6 @@ object DashboardWidgetUpdater {
         DashboardSnapshotStore.ensureLoaded(appCtx)
         val todayEpochDay = LocalDate.now().toEpochDay()
         val dateRolledOver = lastRenderedDateEpochDay != -1L && todayEpochDay != lastRenderedDateEpochDay
-
         val anyCal = persistedState.anyWidgetShowsCalendar(activeIds)
         val anyWeather = persistedState.anyWidgetShowsWeather(activeIds)
         val anyNotif = persistedState.anyWidgetShowsNotifications(activeIds)
@@ -290,6 +289,8 @@ object DashboardWidgetUpdater {
         val needRedraw = pendingWidgetRedraw.getAndSet(false) || dateRolledOver
 
         if (needCal || needWeather) {
+            // If notifications changed while asleep and only weather is fetching over the network,
+            // paint the cached widget immediately so the user does not see stale notifications.
             if (needRedraw && !notifHydrating && !needCal) {
                 updateAllWidgets(appCtx, notifyListDataChanged = true)
             }

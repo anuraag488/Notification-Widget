@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -42,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -114,6 +116,7 @@ fun WeatherAndCalendarTabContent(
                     onValueChange = { googleKey = it },
                     label = { Text("Google Weather API Key") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         TextButton(onClick = { showApiKey = !showApiKey }) {
@@ -128,6 +131,7 @@ fun WeatherAndCalendarTabContent(
                     onValueChange = { owmKey = it },
                     label = { Text("OpenWeather API Key") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         TextButton(onClick = { showApiKey = !showApiKey }) {
@@ -144,6 +148,7 @@ fun WeatherAndCalendarTabContent(
                 label = { Text("Manual City (blank = use GPS)") },
                 placeholder = { Text("e.g. Bhubaneswar, Mumbai, London") },
                 singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -210,9 +215,10 @@ fun WeatherAndCalendarTabContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             orderedFields.forEachIndexed { idx, field ->
+                if (idx > 0) RowDivider()
                 val enabled = settings.isWeatherInfoEnabled(field)
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -396,6 +402,7 @@ private fun SingleAppPickerDialog(
                     onValueChange = { search = it },
                     label = { Text("Search apps") },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -406,14 +413,18 @@ private fun SingleAppPickerDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onSelect("") }
+                                    .selectable(
+                                        selected = cleanSelected.isEmpty(),
+                                        role = Role.RadioButton,
+                                        onClick = { onSelect("") }
+                                    )
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 RadioButton(
                                     selected = cleanSelected.isEmpty(),
-                                    onClick = { onSelect("") }
+                                    onClick = null
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -447,14 +458,18 @@ private fun SingleAppPickerDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onSelect(app.packageName) }
+                                    .selectable(
+                                        selected = selected,
+                                        role = Role.RadioButton,
+                                        onClick = { onSelect(app.packageName) }
+                                    )
                                     .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 RadioButton(
                                     selected = selected,
-                                    onClick = { onSelect(app.packageName) }
+                                    onClick = null
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(

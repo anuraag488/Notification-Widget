@@ -203,8 +203,29 @@ internal fun NotificationsSection(
                 Row(Modifier.clip(RoundedCornerShape(12.dp)).background(cs.surfaceContainerHigh).border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(12.dp)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     QuickPillPosition.entries.forEach { pos ->
                         val sel = settings.quickPillPosition == pos
-                        Box(Modifier.width(56.dp).height(30.dp).clip(RoundedCornerShape(9.dp)).background(if (sel) cs.primary else Color.Transparent).clickable { onUpdate { copy(quickPillPosition = pos) } }, contentAlignment = Alignment.Center) {
-                            Text(pos.label, style = MaterialTheme.typography.labelMedium, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium, color = if (sel) cs.onPrimary else cs.onSurfaceVariant)
+                        Box(
+                            Modifier
+                                .widthIn(min = 56.dp)
+                                .heightIn(min = 32.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (sel) cs.primary else Color.Transparent)
+                                .semantics {
+                                    contentDescription = "Quick actions side: ${pos.label}"
+                                    selected = sel
+                                    role = Role.RadioButton
+                                }
+                                .clickable { onUpdate { copy(quickPillPosition = pos) } }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                pos.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (sel) cs.onPrimary else cs.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                 }

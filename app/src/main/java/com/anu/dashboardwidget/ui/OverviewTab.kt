@@ -73,12 +73,14 @@ fun OverviewTabContent(
                 granted = hasNotificationAccess,
                 onRequest = onRequestNotificationAccess
             )
+            RowDivider()
             PermissionRow(
                 title = "Calendar Access",
                 subtitle = "Display upcoming agenda events",
                 granted = hasCalendarPermission,
                 onRequest = onRequestCalendarPermission
             )
+            RowDivider()
             PermissionRow(
                 title = "Location Access (Optional)",
                 subtitle = "Auto-detect city (or set manual city in Weather tab)",

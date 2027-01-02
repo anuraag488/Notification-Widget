@@ -59,7 +59,7 @@ internal object NotificationRowBinder {
         val font = settings.widgetFontFamily
         val lightScheme = settings.lightColors
         val darkScheme = settings.darkColors
-        val accentColor = settings.accentOption.colorArgb
+        val accentColor = settings.accentOption.colorArgbFor(isLight)
 
         val lTitle = lightScheme.notifTitleColorArgb ?: 0xFF000000.toInt()
         val dTitle = darkScheme.notifTitleColorArgb ?: 0xFFFFFFFF.toInt()
@@ -83,9 +83,14 @@ internal object NotificationRowBinder {
         WidgetCardDrawables.applyCardFill(rv, R.id.row_card_bg, settings.cardCornerRadiusDp, settings, isLight)
         rv.setImageViewResource(R.id.row_card_border, WidgetCardDrawables.notifBorder(settings.cardCornerRadiusDp))
 
-        val rawBorderColor = item.ruleHighlightColorArgb ?: item.accentColorArgb ?: accentColor
-        val lBorder = adjustBorderColorForContrast(rawBorderColor, isLight = true)
-        val dBorder = adjustBorderColorForContrast(rawBorderColor, isLight = false)
+        val lBorder = adjustBorderColorForContrast(
+            item.ruleHighlightColorArgb ?: item.accentColorArgb ?: settings.accentOption.colorArgbFor(isLight = true),
+            isLight = true
+        )
+        val dBorder = adjustBorderColorForContrast(
+            item.ruleHighlightColorArgb ?: item.accentColorArgb ?: settings.accentOption.colorArgbFor(isLight = false),
+            isLight = false
+        )
         WidgetThemeColor.setColorFilter(rv, R.id.row_card_border, mode, isLight, lBorder, dBorder)
 
         val appIcon = if (budget != null) budget.tryTake(item.appIconBitmap) else item.appIconBitmap

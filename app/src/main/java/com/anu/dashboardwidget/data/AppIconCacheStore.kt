@@ -4,11 +4,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.drawable.Drawable
 import android.util.LruCache
 import com.anu.dashboardwidget.core.AppLogger
 import com.anu.dashboardwidget.core.SerializedIoQueue
+import com.anu.dashboardwidget.core.drawableToSquareBitmap
 import com.anu.dashboardwidget.core.runQuietly
 import kotlinx.coroutines.CancellationException
 import java.io.File
@@ -199,16 +198,4 @@ object AppIconCacheStore {
         }
     }
 
-    private fun drawableToSquareBitmap(drawable: Drawable, sizePx: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val prevBounds = drawable.copyBounds()
-        try {
-            drawable.setBounds(0, 0, sizePx, sizePx)
-            drawable.draw(canvas)
-        } finally {
-            drawable.bounds = prevBounds
-        }
-        return bmp
-    }
 }

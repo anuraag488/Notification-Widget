@@ -136,72 +136,76 @@ object NotificationHistoryStore {
                 }
             }
 
-            val indexByKey = HashMap<HistoryDedupKey, Int>(current.size * 2 + 16)
-            val indexByPostTitle = HashMap<Triple<String, Long, String>, Int>(current.size * 2 + 16)
-            for (i in current.indices) {
-                val e = current[i]
-                indexByKey.putIfAbsent(HistoryDedupKey(e.notificationKey, e.postTime, e.title, e.text), i)
-                indexByPostTitle.putIfAbsent(Triple(e.notificationKey, e.postTime, e.title), i)
-            }
-
-            fun upsert(item: ActiveNotificationItem, markDismissed: Boolean) {
-                if (item.postTime < cutoffMs) return
-                if (item.isMedia || NotificationContentExtractor.isDownloadProgressItem(item)) return
-                val cleanTitle = item.title.trim()
-                val cleanText = item.text.trim()
-                if (cleanTitle.isEmpty() && cleanText.isEmpty()) return
-                val key = HistoryDedupKey(item.key, item.postTime, cleanTitle, cleanText)
-                val ruleMatch = ruleMatchesByKey[item.key]
-                val idx = indexByKey[key] ?: if (cleanText.isEmpty() && item.bigPictureBitmap != null) {
-                    indexByPostTitle[Triple(item.key, item.postTime, cleanTitle)]
-                } else {
-                    null
+            var addedNew = false
+            if (activeItems.isNotEmpty() || dismissedItems.isNotEmpty()) {
+                val indexByKey = HashMap<HistoryDedupKey, Int>(current.size * 2 + 16)
+                val indexByPostTitle = HashMap<Triple<String, Long, String>, Int>(current.size * 2 + 16)
+                for (i in current.indices) {
+                    val e = current[i]
+                    indexByKey.putIfAbsent(HistoryDedupKey(e.notificationKey, e.postTime, e.title, e.text), i)
+                    indexByPostTitle.putIfAbsent(Triple(e.notificationKey, e.postTime, e.title), i)
                 }
-                if (idx == null) {
-                    current.add(
-                        NotificationHistoryEntry(
-                            id = UUID.randomUUID().toString(),
-                            notificationKey = item.key,
-                            packageName = item.packageName,
-                            appName = item.appName.ifBlank { item.packageName },
-                            title = cleanTitle,
-                            text = cleanText,
-                            postTime = item.postTime,
-                            dismissed = markDismissed,
-                            dismissedAtMillis = if (markDismissed) nowMs else null,
-                            matchedRuleName = ruleMatch?.first,
-                            matchedRuleActions = ruleMatch?.second
+
+                fun upsert(item: ActiveNotificationItem, markDismissed: Boolean) {
+                    if (item.postTime < cutoffMs) return
+                    if (item.isMedia || NotificationContentExtractor.isDownloadProgressItem(item)) return
+                    val cleanTitle = item.title.trim()
+                    val cleanText = item.text.trim()
+                    if (cleanTitle.isEmpty() && cleanText.isEmpty()) return
+                    val key = HistoryDedupKey(item.key, item.postTime, cleanTitle, cleanText)
+                    val ruleMatch = ruleMatchesByKey[item.key]
+                    val idx = indexByKey[key] ?: if (cleanText.isEmpty() && item.bigPictureBitmap != null) {
+                        indexByPostTitle[Triple(item.key, item.postTime, cleanTitle)]
+                    } else {
+                        null
+                    }
+                    if (idx == null) {
+                        current.add(
+                            NotificationHistoryEntry(
+                                id = UUID.randomUUID().toString(),
+                                notificationKey = item.key,
+                                packageName = item.packageName,
+                                appName = item.appName.ifBlank { item.packageName },
+                                title = cleanTitle,
+                                text = cleanText,
+                                postTime = item.postTime,
+                                dismissed = markDismissed,
+                                dismissedAtMillis = if (markDismissed) nowMs else null,
+                                matchedRuleName = ruleMatch?.first,
+                                matchedRuleActions = ruleMatch?.second
+                            )
                         )
-                    )
-                    indexByKey[key] = current.lastIndex
-                    indexByPostTitle.putIfAbsent(Triple(item.key, item.postTime, cleanTitle), current.lastIndex)
-                    changed = true
-                } else {
-                    val old = current[idx]
-                    if (old.dismissed != markDismissed ||
-                        (ruleMatch != null && (old.matchedRuleName != ruleMatch.first || old.matchedRuleActions != ruleMatch.second))
-                    ) {
-                        current[idx] = old.copy(
-                            dismissed = markDismissed,
-                            dismissedAtMillis = if (markDismissed) (old.dismissedAtMillis ?: nowMs) else null,
-                            matchedRuleName = ruleMatch?.first ?: old.matchedRuleName,
-                            matchedRuleActions = ruleMatch?.second ?: old.matchedRuleActions
-                        )
+                        indexByKey[key] = current.lastIndex
+                        indexByPostTitle.putIfAbsent(Triple(item.key, item.postTime, cleanTitle), current.lastIndex)
+                        addedNew = true
                         changed = true
+                    } else {
+                        val old = current[idx]
+                        if (old.dismissed != markDismissed ||
+                            (ruleMatch != null && (old.matchedRuleName != ruleMatch.first || old.matchedRuleActions != ruleMatch.second))
+                        ) {
+                            current[idx] = old.copy(
+                                dismissed = markDismissed,
+                                dismissedAtMillis = if (markDismissed) (old.dismissedAtMillis ?: nowMs) else null,
+                                matchedRuleName = ruleMatch?.first ?: old.matchedRuleName,
+                                matchedRuleActions = ruleMatch?.second ?: old.matchedRuleActions
+                            )
+                            changed = true
+                        }
                     }
                 }
+
+                activeItems.forEach { upsert(it, false) }
+                dismissedItems.forEach { upsert(it, true) }
             }
 
-            activeItems.forEach { upsert(it, false) }
-            dismissedItems.forEach { upsert(it, true) }
             val retained = current.filter { it.postTime >= cutoffMs }
             if (retained.size != current.size || retained.size > DashboardDefaults.MAX_HISTORY_HARD_CAP) {
                 changed = true
             }
 
             if (changed) {
-                val sorted = retained
-                    .sortedByDescending { it.postTime }
+                val sorted = (if (addedNew) retained.sortedByDescending { it.postTime } else retained)
                     .take(DashboardDefaults.MAX_HISTORY_HARD_CAP)
                 _entries.value = sorted
                 diskWriter.enqueue(appCtx to sorted, debounceMs = 1_200L)

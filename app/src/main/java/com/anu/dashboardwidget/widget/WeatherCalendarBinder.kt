@@ -324,7 +324,8 @@ internal object WeatherCalendarBinder {
         val font = settings.widgetFontFamily
         val lightScheme = settings.lightColors
         val darkScheme = settings.darkColors
-        val accentColor = settings.accentOption.colorArgb
+        val lAccent = settings.accentOption.colorArgbFor(isLight = true)
+        val dAccent = settings.accentOption.colorArgbFor(isLight = false)
 
         val lTemp = lightScheme.weatherTempColorArgb ?: LIGHT_PRIMARY
         val dTemp = darkScheme.weatherTempColorArgb ?: DARK_PRIMARY
@@ -464,8 +465,8 @@ internal object WeatherCalendarBinder {
 
             WidgetThemeColor.setColorFilter(
                 rv, R.id.wc_cal_icon, mode, isLight,
-                lightScheme.calendarDateColorArgb ?: accentColor,
-                darkScheme.calendarDateColorArgb ?: accentColor
+                lightScheme.calendarDateColorArgb ?: lAccent,
+                darkScheme.calendarDateColorArgb ?: dAccent
             )
             WidgetTextStyler.setText(rv, R.id.wc_cal_date, CalendarRepository.formatDayMonthDay(LocalDate.now()), font, settings.calendarDateStyle)
             WidgetThemeColor.setTextColor(rv, R.id.wc_cal_date, mode, isLight, lCalDate, dCalDate)
@@ -506,8 +507,12 @@ internal object WeatherCalendarBinder {
                 val ev = events.getOrNull(i)
                 if (ev != null) {
                     rv.setViewVisibility(rowIds[i], View.VISIBLE)
-                    val barColor = if (ev.displayColor != 0) (ev.displayColor or (0xFF shl 24)) else accentColor
-                    rv.setInt(barIds[i], "setColorFilter", barColor)
+                    if (ev.displayColor != 0) {
+                        val barColor = ev.displayColor or (0xFF shl 24)
+                        WidgetThemeColor.setColorFilter(rv, barIds[i], mode, isLight, barColor, barColor)
+                    } else {
+                        WidgetThemeColor.setColorFilter(rv, barIds[i], mode, isLight, lAccent, dAccent)
+                    }
                     WidgetTextStyler.setText(rv, titleIds[i], ev.title, font, settings.calendarEventStyle)
                     WidgetThemeColor.setTextColor(rv, titleIds[i], mode, isLight, lCalEvent, dCalEvent)
                     val sched = if (useCompact) {

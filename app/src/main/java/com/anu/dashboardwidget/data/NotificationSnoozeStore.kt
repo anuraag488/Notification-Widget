@@ -3,7 +3,9 @@ package com.anu.dashboardwidget.data
 import android.content.Context
 import com.anu.dashboardwidget.core.AppJson
 import com.anu.dashboardwidget.core.AppLogger
+import com.anu.dashboardwidget.core.AtomicJsonFileStore
 import com.anu.dashboardwidget.core.CoalescingDiskWriter
+import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.model.ActiveNotificationItem
 import com.anu.dashboardwidget.model.SnoozedNotificationEntry
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,11 +13,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+import java.io.File
 
 object NotificationSnoozeStore {
     private const val TAG = "NotificationSnoozeStore"
-    private const val PREFS_NAME = "dashboard_snoozed_notifs"
-    private const val KEY_JSON = "entries_json"
+    private const val FILE_NAME = "snoozed_notifications.json"
+    private const val TEMP_NAME = "snoozed_notifications.json.tmp"
+    private const val BACKUP_NAME = "snoozed_notifications.json.bak"
 
     private val lock = Any()
     @Volatile
@@ -26,10 +30,18 @@ object NotificationSnoozeStore {
 
     private val writer = CoalescingDiskWriter<Pair<Context, List<SnoozedNotificationEntry>>>(
         onWrite = { (appCtx, list) ->
-            appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_JSON, AppJson.encodeToString(list))
-                .commit()
+            val target = File(appCtx.filesDir, FILE_NAME)
+            val temp = File(appCtx.filesDir, TEMP_NAME)
+            val backup = File(appCtx.filesDir, BACKUP_NAME)
+            AtomicJsonFileStore.writeAtomicUtf8(
+                targetFile = target,
+                tempFile = temp,
+                payload = AppJson.encodeToString(list),
+                backupFile = if (list.isEmpty()) null else backup
+            )
+            if (list.isEmpty() && backup.exists()) {
+                runQuietly { backup.delete() }
+            }
         },
         onError = { err -> AppLogger.e(TAG, "Failed to persist snoozed notifications", err) }
     )
@@ -39,17 +51,15 @@ object NotificationSnoozeStore {
         val appCtx = context.applicationContext
         synchronized(lock) {
             if (loaded) return
-            val raw = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_JSON, null)
             val now = System.currentTimeMillis()
-            val decoded = if (raw != null) {
-                runCatching {
-                    AppJson.decodeFromString<List<SnoozedNotificationEntry>>(raw)
-                }.onFailure { err ->
-                    AppLogger.w(TAG, "Failed to decode snoozed notifications", err)
-                }.getOrDefault(emptyList())
-            } else {
-                emptyList()
-            }
+            val decoded = AtomicJsonFileStore.readParsedWithBackup(
+                primaryFile = File(appCtx.filesDir, FILE_NAME),
+                backupFile = File(appCtx.filesDir, BACKUP_NAME),
+                onPrimaryError = { AppLogger.w(TAG, "Primary snooze file unreadable; trying backup", it) },
+                onBackupError = { AppLogger.w(TAG, "Backup snooze file unreadable; starting empty", it) }
+            ) { raw ->
+                AppJson.decodeFromString<List<SnoozedNotificationEntry>>(raw)
+            }.orEmpty()
             val parsed = decoded.filter { it.key.isNotBlank() && it.wakeAtMillis > now }
             _entries.value = parsed
             loaded = true

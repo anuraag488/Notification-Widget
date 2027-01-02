@@ -114,6 +114,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             Intent.ACTION_BOOT_COMPLETED -> {
                 if (intent.action == Intent.ACTION_LOCALE_CHANGED) {
                     MainActivity.clearInstalledAppsCache()
+                    NotificationHub.onLocaleChanged()
                 }
                 runAsyncBroadcast {
                     if (DashboardWidgetUpdater.hasActiveWidgets(appCtx, forceQuery = true)) {
@@ -493,7 +494,7 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.wc_outer_wrapper, View.VISIBLE)
                 views.setViewPadding(R.id.wc_outer_wrapper, 0, 0, 0, 0)
                 views.setViewVisibility(R.id.wc_card_root, View.VISIBLE)
-                if (cardSpacingPx > 0) {
+                if (cardSpacingPx > 0 && settings.showNotificationsSection) {
                     views.setViewVisibility(R.id.widget_pinned_wc_spacer, View.VISIBLE)
                     views.setViewPadding(R.id.widget_pinned_wc_spacer, 0, cardSpacingPx, 0, 0)
                 } else {
