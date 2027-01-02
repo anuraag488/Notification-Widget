@@ -62,6 +62,8 @@ object DashboardWidgetUpdater {
     private var lastScheduledRuleBoundaryMs: Long = -1L
     @Volatile
     private var cachedHasWidgets: Boolean? = null
+    @Volatile
+    private var cachedWidgetIds: IntArray? = null
 
     private val debouncedNotifRefresh = Runnable {
         debounceScheduled.set(false)
@@ -88,9 +90,14 @@ object DashboardWidgetUpdater {
         SharedMainHandler.postDelayed(debouncedPreviewRefresh, PREVIEW_DEBOUNCE_MS)
     }
 
-    fun getWidgetIds(context: Context): IntArray {
-        val mgr = AppWidgetManager.getInstance(context)
-        val ids = mgr.getAppWidgetIds(ComponentName(context, DashboardWidgetProvider::class.java))
+    fun getWidgetIds(context: Context, forceQuery: Boolean = false): IntArray {
+        if (!forceQuery) {
+            cachedWidgetIds?.let { return it.copyOf() }
+        }
+        val appCtx = context.applicationContext
+        val mgr = AppWidgetManager.getInstance(appCtx)
+        val ids = mgr.getAppWidgetIds(ComponentName(appCtx, DashboardWidgetProvider::class.java))
+        cachedWidgetIds = ids.copyOf()
         cachedHasWidgets = ids.isNotEmpty()
         return ids
     }
@@ -99,7 +106,7 @@ object DashboardWidgetUpdater {
         if (!forceQuery) {
             cachedHasWidgets?.let { return it }
         }
-        return getWidgetIds(context.applicationContext).isNotEmpty()
+        return getWidgetIds(context.applicationContext, forceQuery = forceQuery).isNotEmpty()
     }
 
     fun anyWidgetShowsWeather(context: Context): Boolean {
@@ -141,7 +148,7 @@ object DashboardWidgetUpdater {
         val appCtx = context.applicationContext
         SettingsStore.removeWidgetProfiles(appCtx, appWidgetIds)
         NotificationHub.clearBatchCache()
-        val remaining = getWidgetIds(appCtx)
+        val remaining = getWidgetIds(appCtx, forceQuery = true)
         if (remaining.isEmpty()) {
             onWidgetPresenceChanged(appCtx, hasWidgets = false)
             cancelPeriodicRefresh(appCtx)
@@ -216,8 +223,8 @@ object DashboardWidgetUpdater {
     fun onWidgetPresenceChanged(context: Context, hasWidgets: Boolean) {
         val appCtx = context.applicationContext
         val prev = cachedHasWidgets
-        cachedHasWidgets = hasWidgets
         if (hasWidgets) {
+            getWidgetIds(appCtx, forceQuery = true)
             ScreenStateMonitor.register(
                 context = appCtx,
                 onScreenOn = { onScreenTurnedOn(appCtx) },
@@ -227,6 +234,8 @@ object DashboardWidgetUpdater {
                 NotificationHub.refresh()
             }
         } else {
+            cachedWidgetIds = IntArray(0)
+            cachedHasWidgets = false
             ScreenStateMonitor.unregister(appCtx)
             if (prev != false) {
                 clearDeferredFlags()
@@ -244,16 +253,17 @@ object DashboardWidgetUpdater {
 
     fun onScreenTurnedOn(context: Context) {
         val appCtx = context.applicationContext
-        if (!hasActiveWidgets(appCtx)) {
+        val activeIds = getWidgetIds(appCtx, forceQuery = true)
+        if (activeIds.isEmpty()) {
             clearDeferredFlags()
             return
         }
         val persistedState = SettingsStore.ensureLoaded(appCtx)
         val settings = persistedState.settings
+        DashboardSnapshotStore.ensureLoaded(appCtx)
         val todayEpochDay = LocalDate.now().toEpochDay()
         val dateRolledOver = lastRenderedDateEpochDay != -1L && todayEpochDay != lastRenderedDateEpochDay
 
-        val activeIds = getWidgetIds(appCtx)
         val anyCal = persistedState.anyWidgetShowsCalendar(activeIds)
         val anyWeather = persistedState.anyWidgetShowsWeather(activeIds)
         val anyNotif = persistedState.anyWidgetShowsNotifications(activeIds)
@@ -280,8 +290,6 @@ object DashboardWidgetUpdater {
         val needRedraw = pendingWidgetRedraw.getAndSet(false) || dateRolledOver
 
         if (needCal || needWeather) {
-            // If notifications changed while asleep and only weather is fetching over the network,
-            // paint the cached widget immediately so the user does not see stale notifications.
             if (needRedraw && !notifHydrating && !needCal) {
                 updateAllWidgets(appCtx, notifyListDataChanged = true)
             }
@@ -416,6 +424,10 @@ object DashboardWidgetUpdater {
     }
 
     private fun updateWidgetsImmediate(appCtx: Context, ids: IntArray, notifyListDataChanged: Boolean) {
+        val currentCached = cachedWidgetIds
+        if (currentCached == null || ids.any { it !in currentCached }) {
+            getWidgetIds(appCtx, forceQuery = true)
+        }
         val mgr = AppWidgetManager.getInstance(appCtx)
         ids.forEach { id ->
             DashboardWidgetProvider.updateSingleWidget(appCtx, mgr, id)
@@ -455,7 +467,7 @@ object DashboardWidgetUpdater {
             return
         }
         val mgr = AppWidgetManager.getInstance(appCtx)
-        val ids = getWidgetIds(appCtx)
+        val ids = getWidgetIds(appCtx, forceQuery = true)
         if (ids.isEmpty()) return
         pendingWidgetRedraw.set(false)
         lastRenderedDateEpochDay = LocalDate.now().toEpochDay()
@@ -472,7 +484,8 @@ object DashboardWidgetUpdater {
         context: Context,
         forceWidgetRedraw: Boolean = false,
         requireActiveWidgets: Boolean = true,
-        allowWhenScreenOff: Boolean = false
+        allowWhenScreenOff: Boolean = false,
+        rescheduleJobs: Boolean = true
     ) {
         val appCtx = context.applicationContext
         if (requireActiveWidgets && !hasActiveWidgets(appCtx, forceQuery = true)) {
@@ -501,8 +514,10 @@ object DashboardWidgetUpdater {
             needsRedraw = true
         }
 
-        scheduleCalendarObserverJob(appCtx, settings)
-        scheduleCalendarBoundaryJob(appCtx, settings, events)
+        if (rescheduleJobs) {
+            scheduleCalendarObserverJob(appCtx, settings)
+            scheduleCalendarBoundaryJob(appCtx, settings, events)
+        }
 
         if (needsRedraw) {
             updateAllWidgetsSuspended(appCtx, notifyListDataChanged = true)
@@ -558,14 +573,14 @@ object DashboardWidgetUpdater {
         allowWhenScreenOff: Boolean = false
     ) {
         val appCtx = context.applicationContext
-        val hasWidgets = hasActiveWidgets(appCtx, forceQuery = requireActiveWidgets)
+        val activeIds = getWidgetIds(appCtx, forceQuery = requireActiveWidgets)
+        val hasWidgets = activeIds.isNotEmpty()
         if (requireActiveWidgets && !hasWidgets) {
             cancelPeriodicRefresh(appCtx)
             return
         }
         val persisted = SettingsStore.ensureLoaded(appCtx)
         val settings = persisted.settings
-        val activeIds = if (hasWidgets) getWidgetIds(appCtx) else IntArray(0)
         val wantsCalendar = if (hasWidgets) persisted.anyWidgetShowsCalendar(activeIds) else settings.showCalendarSection
         val wantsWeather = if (hasWidgets) persisted.anyWidgetShowsWeather(activeIds) else settings.showWeatherSection
         if (requireActiveWidgets && !allowWhenScreenOff && !ScreenStateMonitor.isScreenOn(appCtx)) {
@@ -635,7 +650,7 @@ object DashboardWidgetUpdater {
 
     fun schedulePeriodicRefresh(context: Context) {
         val appCtx = context.applicationContext
-        val ids = getWidgetIds(appCtx)
+        val ids = getWidgetIds(appCtx, forceQuery = true)
         val scheduler = appCtx.getSystemService(JobScheduler::class.java) ?: return
         val persisted = SettingsStore.ensureLoaded(appCtx)
         val settings = persisted.settings
@@ -682,7 +697,26 @@ object DashboardWidgetUpdater {
         scheduleRuleWindowBoundary(appCtx)
     }
 
-    fun scheduleRuleWindowBoundary(context: Context) {
+    internal fun onJobCompleted(context: Context, jobId: Int) {
+        val appCtx = context.applicationContext
+        if (!hasActiveWidgets(appCtx)) return
+        val settings = SettingsStore.ensureLoaded(appCtx).settings
+        when (jobId) {
+            CALENDAR_OBSERVER_JOB_ID -> {
+                scheduleCalendarObserverJob(appCtx, settings, force = true)
+                scheduleCalendarBoundaryJob(appCtx, settings, DashboardSnapshotStore.events.value, force = false)
+            }
+            CALENDAR_BOUNDARY_JOB_ID -> {
+                scheduleCalendarObserverJob(appCtx, settings, force = false)
+                scheduleCalendarBoundaryJob(appCtx, settings, DashboardSnapshotStore.events.value, force = true)
+            }
+            RULE_WINDOW_JOB_ID -> {
+                scheduleRuleWindowBoundary(appCtx, force = true)
+            }
+        }
+    }
+
+    fun scheduleRuleWindowBoundary(context: Context, force: Boolean = false) {
         val appCtx = context.applicationContext
         val scheduler = appCtx.getSystemService(JobScheduler::class.java) ?: return
         val persisted = SettingsStore.ensureLoaded(appCtx)
@@ -697,7 +731,7 @@ object DashboardWidgetUpdater {
             return
         }
         val existing = scheduler.getPendingJob(RULE_WINDOW_JOB_ID)
-        if (existing != null && abs(lastScheduledRuleBoundaryMs - targetMs) < 5_000L) return
+        if (!force && existing != null && abs(lastScheduledRuleBoundaryMs - targetMs) < 5_000L) return
 
         val delayMs = (targetMs - nowMs).coerceAtLeast(MIN_BOUNDARY_DELAY_MS)
         val info = JobInfo.Builder(
@@ -712,7 +746,7 @@ object DashboardWidgetUpdater {
         }
     }
 
-    fun onRuleWindowBoundaryTriggered(context: Context) {
+    fun onRuleWindowBoundaryTriggered(context: Context, rescheduleBoundary: Boolean = true) {
         val appCtx = context.applicationContext
         if (!hasActiveWidgets(appCtx, forceQuery = true)) {
             cancelPeriodicRefresh(appCtx)
@@ -722,7 +756,9 @@ object DashboardWidgetUpdater {
             cancelRuleWindowJob(appCtx)
             return
         }
-        scheduleRuleWindowBoundary(appCtx)
+        if (rescheduleBoundary) {
+            scheduleRuleWindowBoundary(appCtx)
+        }
         if (!ScreenStateMonitor.isScreenOn(appCtx)) {
             pendingRuleWindowRefresh.set(true)
             pendingWidgetRedraw.set(true)
@@ -731,14 +767,18 @@ object DashboardWidgetUpdater {
         NotificationHub.refresh()
     }
 
-    internal fun scheduleCalendarObserverJob(context: Context, settings: DashboardSettings) {
+    internal fun scheduleCalendarObserverJob(
+        context: Context,
+        settings: DashboardSettings,
+        force: Boolean = false
+    ) {
         val appCtx = context.applicationContext
         val scheduler = appCtx.getSystemService(JobScheduler::class.java) ?: return
         if (!hasActiveWidgets(appCtx) || !anyWidgetShowsCalendar(appCtx) || !CalendarRepository.hasCalendarPermission(appCtx)) {
             scheduler.cancel(CALENDAR_OBSERVER_JOB_ID)
             return
         }
-        if (scheduler.getPendingJob(CALENDAR_OBSERVER_JOB_ID) != null) return
+        if (!force && scheduler.getPendingJob(CALENDAR_OBSERVER_JOB_ID) != null) return
         val info = JobInfo.Builder(
             CALENDAR_OBSERVER_JOB_ID,
             ComponentName(appCtx, WeatherRefreshJobService::class.java)
@@ -758,7 +798,8 @@ object DashboardWidgetUpdater {
     private fun scheduleCalendarBoundaryJob(
         context: Context,
         settings: DashboardSettings,
-        events: List<UpcomingCalendarEvent>
+        events: List<UpcomingCalendarEvent>,
+        force: Boolean = false
     ) {
         val appCtx = context.applicationContext
         val scheduler = appCtx.getSystemService(JobScheduler::class.java) ?: return
@@ -770,7 +811,7 @@ object DashboardWidgetUpdater {
         val nowMs = System.currentTimeMillis()
         val targetMs = CalendarRepository.computeNextBoundaryMillis(events, nowMs)
         val existing = scheduler.getPendingJob(CALENDAR_BOUNDARY_JOB_ID)
-        if (existing != null && abs(lastScheduledBoundaryMs - targetMs) < 5_000L) return
+        if (!force && existing != null && abs(lastScheduledBoundaryMs - targetMs) < 5_000L) return
 
         val delayMs = (targetMs - nowMs).coerceAtLeast(MIN_BOUNDARY_DELAY_MS)
         val info = JobInfo.Builder(

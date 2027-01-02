@@ -4,6 +4,7 @@ import android.app.job.JobParameters
 import android.app.job.JobService
 import com.anu.dashboardwidget.core.AppCoroutineScopes
 import com.anu.dashboardwidget.core.AppLogger
+import com.anu.dashboardwidget.core.SharedMainHandler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -38,14 +39,16 @@ class WeatherRefreshJobService : JobService() {
                         DashboardWidgetUpdater.refreshCalendarOnlySuspended(
                             context = appCtx,
                             forceWidgetRedraw = false,
-                            requireActiveWidgets = true
+                            requireActiveWidgets = true,
+                            rescheduleJobs = false
                         )
                     }
                     DashboardWidgetUpdater.CALENDAR_BOUNDARY_JOB_ID -> {
                         DashboardWidgetUpdater.refreshCalendarOnlySuspended(
                             context = appCtx,
                             forceWidgetRedraw = true,
-                            requireActiveWidgets = true
+                            requireActiveWidgets = true,
+                            rescheduleJobs = false
                         )
                     }
                     DashboardWidgetUpdater.WEATHER_RETRY_JOB_ID -> {
@@ -57,7 +60,10 @@ class WeatherRefreshJobService : JobService() {
                         )
                     }
                     DashboardWidgetUpdater.RULE_WINDOW_JOB_ID -> {
-                        DashboardWidgetUpdater.onRuleWindowBoundaryTriggered(appCtx)
+                        DashboardWidgetUpdater.onRuleWindowBoundaryTriggered(
+                            context = appCtx,
+                            rescheduleBoundary = false
+                        )
                     }
                     else -> {
                         DashboardWidgetUpdater.refreshWeatherOnlySuspended(
@@ -76,6 +82,14 @@ class WeatherRefreshJobService : JobService() {
                 activeJobs.remove(jobId, running)
                 if (!stoppedBySystem.get()) {
                     jobFinished(params, false)
+                    if (jobId == DashboardWidgetUpdater.CALENDAR_OBSERVER_JOB_ID ||
+                        jobId == DashboardWidgetUpdater.CALENDAR_BOUNDARY_JOB_ID ||
+                        jobId == DashboardWidgetUpdater.RULE_WINDOW_JOB_ID
+                    ) {
+                        SharedMainHandler.post {
+                            DashboardWidgetUpdater.onJobCompleted(appCtx, jobId)
+                        }
+                    }
                 }
             }
         }

@@ -94,6 +94,7 @@ object DashboardSnapshotStore {
 
     fun setWeatherState(context: Context, state: WeatherUiState) {
         val appCtx = context.applicationContext
+        ensureLoaded(appCtx)
         synchronized(lock) {
             _weatherState.value = state
             if (state is WeatherUiState.Loaded) {
@@ -107,6 +108,7 @@ object DashboardSnapshotStore {
 
     fun setEvents(context: Context, events: List<UpcomingCalendarEvent>) {
         val appCtx = context.applicationContext
+        ensureLoaded(appCtx)
         synchronized(lock) {
             _events.value = events
             diskWriter.enqueue(

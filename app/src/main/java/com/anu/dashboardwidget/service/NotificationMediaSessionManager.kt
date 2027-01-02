@@ -9,6 +9,7 @@ import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Bundle
 import android.os.SystemClock
+import com.anu.dashboardwidget.core.ScreenStateMonitor
 import com.anu.dashboardwidget.core.SharedMainHandler
 import com.anu.dashboardwidget.core.runQuietly
 import com.anu.dashboardwidget.model.MediaProgressInfo
@@ -159,6 +160,10 @@ internal class NotificationMediaSessionManager(
 
                 override fun onPlaybackStateChanged(state: PlaybackState?) {
                     if (!isActive()) return
+                    if (!ScreenStateMonitor.isScreenOn(appContext)) {
+                        onSessionUpdate(sbnKey, MEDIA_UPDATE_DEBOUNCE_MS)
+                        return
+                    }
                     val now = SystemClock.elapsedRealtime()
                     val newState = state?.state ?: PlaybackState.STATE_NONE
                     val newPos = state?.position ?: 0L

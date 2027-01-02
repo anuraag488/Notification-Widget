@@ -58,6 +58,7 @@ class DashboardWidgetApp : Application() {
         if (localeChanged) {
             lastLocaleTag = currentLocaleTag
             MainActivity.clearInstalledAppsCache()
+            NotificationHub.onLocaleChanged()
         }
 
         val currentNight = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK

@@ -80,6 +80,7 @@ object NotificationSnoozeStore {
     }
 
     fun removeKey(key: String, context: Context) {
+        if (loaded && _entries.value.isEmpty()) return
         val appCtx = context.applicationContext
         ensureLoaded(appCtx)
         synchronized(lock) {
@@ -92,8 +93,10 @@ object NotificationSnoozeStore {
     }
 
     fun pruneExpiredOrReappeared(activeKeys: Set<String>, context: Context) {
+        if (loaded && _entries.value.isEmpty()) return
         val appCtx = context.applicationContext
         ensureLoaded(appCtx)
+        if (_entries.value.isEmpty()) return
         val now = System.currentTimeMillis()
         synchronized(lock) {
             val current = _entries.value

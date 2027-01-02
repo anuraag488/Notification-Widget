@@ -180,6 +180,10 @@ object NotificationHub {
         activeService?.onWidgetsDisabled()
     }
 
+    internal fun onLocaleChanged() {
+        activeService?.evictAppLabelCache()
+    }
+
     internal fun onScreenTurnedOn(): Boolean =
         activeService?.onScreenTurnedOn() == true
 

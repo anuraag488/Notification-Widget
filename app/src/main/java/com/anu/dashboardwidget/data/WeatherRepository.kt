@@ -216,6 +216,7 @@ object WeatherRepository {
         val appCtx = context.applicationContext
         val signature = "${settings.weatherProvider.name}|${settings.manualLocation.trim().lowercase(Locale.ROOT)}|${settings.useFahrenheit}"
         fetchMutex.withLock {
+            DashboardSnapshotStore.ensureLoaded(appCtx)
             val previous = DashboardSnapshotStore.currentWeatherSnapshot()
             if (previous != null &&
                 lastFetchSignature == signature &&
@@ -518,7 +519,7 @@ object WeatherRepository {
             .putString(KEY_LON, coords.longitude.toString())
             .putString(KEY_NAME, coords.label)
             .putString(KEY_QUERY, query.lowercase(Locale.ROOT))
-            .commit()
+            .apply()
     }
 
     private fun loadCachedCoordsForQuery(context: Context, query: String): ResolvedCoords? {

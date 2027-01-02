@@ -269,6 +269,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         isConnected = true
+        connectionEpoch.incrementAndGet()
         syncPending.set(false)
         flushPending.set(false)
         pendingCancelKeys.clear()
@@ -296,11 +297,13 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             NotificationHub.activeService = null
         }
         NotificationHub.publish(emptyList())
+        val disconnectEpoch = connectionEpoch.get()
+        val epochRef = connectionEpoch
         val metaToClear = activeMetaByKey
         val sbnToClear = retainedSbnByKey
         val parsedToClear = parsedByKey
         syncQueue.execute {
-            if (!isConnected) {
+            if (epochRef.get() == disconnectEpoch) {
                 metaToClear.clear()
                 sbnToClear.clear()
                 parsedToClear.clear()
@@ -343,6 +346,9 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             evictCaches()
+            pruneExpiredPendingCancels()
+            val now = System.currentTimeMillis()
+            processedFingerprints.entries.removeIf { now >= it.value }
         }
     }
 
@@ -375,6 +381,12 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             parsedToClear.clear()
         }
         super.onDestroy()
+    }
+
+    internal fun evictAppLabelCache() {
+        synchronized(cacheLock) {
+            appLabelCache.evictAll()
+        }
     }
 
     private fun evictCaches() {
