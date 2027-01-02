@@ -25,10 +25,15 @@ data class WidgetProfile(
     val packageFilterLabels: Map<String, String> = emptyMap()
 ) {
     val effectivePackages: Set<String>
-        get() = packageFilter.asSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .toCollection(LinkedHashSet())
+        get() {
+            if (packageFilter.isEmpty()) return emptySet()
+            val out = LinkedHashSet<String>(packageFilter.size)
+            for (pkg in packageFilter) {
+                val trimmed = pkg.trim()
+                if (trimmed.isNotEmpty()) out.add(trimmed)
+            }
+            return out
+        }
 
     val overrideCount: Int
         get() = (if (showWeatherSection != null) 1 else 0) +
@@ -66,13 +71,26 @@ data class WidgetProfile(
         )
     }
 
-    fun resolveSettings(base: DashboardSettings): DashboardSettings = base.copy(
-        showWeatherSection = showWeatherSection ?: base.showWeatherSection,
-        showCalendarSection = showCalendarSection ?: base.showCalendarSection,
-        showNotificationsSection = showNotificationsSection ?: base.showNotificationsSection,
-        showBottomBar = showBottomBar ?: base.showBottomBar,
-        pinWeatherCalendarToTop = pinWeatherCalendarToTop ?: base.pinWeatherCalendarToTop,
-        themeMode = themeMode ?: base.themeMode,
-        maxVisibleNotifications = maxVisibleNotifications ?: base.maxVisibleNotifications
-    ).sanitized()
+    fun resolveSettings(base: DashboardSettings): DashboardSettings {
+        if (showWeatherSection == null &&
+            showCalendarSection == null &&
+            showNotificationsSection == null &&
+            showBottomBar == null &&
+            pinWeatherCalendarToTop == null &&
+            themeMode == null &&
+            maxVisibleNotifications == null
+        ) {
+            return base
+        }
+        return base.copy(
+            showWeatherSection = showWeatherSection ?: base.showWeatherSection,
+            showCalendarSection = showCalendarSection ?: base.showCalendarSection,
+            showNotificationsSection = showNotificationsSection ?: base.showNotificationsSection,
+            showBottomBar = showBottomBar ?: base.showBottomBar,
+            pinWeatherCalendarToTop = pinWeatherCalendarToTop ?: base.pinWeatherCalendarToTop,
+            themeMode = themeMode ?: base.themeMode,
+            maxVisibleNotifications = (maxVisibleNotifications ?: base.maxVisibleNotifications)
+                .coerceIn(DashboardDefaults.MIN_NOTIF_COUNT, DashboardDefaults.MAX_NOTIF_COUNT)
+        )
+    }
 }

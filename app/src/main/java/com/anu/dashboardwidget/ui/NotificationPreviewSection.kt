@@ -86,6 +86,15 @@ private val SAMPLE_PREVIEW_BUBBLES: List<SamplePreviewBubble> = listOf(
 private val PREVIEW_SKY_BRUSH: Brush = Brush.verticalGradient(
     listOf(Color(0xFF1D4ED8), Color(0xFF7C3AED), Color(0xFFF97316))
 )
+private val PREVIEW_BACKDROP_LIGHT_BRUSH: Brush = Brush.linearGradient(
+    listOf(Color(0xFFCBD5E1), Color(0xFFE2E8F0))
+)
+private val PREVIEW_BACKDROP_DARK_BRUSH: Brush = Brush.linearGradient(
+    listOf(Color(0xFF090D16), Color(0xFF172033))
+)
+private val PREVIEW_AVATAR_CONTACT_BRUSH: Brush = Brush.linearGradient(
+    listOf(Color(0xFF0F766E), Color(0xFF2DD4BF))
+)
 
 private fun adjustPreviewBorderColor(colorArgb: Int, isLight: Boolean): Color =
     Color(NotificationRowBinder.adjustBorderColorForContrast(colorArgb, isLight))
@@ -173,10 +182,7 @@ internal fun NotificationCardPreviewSection(settings: DashboardSettings) {
                 .fillMaxWidth()
                 .clip(backdropShape)
                 .background(
-                    Brush.linearGradient(
-                        if (isLight) listOf(Color(0xFFCBD5E1), Color(0xFFE2E8F0))
-                        else listOf(Color(0xFF090D16), Color(0xFF172033))
-                    )
+                    if (isLight) PREVIEW_BACKDROP_LIGHT_BRUSH else PREVIEW_BACKDROP_DARK_BRUSH
                 )
         ) {
             val containerMod = if (settings.showWidgetBackground) {
@@ -864,16 +870,15 @@ private fun PreviewChatBubblesSection(
 
 @Composable
 private fun PreviewLargeAvatar(sizeDp: Int, isMedia: Boolean, initials: String = "AS", accent: Color) {
+    val avatarBrush = remember(isMedia, accent) {
+        if (isMedia) Brush.linearGradient(listOf(Color(0xFF1E1B4B), accent))
+        else PREVIEW_AVATAR_CONTACT_BRUSH
+    }
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
             .clip(RoundedCornerShape(if (isMedia) 8.dp else 999.dp))
-            .background(
-                Brush.linearGradient(
-                    if (isMedia) listOf(Color(0xFF1E1B4B), accent)
-                    else listOf(Color(0xFF0F766E), Color(0xFF2DD4BF))
-                )
-            ),
+            .background(avatarBrush),
         contentAlignment = Alignment.Center
     ) {
         if (isMedia) {

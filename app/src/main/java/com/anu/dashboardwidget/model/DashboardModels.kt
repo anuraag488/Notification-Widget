@@ -599,17 +599,29 @@ data class DashboardPersistedState(
     fun effectiveSettings(appWidgetId: Int): DashboardSettings =
         profileFor(appWidgetId).resolveSettings(settings)
 
+    fun widgetShowsWeather(appWidgetId: Int): Boolean =
+        profileFor(appWidgetId).showWeatherSection ?: settings.showWeatherSection
+
+    fun widgetShowsCalendar(appWidgetId: Int): Boolean =
+        profileFor(appWidgetId).showCalendarSection ?: settings.showCalendarSection
+
+    fun widgetShowsNotifications(appWidgetId: Int): Boolean =
+        profileFor(appWidgetId).showNotificationsSection ?: settings.showNotificationsSection
+
+    fun widgetThemeMode(appWidgetId: Int): WidgetThemeMode =
+        profileFor(appWidgetId).themeMode ?: settings.themeMode
+
     fun anyWidgetShowsWeather(activeWidgetIds: IntArray): Boolean =
         if (activeWidgetIds.isEmpty()) settings.showWeatherSection
-        else activeWidgetIds.any { effectiveSettings(it).showWeatherSection }
+        else activeWidgetIds.any { widgetShowsWeather(it) }
 
     fun anyWidgetShowsCalendar(activeWidgetIds: IntArray): Boolean =
         if (activeWidgetIds.isEmpty()) settings.showCalendarSection
-        else activeWidgetIds.any { effectiveSettings(it).showCalendarSection }
+        else activeWidgetIds.any { widgetShowsCalendar(it) }
 
     fun anyWidgetShowsNotifications(activeWidgetIds: IntArray): Boolean =
         if (activeWidgetIds.isEmpty()) settings.showNotificationsSection
-        else activeWidgetIds.any { effectiveSettings(it).showNotificationsSection }
+        else activeWidgetIds.any { widgetShowsNotifications(it) }
 
     fun explicitlyIncludedPackages(activeWidgetIds: IntArray): Set<String> {
         if (activeWidgetIds.isEmpty() || widgetProfiles.isEmpty()) return emptySet()
@@ -617,7 +629,7 @@ data class DashboardPersistedState(
         for (id in activeWidgetIds) {
             val profile = profileFor(id)
             if (profile.packageFilterMode == WidgetPackageFilterMode.INCLUDE_ONLY &&
-                profile.resolveSettings(settings).showNotificationsSection
+                (profile.showNotificationsSection ?: settings.showNotificationsSection)
             ) {
                 out.addAll(profile.effectivePackages)
             }

@@ -74,17 +74,19 @@ internal data class WidgetListSnapshot(
 )
 
 internal class CollectionBitmapBudget(private val maxBytes: Int) {
-    private val seen = IdentityHashMap<Bitmap, Boolean>()
+    private val seenInCurrentRow = IdentityHashMap<Bitmap, Boolean>()
     private var usedBytes = 0
 
-    val remainingBytes: Int get() = (maxBytes - usedBytes).coerceAtLeast(0)
+    fun beginRow() {
+        seenInCurrentRow.clear()
+    }
 
     fun tryTake(bitmap: Bitmap?): Bitmap? {
         if (bitmap == null || bitmap.isRecycled) return null
-        if (seen.containsKey(bitmap)) return bitmap
+        if (seenInCurrentRow.containsKey(bitmap)) return bitmap
         val bytes = bitmap.allocationByteCount.coerceAtLeast(bitmap.byteCount)
         if (usedBytes + bytes > maxBytes) return null
-        seen[bitmap] = true
+        seenInCurrentRow[bitmap] = true
         usedBytes += bytes
         return bitmap
     }
@@ -214,6 +216,7 @@ internal object WidgetRowBuilder {
             .setViewTypeCount(VIEW_TYPE_COUNT)
         val lastIdx = snap.rows.lastIndex
         snap.rows.forEachIndexed { idx, row ->
+            budget.beginRow()
             builder.addItem(
                 row.stableId,
                 buildRowView(

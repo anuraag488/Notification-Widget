@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal object NotificationContentViews {
     private const val TAG = "NotificationContentViews"
     private const val CLICK_ACTION = "android.widget.RemoteViews\$SetOnClickResponse"
+    private const val LEGACY_CLICK_ACTION = "android.widget.RemoteViews\$SetOnClickPendingIntent"
     private const val ADD_VIEW_ACTION = "android.widget.RemoteViews\$ViewGroupActionAdd"
     private const val REFLECTION_ACTION = "android.widget.RemoteViews\$ReflectionAction"
     private const val MAX_DEPTH = 8
@@ -212,7 +213,7 @@ internal object NotificationContentViews {
         for ((idx, action) in snapshot.withIndex()) {
             if (action == null) continue
             when (action.javaClass.name) {
-                CLICK_ACTION -> {
+                CLICK_ACTION, LEGACY_CLICK_ACTION -> {
                     if (clicks.size >= MAX_REWIRED_CLICKS) continue
                     val (viewId, pendingIntent) = runCatching { readClick(action as Parcelable) }.getOrNull() ?: continue
                     val fillIn = Intent(DashboardWidgetProvider.ACTION_CONTENT_VIEW_CLICK)

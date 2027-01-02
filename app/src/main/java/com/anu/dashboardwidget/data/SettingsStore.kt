@@ -44,6 +44,8 @@ object SettingsStore {
         onError = { err -> AppLogger.e(TAG, "Failed to persist dashboard settings", err) }
     )
 
+    fun isLoaded(): Boolean = loaded
+
     fun ensureLoaded(context: Context): DashboardPersistedState {
         if (loaded) return _state.value
         val appCtx = context.applicationContext

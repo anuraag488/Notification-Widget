@@ -33,6 +33,7 @@ class WeatherRefreshJobService : JobService() {
         val stoppedBySystem = AtomicBoolean(false)
         lateinit var running: RunningJob
         val job = AppCoroutineScopes.io.launch(start = CoroutineStart.LAZY) {
+            var needsReschedule = false
             try {
                 when (jobId) {
                     DashboardWidgetUpdater.CALENDAR_OBSERVER_JOB_ID -> {
@@ -46,17 +47,19 @@ class WeatherRefreshJobService : JobService() {
                     DashboardWidgetUpdater.CALENDAR_BOUNDARY_JOB_ID -> {
                         DashboardWidgetUpdater.refreshCalendarOnlySuspended(
                             context = appCtx,
-                            forceWidgetRedraw = true,
+                            forceWidgetRedraw = false,
+                            forceCalendarWidgetsRedraw = true,
                             requireActiveWidgets = true,
                             rescheduleJobs = false
                         )
                     }
                     DashboardWidgetUpdater.WEATHER_RETRY_JOB_ID -> {
-                        DashboardWidgetUpdater.refreshWeatherOnlySuspended(
+                        needsReschedule = DashboardWidgetUpdater.refreshWeatherOnlySuspended(
                             context = appCtx,
                             forceWeather = true,
                             forceWidgetRedraw = false,
-                            requireActiveWidgets = true
+                            requireActiveWidgets = true,
+                            isWeatherRetryJob = true
                         )
                     }
                     DashboardWidgetUpdater.RULE_WINDOW_JOB_ID -> {
@@ -81,7 +84,7 @@ class WeatherRefreshJobService : JobService() {
             } finally {
                 activeJobs.remove(jobId, running)
                 if (!stoppedBySystem.get()) {
-                    jobFinished(params, false)
+                    jobFinished(params, needsReschedule)
                     if (jobId == DashboardWidgetUpdater.CALENDAR_OBSERVER_JOB_ID ||
                         jobId == DashboardWidgetUpdater.CALENDAR_BOUNDARY_JOB_ID ||
                         jobId == DashboardWidgetUpdater.RULE_WINDOW_JOB_ID

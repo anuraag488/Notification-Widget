@@ -12,6 +12,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
+import android.os.CancellationSignal
 import android.text.format.DateFormat
 import androidx.core.content.ContextCompat
 import com.anu.dashboardwidget.core.AppJson
@@ -173,6 +174,8 @@ object WeatherRepository {
     private const val MAX_HTTP_BYTES = 1024 * 1024
     private const val REVERSE_GEOCODE_REUSE_DELTA_DEG = 0.01
     private const val IN_FLIGHT_COALESCE_WINDOW_MS = 3_000L
+    private const val MAX_LAST_KNOWN_LOCATION_AGE_MS = 6L * 60L * 60L * 1000L
+    private const val CURRENT_LOCATION_TIMEOUT_MS = 5_000L
     private val fetchMutex = Mutex()
     @Volatile
     private var lastFetchSignature: String? = null
@@ -214,7 +217,7 @@ object WeatherRepository {
         settings: DashboardSettings
     ): WeatherUiState = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
-        val signature = "${settings.weatherProvider.name}|${settings.manualLocation.trim().lowercase(Locale.ROOT)}|${settings.useFahrenheit}"
+        val signature = "${settings.weatherProvider.name}|${settings.activeApiKey.hashCode()}|${settings.manualLocation.trim().lowercase(Locale.ROOT)}|${settings.useFahrenheit}"
         fetchMutex.withLock {
             DashboardSnapshotStore.ensureLoaded(appCtx)
             val previous = DashboardSnapshotStore.currentWeatherSnapshot()
@@ -411,8 +414,16 @@ object WeatherRepository {
             return null
         }
         if (hasLocationPermission(context)) {
-            getLastKnownDeviceLocation(context)?.let { loc ->
-                val cached = loadCachedCoords(context)
+            val lastKnown = getLastKnownDeviceLocation(context)
+            val nowMs = System.currentTimeMillis()
+            val isFresh = lastKnown != null && (nowMs - lastKnown.time) in 0L..MAX_LAST_KNOWN_LOCATION_AGE_MS
+            val loc = if (isFresh) {
+                lastKnown
+            } else {
+                requestOneShotDeviceLocation(context) ?: lastKnown
+            }
+            if (loc != null) {
+                val cached = loadCachedDeviceCoords(context)
                 val reusableLabel = cached?.takeIf {
                     abs(loc.latitude - it.latitude) < REVERSE_GEOCODE_REUSE_DELTA_DEG &&
                         abs(loc.longitude - it.longitude) < REVERSE_GEOCODE_REUSE_DELTA_DEG &&
@@ -428,8 +439,9 @@ object WeatherRepository {
                 }
                 return resolved
             }
+            return loadCachedDeviceCoords(context)
         }
-        return loadCachedCoords(context)
+        return null
     }
 
     private fun forwardGeocodeOpenMeteo(query: String): ResolvedCoords? {
@@ -529,6 +541,42 @@ object WeatherRepository {
         return loadCachedCoords(context)
     }
 
+    @SuppressLint("MissingPermission")
+    private suspend fun requestOneShotDeviceLocation(context: Context): Location? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val lm = context.getSystemService(LocationManager::class.java) ?: return null
+        val provider = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                runCatching { lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false) ->
+                LocationManager.FUSED_PROVIDER
+            runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false) ->
+                LocationManager.NETWORK_PROVIDER
+            runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false) ->
+                LocationManager.GPS_PROVIDER
+            else -> return null
+        }
+        return withTimeoutOrNull(CURRENT_LOCATION_TIMEOUT_MS) {
+            suspendCancellableCoroutine<Location?> { cont ->
+                val signal = CancellationSignal()
+                cont.invokeOnCancellation { signal.cancel() }
+                runCatching {
+                    lm.getCurrentLocation(provider, signal, context.mainExecutor) { location ->
+                        if (cont.isActive) cont.resume(location)
+                    }
+                }.onFailure {
+                    if (cont.isActive) cont.resume(null)
+                }
+            }
+        }
+    }
+
+    private fun loadCachedDeviceCoords(context: Context): ResolvedCoords? {
+        val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val savedQuery = p.getString(KEY_QUERY, null)
+        if (!savedQuery.isNullOrBlank()) return null
+        return loadCachedCoords(context)
+    }
+
     private fun loadCachedCoords(context: Context): ResolvedCoords? {
         val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val lat = p.getString(KEY_LAT, null)?.toDoubleOrNull() ?: return null
@@ -559,6 +607,7 @@ object WeatherRepository {
             conn.setRequestProperty("User-Agent", "AnuDashboardWidget/1.0")
             val code = conn.responseCode
             if (code !in 200..299) {
+                runCatching { conn.errorStream?.use { readBounded(it, 4096) } }
                 AppLogger.w(TAG, "HTTP $code from ${parsedUrl.host}")
                 when (code) {
                     401, 403 -> throw WeatherHttpException(code, "Invalid weather API key (HTTP $code)")

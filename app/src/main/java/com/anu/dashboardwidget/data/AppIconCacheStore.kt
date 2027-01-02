@@ -36,6 +36,7 @@ object AppIconCacheStore {
     private val cacheLock = Any()
     private val memoryCache = LruCache<String, HistoryAppIconState>(96)
     private val lastCheckedAtMs = ConcurrentHashMap<String, Long>()
+    private val inFlightLocks = ConcurrentHashMap<String, Any>()
 
     private fun iconDir(context: Context): File =
         File(context.applicationContext.filesDir, DIR_NAME).apply {
@@ -82,30 +83,37 @@ object AppIconCacheStore {
         if (pkg.isEmpty()) return HistoryAppIconState(bitmap = null, isInstalled = false)
         peekMemory(pkg)?.let { return it }
 
-        val appCtx = context.applicationContext
-        val pm = appCtx.packageManager
-        val state = try {
-            val drawable = pm.getApplicationIcon(pkg)
-            val bmp = drawableToSquareBitmap(drawable, ICON_SIZE_PX)
-            val target = iconFile(appCtx, pkg)
-            val now = System.currentTimeMillis()
-            if (!target.exists() || (now - target.lastModified()) > REFRESH_INTERVAL_MS) {
-                ioQueue.execute { writeBitmapAtomic(target, bmp) }
+        val pkgLock = inFlightLocks.computeIfAbsent(pkg) { Any() }
+        try {
+            synchronized(pkgLock) {
+                peekMemory(pkg)?.let { return it }
+                val appCtx = context.applicationContext
+                val pm = appCtx.packageManager
+                val state = try {
+                    val drawable = pm.getApplicationIcon(pkg)
+                    val bmp = drawableToSquareBitmap(drawable, ICON_SIZE_PX)
+                    val target = iconFile(appCtx, pkg)
+                    val now = System.currentTimeMillis()
+                    if (!target.exists() || (now - target.lastModified()) > REFRESH_INTERVAL_MS) {
+                        ioQueue.execute { writeBitmapAtomic(target, bmp) }
+                    }
+                    HistoryAppIconState(bitmap = bmp, isInstalled = true)
+                } catch (_: PackageManager.NameNotFoundException) {
+                    val diskBmp = readCachedBitmap(appCtx, pkg)
+                    HistoryAppIconState(bitmap = diskBmp, isInstalled = false)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (err: Throwable) {
+                    AppLogger.w(TAG, "Failed to load icon for $pkg", err)
+                    val diskBmp = readCachedBitmap(appCtx, pkg)
+                    HistoryAppIconState(bitmap = diskBmp, isInstalled = false)
+                }
+                synchronized(cacheLock) { memoryCache.put(pkg, state) }
+                return state
             }
-            HistoryAppIconState(bitmap = bmp, isInstalled = true)
-        } catch (_: PackageManager.NameNotFoundException) {
-            val diskBmp = readCachedBitmap(appCtx, pkg)
-            HistoryAppIconState(bitmap = diskBmp, isInstalled = false)
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (err: Throwable) {
-            AppLogger.w(TAG, "Failed to load icon for $pkg", err)
-            val diskBmp = readCachedBitmap(appCtx, pkg)
-            HistoryAppIconState(bitmap = diskBmp, isInstalled = false)
+        } finally {
+            inFlightLocks.remove(pkg, pkgLock)
         }
-
-        synchronized(cacheLock) { memoryCache.put(pkg, state) }
-        return state
     }
 
     fun ensureCachedAsync(context: Context, packageNames: Collection<String>) {

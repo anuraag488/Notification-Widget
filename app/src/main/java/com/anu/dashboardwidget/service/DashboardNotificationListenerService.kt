@@ -916,14 +916,37 @@ class DashboardNotificationListenerService : NotificationListenerService() {
             val controllerMeta = mediaSessionManager.metadata(key)
             val metaTitle = controllerMeta?.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
             val metaArtist = controllerMeta?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.trim().orEmpty()
+                .ifEmpty { controllerMeta?.getString(MediaMetadata.METADATA_KEY_ALBUM)?.trim().orEmpty() }
             val nextTitle = metaTitle.ifEmpty { existing.item.title }
             val nextText = metaArtist.ifEmpty { existing.item.text }
             val metadataChanged = nextTitle != existing.item.title || nextText != existing.item.text
             if (metadataChanged || mediaSessionManager.hasSignificantChange(existing.item.mediaProgress, updatedProgress)) {
+                var nextLargeIcon = existing.item.largeIconBitmap
+                var nextAccent = existing.item.accentColorArgb
+                if (metadataChanged && controllerMeta != null) {
+                    val refreshedArt = NotificationContentExtractor.extractLargeIconBitmap(
+                        context = applicationContext,
+                        notif = rawSbn.notification,
+                        callPersonIcon = null,
+                        sourcePkg = rawSbn.packageName,
+                        mediaMetadata = controllerMeta,
+                        hasBigPicture = existing.item.bigPictureBitmap != null
+                    )
+                    if (refreshedArt != null) {
+                        nextLargeIcon = refreshedArt
+                        val rawNotifColor = rawSbn.notification.color
+                        if (rawNotifColor == Notification.COLOR_DEFAULT || Color.alpha(rawNotifColor) == 0) {
+                            nextAccent = NotificationContentExtractor.extractDominantColorFromBitmap(refreshedArt)
+                                ?: getCachedIconColor(rawSbn.packageName, existing.item.appIconBitmap)
+                        }
+                    }
+                }
                 parsedByKey[key] = existing.copy(
                     item = existing.item.copy(
                         title = nextTitle,
                         text = nextText,
+                        largeIconBitmap = nextLargeIcon,
+                        accentColorArgb = nextAccent,
                         mediaProgress = updatedProgress
                     )
                 )
@@ -1472,7 +1495,7 @@ class DashboardNotificationListenerService : NotificationListenerService() {
         synchronized(cacheLock) { appIconCache.get(pkg)?.let { return it } }
         val bmp = runCatching {
             val d = packageManager.getApplicationIcon(pkg)
-            NotificationContentExtractor.drawableToSquareBitmap(d, 96)
+            NotificationContentExtractor.drawableToSquareBitmap(d, 72)
         }.getOrNull() ?: return null
         synchronized(cacheLock) { appIconCache.put(pkg, bmp) }
         return bmp

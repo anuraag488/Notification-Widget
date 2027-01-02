@@ -84,7 +84,13 @@ data class NotificationRule(
     val actionSkipHistory: Boolean = false
 ) {
     val effectivePackageNames: List<String>
-        get() = packageNames.filter { it.isNotBlank() }.distinct()
+        get() {
+            if (packageNames.isEmpty()) return emptyList()
+            if (packageNames.size == 1) {
+                return if (packageNames[0].isNotBlank()) packageNames else emptyList()
+            }
+            return packageNames.filter { it.isNotBlank() }.distinct()
+        }
 
     val effectiveAppLabels: List<String>
         get() = appLabels.filter { it.isNotBlank() }.ifEmpty { effectivePackageNames }

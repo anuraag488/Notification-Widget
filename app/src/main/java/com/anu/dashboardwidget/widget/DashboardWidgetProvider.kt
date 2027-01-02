@@ -159,15 +159,20 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_LOCALE_CHANGED,
-            Intent.ACTION_BOOT_COMPLETED -> {
-                if (intent.action == Intent.ACTION_LOCALE_CHANGED) {
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                if (intent.action == Intent.ACTION_LOCALE_CHANGED ||
+                    intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
+                ) {
                     MainActivity.clearInstalledAppsCache()
                     NotificationHub.onLocaleChanged()
                 }
                 clearRenderedWidgetStates()
                 runAsyncBroadcast {
                     if (DashboardWidgetUpdater.hasActiveWidgets(appCtx, forceQuery = true)) {
-                        DashboardWidgetUpdater.schedulePeriodicRefresh(appCtx)
+                        DashboardWidgetUpdater.syncScreenStateMonitoring(appCtx)
+                        DashboardWidgetUpdater.schedulePeriodicRefresh(appCtx, forceBoundaryReschedule = true)
+                        DashboardWidgetPreviewBuilder.updateDynamicPreview(appCtx)
                         DashboardWidgetUpdater.refreshWeatherAndCalendarSuspended(
                             context = appCtx,
                             forceWeather = false,
@@ -191,7 +196,11 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 }
             }
             ACTION_OPEN_FORECAST -> {
-                openWeatherTarget(context)
+                if (SettingsStore.isLoaded()) {
+                    openWeatherTarget(appCtx)
+                } else {
+                    runAsyncBroadcast { openWeatherTarget(appCtx) }
+                }
             }
             ACTION_OPEN_OVERVIEW -> {
                 runQuietly { context.startActivity(MainActivity.createTabIntent(context, MainActivity.TAB_OVERVIEW)) }
@@ -203,8 +212,15 @@ class DashboardWidgetProvider : AppWidgetProvider() {
             ACTION_SNOOZE_NOTIFICATION -> {
                 val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
                 if (!key.isNullOrBlank()) {
-                    val mins = SettingsStore.ensureLoaded(context).settings.defaultSnoozeMinutes
-                    NotificationHub.snooze(context, key, mins)
+                    if (SettingsStore.isLoaded()) {
+                        val mins = SettingsStore.ensureLoaded(appCtx).settings.defaultSnoozeMinutes
+                        NotificationHub.snooze(appCtx, key, mins)
+                    } else {
+                        runAsyncBroadcast {
+                            val mins = SettingsStore.ensureLoaded(appCtx).settings.defaultSnoozeMinutes
+                            NotificationHub.snooze(appCtx, key, mins)
+                        }
+                    }
                 }
             }
             ACTION_CLEAR_ALL -> {
@@ -212,7 +228,11 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                     AppWidgetManager.EXTRA_APPWIDGET_ID,
                     AppWidgetManager.INVALID_APPWIDGET_ID
                 )
-                NotificationHub.clearAllClearable(appCtx, widgetId)
+                if (SettingsStore.isLoaded()) {
+                    NotificationHub.clearAllClearable(appCtx, widgetId)
+                } else {
+                    runAsyncBroadcast { NotificationHub.clearAllClearable(appCtx, widgetId) }
+                }
             }
             ACTION_OPEN_NOTIFICATION -> {
                 val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
@@ -271,7 +291,11 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 val eventId = intent.getLongExtra(EXTRA_EVENT_ID, -1L)
                 val begin = intent.getLongExtra(EXTRA_EVENT_BEGIN, 0L)
                 val end = intent.getLongExtra(EXTRA_EVENT_END, 0L)
-                openCalendarEventTarget(context, eventId, begin, end)
+                if (SettingsStore.isLoaded()) {
+                    openCalendarEventTarget(appCtx, eventId, begin, end)
+                } else {
+                    runAsyncBroadcast { openCalendarEventTarget(appCtx, eventId, begin, end) }
+                }
             }
             ACTION_TOGGLE_CHAT_EXPANDED -> {
                 val key = intent.getStringExtra(EXTRA_NOTIF_KEY)
@@ -282,7 +306,11 @@ class DashboardWidgetProvider : AppWidgetProvider() {
                 if (!pkg.isNullOrBlank()) NotificationHub.toggleAppStackExpanded(context, pkg)
             }
             ACTION_OPEN_CALENDAR -> {
-                openCalendarTarget(context)
+                if (SettingsStore.isLoaded()) {
+                    openCalendarTarget(appCtx)
+                } else {
+                    runAsyncBroadcast { openCalendarTarget(appCtx) }
+                }
             }
         }
     }

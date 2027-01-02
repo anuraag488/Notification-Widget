@@ -310,18 +310,21 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
                     android:maxLines="1"
                     android:textColor="#FFFFFFFF"
-                    android:fontFamily="sans-serif"
                     android:textSize="11.5sp" />
 
                 <TextView
                     android:id="@+id/row_progress_end_label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
                     android:maxLines="1"
                     android:textColor="#FFFFFFFF"
-                    android:fontFamily="sans-serif"
                     android:textSize="11.5sp" />
             </LinearLayout>
         </LinearLayout>
